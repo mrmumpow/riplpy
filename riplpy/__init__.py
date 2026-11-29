@@ -650,6 +650,9 @@ def get_mass(Z_or_nuclide, A: int = None, model: str = 'ame20') -> float:
 
     db_name, field = masses.MASS_MODELS[model]
     db = getattr(masses.db, db_name)
+    if db is None:
+        from riplpy.exceptions import NucleusNotFoundError
+        raise NucleusNotFoundError(f"Mass model '{model}' database not loaded (data file missing)")
     entry = db.get(n)
     return getattr(entry, field)
 
@@ -677,6 +680,10 @@ def get_mass_entry(Z_or_nuclide, A: int = None, model: str = 'ame20') -> object:
 
     db_name, _ = masses.MASS_MODELS[model]
     db = getattr(masses.db, db_name)
+
+    if db is None:
+        from riplpy.exceptions import NucleusNotFoundError
+        raise NucleusNotFoundError(f"Mass model '{model}' database not loaded (data file missing)")
     return db.get(n)
 
 
@@ -705,6 +712,7 @@ def get_level_density(Z_or_nuclide, A: int = None, model: str = 'egsm') -> objec
 
     from riplpy.exceptions import NucleusNotFoundError
     db = getattr(densities.db, densities.LEVEL_DENSITY_MODELS[model])
+
     if db is None:
         raise NucleusNotFoundError(
             f"Level density model '{model}' database not loaded (data file missing)"
@@ -839,6 +847,7 @@ def get_fission_barrier(Z_or_nuclide, A: int = None, model: str = 'empirical') -
 
     from riplpy.exceptions import NucleusNotFoundError
     db = getattr(fission.db, fission.BARRIER_MODELS[model])
+
     if db is None:
         raise NucleusNotFoundError(
             f"Fission barrier model '{model}' database not loaded (data file missing)"
@@ -908,6 +917,14 @@ def get_masses(nuclei: list, model: str = 'ame20', skip_missing: bool = False) -
     db_name, field = masses.MASS_MODELS[model]
     db = getattr(masses.db, db_name)
 
+    if db is None:
+        from riplpy.exceptions import NucleusNotFoundError
+        if skip_missing:
+            return {}
+        raise NucleusNotFoundError(
+            f"Mass model '{model}' database not loaded (data file missing)"
+        )
+
     nuclide_list = _normalize_nuclei_list(nuclei)
     result = {}
 
@@ -959,6 +976,13 @@ def get_mass_entries(nuclei: list, model: str = 'ame20', skip_missing: bool = Fa
     db_name, _ = masses.MASS_MODELS[model]
     db = getattr(masses.db, db_name)
 
+    if db is None:
+        if skip_missing:
+            return {}
+        raise NucleusNotFoundError(
+            f"Mass model '{model}' database not loaded (data file missing)"
+        )
+
     nuclide_list = _normalize_nuclei_list(nuclei)
     result = {}
 
@@ -1007,17 +1031,15 @@ def get_level_densities(nuclei: list, model: str = 'egsm', skip_missing: bool = 
 
     db = getattr(densities.db, densities.LEVEL_DENSITY_MODELS[model])
 
-    nuclide_list = _normalize_nuclei_list(nuclei)
-    result = {}
-
-    # The underlying database may be ``None`` if the backing data file is
-    # absent from this RIPL layout. Honour ``skip_missing`` in that case.
     if db is None:
         if skip_missing:
-            return result
+            return {}
         raise NucleusNotFoundError(
             f"Level density model '{model}' database not loaded (data file missing)"
         )
+
+    nuclide_list = _normalize_nuclei_list(nuclei)
+    result = {}
 
     for n in nuclide_list:
         try:
@@ -1112,6 +1134,14 @@ def get_resonances(nuclei: list, wave: str = 's', skip_missing: bool = False) ->
     else:
         raise ValueError(f"Unknown wave type '{wave}'. Available: 's', 'p'")
 
+    if db is None:
+        from riplpy.exceptions import RiplFileNotFoundError
+        if skip_missing:
+            return {}
+        raise RiplFileNotFoundError(
+            f"The {wave}-wave resonance database is not loaded (data file missing)"
+        )
+
     nuclide_list = _normalize_nuclei_list(nuclei)
     result = {}
 
@@ -1158,15 +1188,15 @@ def get_fission_barriers(nuclei: list, model: str = 'empirical', skip_missing: b
 
     db = getattr(fission.db, fission.BARRIER_MODELS[model])
 
-    nuclide_list = _normalize_nuclei_list(nuclei)
-    result = {}
-
     if db is None:
         if skip_missing:
-            return result
+            return {}
         raise NucleusNotFoundError(
             f"Fission barrier model '{model}' database not loaded (data file missing)"
         )
+
+    nuclide_list = _normalize_nuclei_list(nuclei)
+    result = {}
 
     for n in nuclide_list:
         try:

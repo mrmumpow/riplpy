@@ -209,7 +209,11 @@ class Database(_db.Database):
                 f"(looked for {_d1m.local_data_dir}/ and "
                 f"{_d1m.local_data_dir}.zip)")
             return
-        for fn in _os.listdir(d1m_dir):
+        # E1 and M1 files share the same nuclide keys.  The legacy GSF
+        # interface exposes fE1, so only ingest the E1 tables here.
+        for fn in sorted(_os.listdir(d1m_dir)):
+            if not fn.lower().endswith('_e1'):
+                continue
             fpath = _os.path.join(d1m_dir, fn)
             if not _os.path.isfile(fpath):
                 continue
@@ -272,15 +276,19 @@ def load_nucleus(n: _c.Nuclide, directory: str = None) -> Database:
     """
     directory = _resolve_directory(directory)
     d = Database()
-    fpath = _os.path.join(directory, local_data_dir, f'gsf_Z{n.Z:03d}A{n.A:03d}.dat')
-    if _os.path.exists(fpath):
+    legacy_dir = _layout.resolve_data_dir(directory, local_data_dir)
+    fpath = (_os.path.join(legacy_dir, f'gsf_Z{n.Z:03d}A{n.A:03d}.dat')
+             if legacy_dir else None)
+    if fpath and _os.path.exists(fpath):
         d.load(fpath)
         return d
 
     # Fall back to the D1M+QRPA per-Z table and extract this nuclide.
     from . import d1m as _d1m
-    d1m_file = _os.path.join(directory, _d1m.local_data_dir, f"z{n.Z:03d}_e1")
-    if not _os.path.exists(d1m_file):
+    d1m_dir = _layout.resolve_data_dir(directory, *_d1m._DIR_CANDIDATES)
+    d1m_file = (_os.path.join(d1m_dir, f"z{n.Z:03d}_e1")
+                if d1m_dir else None)
+    if not d1m_file or not _os.path.exists(d1m_file):
         _logger.warning(
             f"GSF data for {n} not available (no legacy file and no D1M "
             f"fallback at {d1m_file})."

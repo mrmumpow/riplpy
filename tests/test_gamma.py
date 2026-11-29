@@ -100,6 +100,17 @@ class TestGammaStrengthFunction:
                 if fE1 is not None:
                     assert fE1 >= 0, f"Negative GSF value for {n}"
 
+    def test_d1m_fallback_uses_e1_and_supports_zipped_layout(self, ripl_path):
+        """GSF fallback uses E1 values, including for single-nucleus loads."""
+        n = Nuclide(Z=82, A=208)
+        all_data = gamma.gsf.load_all(directory=ripl_path)
+        one_data = gamma.gsf.load_nucleus(n, directory=ripl_path)
+        expected = 3.201e-6
+        assert all_data.data[n]['fE1'][all_data.data[n]['U'].index(13.5)] == pytest.approx(
+            expected, rel=1e-4)
+        assert one_data.data[n]['fE1'][one_data.data[n]['U'].index(13.5)] == pytest.approx(
+            expected, rel=1e-4)
+
 
 class TestExperimentalGDR:
     """Tests for the RIPL-4 SLO / SMLO experimental GDR fits."""
@@ -280,6 +291,26 @@ class TestD1M:
         db = gamma.d1m.load_all(directory=ripl_path)
         assert db is not None
         assert len(db.data) > 0
+        assert all(entry.T[0].startswith('U=') for entry in db.data.values())
+
+    def test_load_all_keeps_e1_and_m1_separate(self, ripl_path):
+        """The bulk reader selects E1 files and exposes M1 through its own API."""
+        e1 = gamma.d1m.load_all(directory=ripl_path)
+        m1 = gamma.d1m.load_all_multipolarity('m1', directory=ripl_path)
+        pb208 = Nuclide(Z=82, A=208)
+        assert pb208 in e1.data
+        assert pb208 in m1.data
+        assert e1.data[pb208].T[0] == 'U=000MeV'
+        assert m1.data[pb208].T[0] == 'T=0'
+        assert 'fM1' in m1.data[pb208] and 'fE1' not in m1.data[pb208]
+        assert e1.data[pb208].fE1[e1.data[pb208].U.index(13.5)] == pytest.approx(
+            3.201e-6, rel=1e-4)
+        assert m1.data[pb208].fM1[m1.data[pb208].U.index(13.5)] == pytest.approx(
+            4.410e-10, rel=1e-4)
+
+    def test_load_all_rejects_unknown_multipolarity(self, ripl_path):
+        with pytest.raises(ValueError, match="multipolarity must be 'e1' or 'm1'"):
+            gamma.d1m.load_all_multipolarity('e2', directory=ripl_path)
 
     def test_entry_shape(self, ripl_path):
         db = gamma.d1m.load_all(directory=ripl_path)
@@ -296,6 +327,10 @@ class TestD1M:
         assert len(db.data) > 0
         for n in db.data:
             assert n.Z == 8
+
+    def test_load_element_rejects_unknown_multipolarity(self, ripl_path):
+        with pytest.raises(ValueError, match="multipolarity must be 'e1' or 'm1'"):
+            gamma.d1m.load_element(Z=82, directory=ripl_path, multipolarity='e2')
 
 
 class TestSMLO_E1:

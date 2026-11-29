@@ -30,6 +30,31 @@ from riplpy.collections import Nuclide, Nucleus
 class TestConvenienceFunctionsDirectLoad:
     """Tests for convenience functions using direct database loading."""
 
+    def test_optional_database_getters_handle_missing_data(self, monkeypatch):
+        """Scalar getters raise domain errors; batch getters honor skip_missing."""
+        from riplpy.exceptions import NucleusNotFoundError, RiplFileNotFoundError
+
+        n = Nuclide(Z=82, A=208)
+        monkeypatch.setattr(masses.db, 'frdm1995', None, raising=False)
+        with pytest.raises(NucleusNotFoundError, match="Mass model 'frdm95'"):
+            riplpy.get_mass(n, model='frdm95')
+        with pytest.raises(NucleusNotFoundError, match="Mass model 'frdm95'"):
+            riplpy.get_mass_entry(n, model='frdm95')
+        assert riplpy.get_masses([n], model='frdm95', skip_missing=True) == {}
+        assert riplpy.get_mass_entries([n], model='frdm95', skip_missing=True) == {}
+
+        monkeypatch.setattr(densities.db, 'bsfg', None, raising=False)
+        assert riplpy.get_level_densities([n], model='bsfg', skip_missing=True) == {}
+
+        monkeypatch.setattr(fission.db, 'empire_barriers', None, raising=False)
+        assert riplpy.get_fission_barriers(
+            [n], model='empire', skip_missing=True) == {}
+
+        monkeypatch.setattr(resonances.db, 'swave', None, raising=False)
+        assert riplpy.get_resonances([n], wave='s', skip_missing=True) == {}
+        with pytest.raises(RiplFileNotFoundError, match='s-wave resonance database'):
+            riplpy.get_resonances([n], wave='s')
+
     def test_get_mass_direct_load(self, ripl_path):
         """Test getting mass by loading database directly."""
         # Load only AME20

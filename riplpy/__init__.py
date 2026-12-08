@@ -438,6 +438,8 @@ def list_nuclei(database: str, section: str = None) -> list:
             available = list(db_accessor())
             raise ValueError(f"Database '{database}' not found in section '{section}'. Available: {available}")
         db = getattr(db_accessor, db_accessor.resolve(database))
+        if db is None:
+            raise ValueError(f"Database '{section}.{database}' is unavailable (not loaded or data file missing)")
         return list(db.data.keys())
 
     # Search all sections for the database
@@ -458,6 +460,8 @@ def list_nuclei(database: str, section: str = None) -> list:
     module = globals()[found_in[0]]
     db_accessor = getattr(module, 'db')
     db = getattr(db_accessor, db_accessor.resolve(database))
+    if db is None:
+        raise ValueError(f"Database '{found_in[0]}.{database}' is unavailable (not loaded or data file missing)")
     return list(db.data.keys())
 
 

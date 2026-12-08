@@ -55,6 +55,13 @@ class TestConvenienceFunctionsDirectLoad:
         with pytest.raises(RiplFileNotFoundError, match='s-wave resonance database'):
             riplpy.get_resonances([n], wave='s')
 
+    def test_list_nuclei_reports_unavailable_database(self, monkeypatch):
+        monkeypatch.setattr(masses.db, 'frdm1995', None, raising=False)
+        with pytest.raises(ValueError, match='unavailable'):
+            riplpy.list_nuclei('masses.frdm1995')
+        with pytest.raises(ValueError, match='unavailable'):
+            riplpy.list_nuclei('frdm1995', section='masses')
+
     def test_element_membership_matches_nuclide_database_keys(self, monkeypatch):
         from riplpy.db import Database, _DbAccessor
         db = Database({Nuclide(Z=82, A=208): object()})

@@ -147,12 +147,12 @@ class Theory_GDR_ParameterMarshaller(object):
     @staticmethod
     def to_tuple(obj: Theory_GDR_Parameter) -> tuple:
         """Return the object as a tuple. """
-        return tuple(obj.n, obj.eta, obj.E1, obj.W1, obj.E2, obj.W2)
+        return (obj.n, obj.eta, obj.E1, obj.W1, obj.E2, obj.W2)
 
     @staticmethod
     def to_list(obj: Theory_GDR_Parameter) -> list:
         """Return the object as a list. """
-        return list(obj.n, obj.eta, obj.E1, obj.W1, obj.E2, obj.W2)
+        return [obj.n, obj.eta, obj.E1, obj.W1, obj.E2, obj.W2]
 
     @staticmethod
     def from_dict(d: dict) -> Theory_GDR_Parameter:
@@ -165,7 +165,7 @@ class Theory_GDR_ParameterMarshaller(object):
         lst = s.split()
         Z   = int(lst[0])
         A   = int(lst[1])
-        eta = lst[3]
+        eta = float(lst[3])
         E1  = float(lst[4])
         W1  = float(lst[5])
         E2  = float(lst[6]) 

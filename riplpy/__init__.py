@@ -1291,7 +1291,7 @@ def find_omp(projectile: str, Z: int, A: int, E: float = None) -> list:
            potentials valid at this energy.
 
     Returns:
-        List of matching OMP objects, sorted by relevance
+        List of matching OMP objects in database source order
 
     Examples:
         >>> # Find neutron potentials for Pb-208

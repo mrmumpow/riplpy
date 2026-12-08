@@ -18,6 +18,7 @@ import riplpy.gamma as gamma
 import riplpy.fission as fission
 from riplpy.collections import Nuclide
 from riplpy.db import PacketEntry
+from riplpy.db import Database
 
 
 class TestScalarExport:
@@ -56,6 +57,22 @@ class TestSpectralExport:
         entry.U = ['updated']
         assert entry['U'] == ['updated']
         assert len(entry.field_info()) > 0
+
+    def test_keyed_packet_exports_keep_nuclide_identity(self, tmp_path):
+        import csv
+        n = Nuclide(Z=82, A=208)
+        db = Database()
+        db.data[n] = PacketEntry({'U': [1.0, 2.0], 'fE1': [0.1, 0.2]})
+        flat = db.to_flat_list()[0]
+        assert flat['n.Z'] == 82
+        assert flat['n.A'] == 208
+        json_path = tmp_path / 'packets.json'
+        db.to_json(str(json_path))
+        assert json.loads(json_path.read_text())[0]['n']['Z'] == 82
+        csv_path = tmp_path / 'packets.csv'
+        db.to_csv(str(csv_path))
+        with csv_path.open(newline='') as stream:
+            assert next(csv.DictReader(stream))['n.A'] == '208'
 
     def test_d1m_to_dataframe_and_records(self, ripl_path):
     def test_packet_database_metadata_works_when_empty(self):

@@ -648,6 +648,14 @@ class Database:
             else:
                 yield key, value
 
+    @staticmethod
+    def _export_mapping(key, entry):
+        """Include nucleus identity held by a database key in exports."""
+        mapping = Database._entry_as_mapping(entry)
+        if hasattr(key, 'Z') and hasattr(key, 'A') and 'n' not in mapping:
+            mapping = {'n': key, **mapping}
+        return mapping
+
     def to_csv(self, fpath: str) -> None:
         """Export the database to a CSV file.
 
@@ -662,7 +670,7 @@ class Database:
         all_columns = set()
 
         for key, entry in self._iter_export_entries():
-            row = self._flatten_entry(entry, stringify_sequences=True)
+            row = self._flatten_entry(self._export_mapping(key, entry), stringify_sequences=True)
             rows.append(row)
             all_columns.update(row.keys())
 
@@ -698,7 +706,7 @@ class Database:
         # Serialize all entries
         entries = []
         for key, entry in self._iter_export_entries():
-            serialized = self._serialize_value(self._entry_as_mapping(entry))
+            serialized = self._serialize_value(self._export_mapping(key, entry))
             entries.append(serialized)
 
         with open(fpath, 'w', encoding='utf-8') as fp:
@@ -729,7 +737,7 @@ class Database:
         # downstream ML code can consume the arrays directly).
         rows = []
         for key, entry in self._iter_export_entries():
-            row = self._flatten_entry(entry, stringify_sequences=False)
+            row = self._flatten_entry(self._export_mapping(key, entry), stringify_sequences=False)
             rows.append(row)
 
         # Create DataFrame
@@ -751,7 +759,7 @@ class Database:
         """
         entries = []
         for key, entry in self._iter_export_entries():
-            serialized = self._serialize_value(self._entry_as_mapping(entry))
+            serialized = self._serialize_value(self._export_mapping(key, entry))
             entries.append(serialized)
         return entries
 
@@ -765,7 +773,7 @@ class Database:
         """
         rows = []
         for key, entry in self._iter_export_entries():
-            row = self._flatten_entry(entry, stringify_sequences=False)
+            row = self._flatten_entry(self._export_mapping(key, entry), stringify_sequences=False)
             rows.append(row)
         return rows
 

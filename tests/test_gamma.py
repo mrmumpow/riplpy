@@ -356,6 +356,11 @@ class TestSMLO_M1:
             pytest.skip("smlo_M1 not available")
         for n in db.data:
             assert n.Z == 26
+            packet = db.data[n]
+            assert packet['fM1'] is packet['fE1']
+            assert packet['fM1_T'] is packet['fE1_T']
+
+
 
 
 class TestTLO:

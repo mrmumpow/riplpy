@@ -45,15 +45,26 @@ class Entry(_db.PacketEntry):
     _field_info = {
         'n': 'Target nucleus',
         'U': 'Photon-energy grid [MeV]',
-        'fE1': 'Cold-nucleus (T=0) M1 photon strength function [MeV^-3]',
-        'fE1_T': 'M1 strength rows (rows = U, cols = T=0 / T>0) [MeV^-3]',
+        'fM1': 'Cold-nucleus (T=0) M1 photon strength function [MeV^-3]',
+        'fM1_T': 'M1 strength rows (rows = U, cols = T=0 / T>0) [MeV^-3]',
+        'fE1': 'Legacy alias for the cold-nucleus M1 strength [MeV^-3]',
+        'fE1_T': 'Legacy alias for the M1 strength rows [MeV^-3]',
         'T': 'Strength column labels (T=0, T>0)',
     }
 
 
+def read_ascii_file(fpath: str, multipolarity: str = 'm1') -> dict:
+    """Read SMLO M1 packets and retain their historical E1 aliases."""
+    packets = _d1m.read_ascii_file(fpath, multipolarity=multipolarity)
+    for packet in packets.values():
+        packet['fE1'] = packet['fM1']
+        packet['fE1_T'] = packet['fM1_T']
+    return packets
+
+
 class Database(_d1m.Database):
 
-    reader: object = _d1m.read_ascii_file
+    reader: object = read_ascii_file
     entry : object = Entry
     local_data_dir: str = local_data_dir
 

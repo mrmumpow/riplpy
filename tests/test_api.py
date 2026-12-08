@@ -78,6 +78,59 @@ class TestConvenienceFunctionsDirectLoad:
         assert list(accessor()) == []
         assert not accessor.has('temporary_database')
 
+    def test_database_info_reports_loaded_and_deferred(self, monkeypatch):
+        from riplpy.db import _DbAccessor, PacketEntry
+        accessor = _DbAccessor()
+        n = Nuclide(Z=82, A=208)
+        loaded = gamma.d1m.Database()
+        loaded.data[n] = PacketEntry({'U': [1.0], 'fE1': [0.1]})
+        accessor.sample = loaded
+        accessor.deferred = None
+        monkeypatch.setattr(gamma, 'db', accessor)
+        monkeypatch.setattr(gamma, '_deferred', ('deferred',))
+
+        info = riplpy.database_info('gamma.sample')
+        assert info['status'] == 'loaded'
+        assert info['entries'] == 1
+        assert info['schema']['fields']['U']['sample_type'] == 'list'
+        assert info['readable'] is True
+        assert info['writable'] is False
+
+        deferred = riplpy.database_info('deferred', section='gamma')
+        assert deferred['status'] == 'deferred'
+        assert deferred['loaders'] == [
+            'riplpy.gamma.load(directory=..., include_heavy=True)']
+
+        monkeypatch.setattr(gamma, '_deferred', ())
+        missing = riplpy.database_info('deferred', section='gamma')
+        assert missing['status'] == 'missing'
+        assert missing['loaded'] is False
+
+    def test_top_level_iter_records_dispatch(self, monkeypatch):
+        from riplpy.db import _DbAccessor, Database
+        accessor = _DbAccessor()
+        n = Nuclide(Z=82, A=208)
+        db = Database({n: {'value': 3}})
+        accessor.sample_records = db
+        monkeypatch.setattr(gamma, 'db', accessor)
+        assert list(riplpy.iter_records('gamma.sample_records')) == [
+            {'n': {'Z': 82, 'A': 208, 'symbol': 'Pb'}, 'value': 3}]
+
+    def test_database_info_infers_nonstandard_database_schema(self, monkeypatch):
+        from types import SimpleNamespace
+        from riplpy.db import _DbAccessor
+        accessor = _DbAccessor()
+        key = Nuclide(Z=82, A=208)
+        accessor.custom = SimpleNamespace(data={key: {'barrier': 5.4}})
+        monkeypatch.setattr(gamma, 'db', accessor)
+
+        info = riplpy.database_info('gamma.custom')
+        assert info['schema']['entry_type'] == 'dict'
+        assert info['schema']['key_fields'] == ['Z', 'N']
+        assert info['schema']['fields']['barrier']['sample_type'] == 'float'
+        assert info['readable'] is True  # section loader is discoverable
+        assert info['writable'] is False
+
     def test_list_nuclei_reports_unavailable_database(self, monkeypatch):
         monkeypatch.setattr(masses.db, 'frdm1995', None, raising=False)
         with pytest.raises(ValueError, match='unavailable'):

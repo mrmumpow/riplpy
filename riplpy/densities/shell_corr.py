@@ -70,7 +70,7 @@ def read_mk_ascii_file(fpath: str) -> dict:
             # Skip the header line(s)
             if "#" in line[0]:
                 continue
-            data  = reader_mk.read(line)
+            data  = _db.read_fortran_record(reader_mk, line)
             Z       = data[0]
             A       = data[1]
             n       = _c.Nuclide(Z=Z, A=A)
@@ -91,7 +91,7 @@ def read_ms_ascii_file(fpath: str) -> dict:
             # Skip the header line(s)
             if "#" in line[0]:
                 continue
-            data  = reader_ms.read(line)
+            data  = _db.read_fortran_record(reader_ms, line)
             Z       = data[0]
             A       = data[1]
             n       = _c.Nuclide(Z=Z, A=A)

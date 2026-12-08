@@ -236,6 +236,15 @@ heavy_nuclei = ame.filter(lambda e: e.n.A > 200)
 for nuclide, entry in ame.data.items():
     if entry.Mexp is not None:
         print(f"{nuclide.sym}-{nuclide.A}: {entry.Mexp:.3f} MeV")
+
+# Inspect availability, schema, and read/write support after loading a section
+info = riplpy.database_info('masses.ame20')
+print(info['status'], info['schema']['fields']['Mexp'])
+print(info['writable'])
+
+# Read the first streamed record without building a second full-size list
+first_record = next(riplpy.iter_records('masses.ame20'), None)
+print(first_record)
 ```
 
 ### RIPL-4 Array Datasets
@@ -285,11 +294,11 @@ for a machine-readable field/units catalog.
 
 ### Writing & Exporting Data
 
-Every loaded database supports the same export methods plus the native ASCII
-writer, so the same recipes work for masses, level densities, fission
-barriers, resonances, levels, and gamma-strength tables alike. Use these for
-analysis pipelines, spreadsheet hand-off, ML ingestion, or to publish a
-modified subset of RIPL back out to disk in the original format.
+Every loaded database supports the same export methods. Native ASCII writing
+is available only for formats with a writer; use `database_info()` to check
+support. Calling `save()` on a read-only database raises `NotImplementedError`.
+CSV, JSON, records, DataFrame, and NumPy exports are available independently
+of native ASCII writing.
 
 ```python
 import riplpy
@@ -319,6 +328,7 @@ X, cols = db.to_numpy(structured=False)           # dense float64 feature matrix
 # 6) Plain list of dicts (Nuclide -> {Z, A, symbol})
 records = db.to_list()                            # nested structures preserved
 flat    = db.to_flat_list()                       # nested -> dotted keys
+first_record = next(db.iter_records(), None)       # iterator, no full list
 
 # Top-level convenience for ML/AI pipelines: one call, any section
 df   = riplpy.to_dataframe('fission.bskg3_barriers')   # [dataframe] extra

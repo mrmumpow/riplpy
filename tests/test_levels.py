@@ -73,6 +73,22 @@ class TestDiscreteLevels:
         assert db is not None
         assert len(db.data) > 0
 
+    def test_write_read_preserves_half_life_precision(self, ripl_path, tmp_path):
+        """The writer must retain the four significant digits in RIPL E10.3."""
+        db = levels.discrete.load_element(Z=1, directory=ripl_path)
+        path = tmp_path / 'hydrogen-levels.dat'
+        db.save(str(path))
+
+        again = levels.discrete.Database()
+        again.load(str(path))
+
+        n = Nuclide(Z=1, A=3)
+        assert again.get(n).levels[0].halflife == pytest.approx(3.888e8)
+        original_mode = db.get(n).levels[0].decay_modes[0]
+        loaded_mode = again.get(n).levels[0].decay_modes[0]
+        assert (loaded_mode.mode, loaded_mode.flag, loaded_mode.percent) == (
+            original_mode.mode, original_mode.flag, original_mode.percent)
+
     def test_fe56_levels(self, ripl_path):
         """Test discrete levels for Fe-56 (well-studied nucleus)."""
         db = levels.discrete.load_element(Z=26, directory=ripl_path)
@@ -85,6 +101,57 @@ class TestDiscreteLevels:
             # Check ground state energy
             level_energies = entry.level_energies
             assert level_energies[0] == 0.0 or level_energies[0] < 0.01
+
+    def test_blank_half_life_is_missing(self, ripl_path):
+        db = levels.discrete.load_element(Z=26, directory=ripl_path)
+        fe48 = db.get(Nuclide(Z=26, A=48))
+        assert fe48.levels[1].halflife is None
+
+    def test_decay_mode_probability_round_trips_at_file_precision(self, ripl_path, tmp_path):
+        db = levels.discrete.load_element(Z=2, directory=ripl_path)
+        path = tmp_path / 'helium-levels.dat'
+        db.save(str(path))
+        again = levels.discrete.Database()
+        again.load(str(path))
+
+        n = Nuclide(Z=2, A=6)
+        original = [mode.percent for level in db.get(n).levels
+                    for mode in level.decay_modes]
+        loaded = [mode.percent for level in again.get(n).levels
+                  for mode in level.decay_modes]
+        assert original == loaded
+        assert 0.000278 in loaded
+
+    def test_tiny_decay_mode_probability_round_trips(self, ripl_path, tmp_path):
+        db = levels.discrete.load_element(Z=4, directory=ripl_path)
+        path = tmp_path / 'beryllium-levels.dat'
+        db.save(str(path))
+        again = levels.discrete.Database()
+        again.load(str(path))
+
+        n = Nuclide(Z=4, A=9)
+        original = [mode.percent for level in db.get(n).levels
+                    for mode in level.decay_modes]
+        loaded = [mode.percent for level in again.get(n).levels
+                  for mode in level.decay_modes]
+        assert original == loaded
+        assert 6.8e-08 in loaded
+
+    def test_gamma_transition_probability_round_trips(self, ripl_path, tmp_path):
+        db = levels.discrete.load_element(Z=3, directory=ripl_path)
+        path = tmp_path / 'lithium-levels.dat'
+        db.save(str(path))
+        again = levels.discrete.Database()
+        again.load(str(path))
+
+        n = Nuclide(Z=3, A=6)
+        original_gammas = db.get(n).gammas[3]
+        loaded_gammas = again.get(n).gammas[3]
+        assert [gamma.energy for gamma in original_gammas] == [
+            gamma.energy for gamma in loaded_gammas]
+        assert 3.5618 in [gamma.energy for gamma in loaded_gammas]
+        assert db.get(n).gammas[2][0].prob_g == pytest.approx(0.9996)
+        assert again.get(n).gammas[2][0].prob_g == db.get(n).gammas[2][0].prob_g
 
     def test_levels_have_spin_parity(self, ripl_path):
         """Test that levels have spin and parity information."""

@@ -159,7 +159,7 @@ def read_ascii_file(filepath: str) -> dict:
 
                 try:
                     # Parse the header line
-                    header_data = header_reader.read(line)
+                    header_data = _db.read_fortran_record(header_reader, line)
                     Z, A, nrho, dr = header_data
                     n = _c.Nuclide(Z=int(Z), A=int(A))  # Create Nuclide object
                     density_entry = Entry(n=n, dr=dr, densities=[])
@@ -167,7 +167,7 @@ def read_ascii_file(filepath: str) -> dict:
                     # Parse the density data lines
                     for _ in range(int(nrho)):
                         density_line = next(lines) # Get the next line
-                        density_data_point = density_reader.read(density_line)
+                        density_data_point = _db.read_fortran_record(density_reader, density_line)
                         # Create a DensityPoint object with unpacked data
                         density_point = DensityPoint(*density_data_point)
                         density_entry.densities.append(density_point)
@@ -191,28 +191,24 @@ def read_ascii_file(filepath: str) -> dict:
 
 def write_ascii_file(filepath: str, data: dict) -> None:
     """Write ASCII file given a filename and data dictionary. """
-    try:
-        with open(filepath, 'w', encoding='utf-8') as fp:
-            for nuclide, entry in data.items():
-                # Write the header for each nuclide
-                Z = nuclide.Z  # Charge number
-                A = nuclide.A  # Mass number
-                nrho = len(entry.densities)  # Number of radii
-                dr = entry.dr  # Radius increment
-                header_line = header_writer.write([Z, A, nrho, dr])
-                fp.write(header_line + '\n')
+    with open(filepath, 'w', encoding='utf-8') as fp:
+        for nuclide, entry in data.items():
+            # Write the header for each nuclide
+            Z = nuclide.Z  # Charge number
+            A = nuclide.A  # Mass number
+            nrho = len(entry.densities)  # Number of radii
+            dr = entry.dr  # Radius increment
+            header_line = _db.write_fortran_record(header_writer, [Z, A, nrho, dr])
+            fp.write(header_line + '\n')
 
-                # Write the density points
-                for density in entry.densities:
-                    density_line = density_writer.write([
-                        density.r,  # Radius
-                        density.rhon0, density.rhon2, density.rhon4, density.rhon6, density.rhon8,  # Neutron densities
-                        density.rhop0, density.rhop2, density.rhop4, density.rhop6, density.rhop8   # Proton densities
-                    ])
-                    fp.write(density_line + '\n')
-
-    except IOError as e:
-        _logger.error("Error writing to file %s: %s", filepath, e)
+            # Write the density points
+            for density in entry.densities:
+                density_line = _db.write_fortran_record(density_writer, [
+                    density.r,  # Radius
+                    density.rhon0, density.rhon2, density.rhon4, density.rhon6, density.rhon8,  # Neutron densities
+                    density.rhop0, density.rhop2, density.rhop4, density.rhop6, density.rhop8   # Proton densities
+                ])
+                fp.write(density_line + '\n')
 
     
 class Database(_db.Database):

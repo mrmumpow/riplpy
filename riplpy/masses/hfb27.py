@@ -70,7 +70,7 @@ def read_ascii_file(fpath: str) -> dict:
             if line.startswith("#") or not line.strip():
                 continue
             try:
-                data = reader.read(line)
+                data = _db.read_fortran_record(reader, line)
                 Z, A = data[0], data[1]
                 n = _c.Nuclide(Z=Z, A=A)
                 package = {
@@ -95,22 +95,18 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         # Write the header line
         fp.write(FILE_HEADER)
         for n, entry in data.items():
-            try:
-                line = (
-                    n.Z,
-                    n.A,
-                    n.symbol,
-                    entry.flag,
-                    entry.Mexp,
-                    entry.Err,
-                    entry.Mth,
-                    entry.beta20,
-                    entry.beta40,
-                    entry.Rch,
-                )
-                fp.write(writer.write(line) + "\n")
-            except Exception as e:
-                _logger.warning("Failed to write entry: %s. Error: %s", entry, e)
+            line = (
+                n.Z,
+                n.A,
+                n.symbol,
+                entry.flag,
+                entry.Mexp,
+                entry.Err,
+                entry.Mth,
+                entry.beta40,
+                entry.Rch,
+            )
+            fp.write(_db.write_fortran_record(writer, line) + "\n")
 
 
 @_dataclass

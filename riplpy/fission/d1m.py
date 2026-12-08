@@ -110,7 +110,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                 e.inner['E[MeV]'], e.inner['B20'], e.inner['B22'], e.inner['B30'],
                 e.outer['E[MeV]'], e.outer['B20'], e.outer['B22'], e.outer['B30'],
             )
-            fp.write(writer.write(row) + "\n")
+            fp.write(_db.write_fortran_record(writer, row) + "\n")
 
 
 @_dataclass

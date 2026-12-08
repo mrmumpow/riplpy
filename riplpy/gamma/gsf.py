@@ -103,7 +103,7 @@ def read_ascii_file(fpath: str) -> dict:
             # Parse data line
             if current_nuclide is not None:
                 try:
-                    data = reader.read(line)
+                    data = _db.read_fortran_record(reader, line)
                     package['U'].append(data[0])
                     package['fE1'].append(data[1])
                 except:
@@ -141,11 +141,11 @@ def write_ascii_file(fpath: str, data: dict, n: _c.Nuclide = None) -> None:
             if hasattr(entry, 'U'):
                 # Entry object
                 for u, fE1 in zip(entry.U, entry.fE1):
-                    fp.write(writer.write((u, fE1)) + "\n")
+                    fp.write(_db.write_fortran_record(writer, (u, fE1)) + "\n")
             else:
                 # Dict from reader
                 for u, fE1 in zip(entry['U'], entry['fE1']):
-                    fp.write(writer.write((u, fE1)) + "\n")
+                    fp.write(_db.write_fortran_record(writer, (u, fE1)) + "\n")
 
 
 class Entry(_core.GammaStrengthFunction, _db.NuclideDatabaseEntry):

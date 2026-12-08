@@ -86,7 +86,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         # Loop over data
         for n in data.keys():
             line = data[n].as_tuple
-            fp.write(writer.write(line)+"\n")
+            fp.write(_db.write_fortran_record(writer, line)+"\n")
 
 
 @_dataclass

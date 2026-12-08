@@ -51,58 +51,34 @@ writer = _ff.FortranRecordWriter(FORTRAN_FORMAT)
 
 # ========================
 
-def _parse_float(token: str | None):
-    if token is None:
-        return None
-    token = token.strip()
-    if not token:
-        return None
-    try:
-        return float(token)
-    except ValueError:
-        return None
-
-
 def read_ascii_file(fpath: str) -> dict:
     """Read data from the EMPIRE ASCII file and return a dictionary.
 
-    The file contains a mix of whitespace and tab characters used as
-    column-alignment fillers. We tokenize on whitespace and treat all
-    fields beyond the inner barrier as optional.
+    The file uses fixed-width fields, with tabs in some releases standing in
+    for column-alignment whitespace. Expand tabs to their conventional stops
+    before using the format reader so blank optional fields retain position.
     """
     d = {}
 
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
         for raw in fp:
-            line = raw.replace('\t', ' ')
-            if not line.strip():
+            if not raw.strip():
                 continue
-            if line.lstrip().startswith('#'):
+            if raw.lstrip().startswith('#'):
                 continue
-
-            tokens = line.split()
-            # A valid data line begins with Z A symbol (e.g. "80 198 Hg ...").
-            if len(tokens) < 5:
-                continue
+            line = raw.expandtabs(8)
             try:
-                Z = int(tokens[0])
-                A = int(tokens[1])
-            except ValueError:
+                fields = _db.read_fortran_record(reader, line)
+                marker, Z, A, _element, symmetry, Va, hwa, Symb, Vb, hwb, Vc, Deltaf = fields
+            except (ValueError, TypeError):
                 continue
-
-            symbol = tokens[2]
-            symmetry = tokens[3]
-            Va = _parse_float(tokens[4])
-            hwa = _parse_float(tokens[5]) if len(tokens) > 5 else None
-            Symb = tokens[6] if len(tokens) > 6 else None
-            Vb = _parse_float(tokens[7]) if len(tokens) > 7 else None
-            hwb = _parse_float(tokens[8]) if len(tokens) > 8 else None
-            Vc = _parse_float(tokens[9]) if len(tokens) > 9 else None
-            Deltaf = _parse_float(tokens[10]) if len(tokens) > 10 else None
+            if not isinstance(Z, int) or not isinstance(A, int):
+                continue
 
             n = _c.Nuclide(Z=Z, A=A)
-            d[n] = {'n': n, 'symmetry': symmetry, 'Va': Va, 'hwa': hwa,
-                    'Symb': Symb, 'Vb': Vb, 'hwb': hwb, 'Vc': Vc, 'Deltaf': Deltaf}
+            d[n] = {'n': n, 'symmetry': symmetry.strip(), 'Va': Va, 'hwa': hwa,
+                    'Symb': Symb.strip() or None, 'Vb': Vb, 'hwb': hwb,
+                    'Vc': Vc, 'Deltaf': Deltaf}
 
     return d
 
@@ -118,7 +94,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         # Loop over data
         for n in data.keys():
             line = data[n].as_tuple
-            fp.write(writer.write(line)+"\n")
+            fp.write(_db.write_fortran_record(writer, line)+"\n")
 
 
 @_dataclass

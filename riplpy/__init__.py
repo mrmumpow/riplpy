@@ -1,11 +1,12 @@
 
 
 # Code version
-__version__ = "0.6.6"
+__version__ = "0.7"
 
 # Logging
 import logging as _logging
 import warnings as _warnings
+from dataclasses import fields as _dataclass_fields, is_dataclass as _is_dataclass
 
 # Set up library-level logger with NullHandler (users can configure their own handlers)
 logger = _logging.getLogger(__name__)
@@ -38,9 +39,9 @@ __all__ = [
     'set_path', 'get_path', 'load', 'missing_databases',
     # Discovery / introspection
     'in_ripl', 'in_sections', 'in_dbs', 'list_sections', 'list_databases',
-    'list_nuclei', 'get_database',
+    'list_nuclei', 'get_database', 'database_info',
     # Uniform ML/AI ingestion entry points
-    'to_dataframe', 'to_records', 'to_numpy',
+    'to_dataframe', 'to_records', 'iter_records', 'to_numpy',
     # Scalar convenience getters
     'get_mass', 'get_mass_entry', 'get_level_density', 'get_gdr',
     'get_resonance', 'get_fission_barrier',
@@ -525,6 +526,180 @@ def get_database(database: str, section: str = None) -> object:
     return getattr(db_accessor, db_accessor.resolve(database))
 
 
+def _fallback_database_schema(db) -> dict:
+    """Infer schema for loaded database objects outside the Database base."""
+    data = getattr(db, 'data', {})
+    sample = next(iter(data.items()), None)
+    key_type = None
+    key_fields = []
+    fields = {}
+    entry_type = None
+    if sample is not None:
+        key, entry = sample
+        key_type = type(key).__name__
+        if hasattr(key, 'Z') and hasattr(key, 'N'):
+            key_fields = ['Z', 'N'] + (['m'] if hasattr(key, 'm') else [])
+        elif hasattr(key, 'Z'):
+            key_fields = ['Z']
+        elif _is_dataclass(key) and not isinstance(key, type):
+            key_fields = [field.name for field in _dataclass_fields(key)]
+        elif isinstance(key, tuple):
+            key_fields = list(range(len(key)))
+
+        entry_type = type(entry).__name__
+        if hasattr(entry, 'as_dict'):
+            mapping = entry.as_dict
+        elif _is_dataclass(entry) and not isinstance(entry, type):
+            mapping = {field.name: getattr(entry, field.name)
+                       for field in _dataclass_fields(entry)}
+        elif isinstance(entry, dict):
+            mapping = entry
+        else:
+            mapping = vars(entry) if hasattr(entry, '__dict__') else {}
+        descriptions = getattr(type(entry), '_field_info', None) or {}
+        for name, value in mapping.items():
+            fields[name] = {
+                'type': type(value).__name__,
+                'sample_type': type(value).__name__,
+                'description': descriptions.get(name, ''),
+            }
+            shape = getattr(value, 'shape', None)
+            if shape is not None:
+                fields[name]['sample_shape'] = list(shape)
+            elif isinstance(value, (list, tuple)):
+                fields[name]['sample_shape'] = [len(value)]
+
+    module_name = type(db).__module__
+    if module_name.startswith('riplpy.'):
+        module_name = module_name[7:]
+    return {
+        'database_type': module_name,
+        'entry_type': entry_type,
+        'key_type': key_type,
+        'key_fields': key_fields,
+        'fields': fields,
+        'capabilities': {},
+    }
+
+
+def database_info(database: str, section: str = None) -> dict:
+    """Describe a registered database's availability, schema, and I/O.
+
+    Databases are registered when their section loader runs. A known database
+    can therefore be reported as ``deferred`` (skipped by default), ``missing``
+    (no data object was loaded), ``empty``, or ``loaded``.
+
+    Args:
+        database: Database name or ``'section.database'``.
+        section: Optional section when a name is ambiguous.
+
+    Returns:
+        A dictionary with status, entry count, read/write support, schema, and
+        loader hints. Read/write capability is ``None`` when no database object
+        exists to inspect.
+
+    Raises:
+        ValueError: If the database is unregistered, unknown, or ambiguous.
+    """
+    if '.' in database:
+        section, database = database.split('.', 1)
+
+    if section is not None:
+        if section not in sections:
+            raise ValueError(f"Unknown section '{section}'. Available: {list(sections)}")
+        candidates = [section] if getattr(globals()[section], 'db').has(database) else []
+    else:
+        candidates = [sec for sec in sections
+                      if getattr(globals()[sec], 'db').has(database)]
+
+    if not candidates:
+        raise ValueError(
+            f"Database '{database}' is not registered. Load its section first "
+            "with riplpy.load() or the section loader."
+        )
+    if len(candidates) > 1:
+        raise ValueError(
+            f"Database '{database}' is ambiguous, found in sections: {candidates}. "
+            "Please specify section."
+        )
+
+    section = candidates[0]
+    module = globals()[section]
+    accessor = getattr(module, 'db')
+    canonical_name = accessor.resolve(database)
+    db = getattr(accessor, canonical_name)
+    deferred = canonical_name in getattr(module, '_deferred', ())
+
+    if db is None:
+        status = 'deferred' if deferred else 'missing'
+        schema = None
+        capabilities = {'readable': None, 'writable': None,
+                        'reader': None, 'writer': None}
+        entries = None
+        if deferred:
+            option = {'gamma': 'include_heavy=True',
+                      'masses': 'include_heavy=True',
+                      'fission': 'include_paths=True'}.get(section)
+            args = f", {option}" if option else ''
+            loaders = [f"riplpy.{section}.load(directory=...{args})"]
+        else:
+            loaders = [f"riplpy.{section}.load(directory=...)"]
+    else:
+        entries = len(db.data)
+        status = 'loaded' if entries else 'empty'
+        schema_method = getattr(db, 'schema', None)
+        schema = schema_method() if callable(schema_method) else _fallback_database_schema(db)
+        capabilities_method = getattr(db, 'capabilities', None)
+        if callable(capabilities_method):
+            capabilities = capabilities_method()
+        else:
+            from .db import Database as _Database
+            cls = type(db)
+            writer = getattr(cls, 'writer', None)
+            save_method = getattr(cls, 'save', None)
+            save_override = save_method is not None and (
+                not isinstance(db, _Database) or save_method is not _Database.save
+            )
+            capabilities = {
+                'reader': getattr(cls, 'reader', None) is not None,
+                'writer': writer is not None or save_override,
+                'readable': getattr(cls, 'reader', None) is not None,
+                'writable': writer is not None or save_override,
+                'iter_entries': False,
+                'iter_records': False,
+            }
+        try:
+            import importlib as _importlib
+            data_module = _importlib.import_module(type(db).__module__)
+            loader_names = sorted(
+                name for name, value in vars(data_module).items()
+                if name.startswith('load') and callable(value)
+            )
+            loaders = [f"{data_module.__name__}.{name}" for name in loader_names]
+            if not loaders:
+                loaders = [f"riplpy.{section}.load"]
+        except (ImportError, AttributeError):
+            loaders = [f"riplpy.{section}.load"]
+        capabilities['readable'] = (
+            capabilities.get('readable', False) or bool(loaders)
+        )
+        if isinstance(schema, dict):
+            schema['capabilities'] = capabilities
+
+    return {
+        'section': section,
+        'name': canonical_name,
+        'status': status,
+        'loaded': db is not None,
+        'entries': entries,
+        'readable': capabilities.get('readable'),
+        'writable': capabilities.get('writable'),
+        'capabilities': capabilities,
+        'schema': schema,
+        'loaders': loaders,
+    }
+
+
 def to_dataframe(database: str, section: str = None) -> "pandas.DataFrame":
     """Return a loaded database as a pandas DataFrame.
 
@@ -590,6 +765,26 @@ def to_records(database: str, section: str = None) -> list:
             f"dataset not yet loaded). Load it first."
         )
     return db.to_list()
+
+
+def iter_records(database: str, section: str = None, flatten: bool = False):
+    """Iterate over a loaded database's records without making a full list.
+
+    Args:
+        database: Database name or ``'section.database'``.
+        section: Optional section name if the database name is ambiguous.
+        flatten: If True, yield tabular records with dotted field names.
+
+    This streams records from the in-memory database. It avoids a second
+    full-size export list but does not lazily parse the original RIPL files.
+    """
+    db = get_database(database, section)
+    if db is None:
+        raise ValueError(
+            f"Database '{database}' is not loaded (it may be deferred or "
+            "absent from this RIPL release). Load it first."
+        )
+    yield from db.iter_records(flatten=flatten)
 
 
 def to_numpy(database: str, section: str = None, structured: bool = True):

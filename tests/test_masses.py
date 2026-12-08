@@ -100,6 +100,32 @@ class TestBSkG3:
             # BSkG3 should have deformation parameters
             assert hasattr(entry, 'beta20') or 'beta20' in entry.__dict__
 
+    def test_write_read_keeps_missing_numeric_fields_blank(self, tmp_path):
+        """Fortran output must not turn a missing theoretical mass into 0."""
+        from riplpy.masses.bskg3 import Database, Entry, load
+
+        n = Nuclide(Z=82, A=208)
+        db = Database({n: Entry(n=n, flag=1, Mexp=-21.7, Err=0.0, Mth=None)})
+        path = tmp_path / 'bskg3-missing-mth.dat'
+
+        db.save(str(path))
+        loaded = load(file_path=str(path))
+
+        assert loaded.get(n).Mth is None
+
+    def test_mass_writer_does_not_silently_skip_invalid_entries(self, tmp_path):
+        from riplpy.masses.bskg3 import Database
+
+        db = Database({Nuclide(Z=82, A=208): object()})
+        with pytest.raises(AttributeError):
+            db.save(str(tmp_path / 'invalid.dat'))
+
+    def test_density_writer_propagates_file_errors(self, tmp_path):
+        from riplpy.masses.density_bskg3 import Database
+
+        with pytest.raises(OSError):
+            Database().save(str(tmp_path))
+
 
 class TestHFB27:
     """Tests for the HFB-27 mass model database."""

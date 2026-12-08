@@ -33,8 +33,12 @@ local_data_dir = "levels"
 # ========================
 
 IDENT_FORTRAN_FORMAT = '(a5,6i5,2f12.6)'
-LEVEL_FORTRAN_FORMAT = '(i3,1x,f10.6,1x,f5.1,i3,1x,(1pe10.2),i3,1x,a1,1x,a4,1x,a18,i3,10(1x,a2,1x,0pf10.4,1x,a7),f10.6,1x,3(i2))'
-GAMMA_FORTRAN_FORMAT = '(39x,i4,1x,f10.3,3(1x,e10.3))'
+# RIPL-4 level records use E10.3 for the half-life field. E10.2 silently
+# rounded values such as 3.888E+08 to 3.89E+08 on write.
+LEVEL_FORTRAN_FORMAT = '(i3,1x,f10.6,1x,f5.1,i3,1x,(1pe10.3),i3,1x,a1,1x,a4,1x,a18,i3,10(1x,a2,1x,0pf10.6,1x,a7),f10.6,1x,3(i2))'
+# 1P keeps gamma probabilities in normalized scientific notation; without it
+# values near 1.0 such as 9.996E-01 round to 1.000E+00.
+GAMMA_FORTRAN_FORMAT = '(39x,i4,1x,f10.4,1p,3(1x,e10.3))'
 
 ident_reader = _ff.FortranRecordReader(IDENT_FORTRAN_FORMAT)
 level_reader = _ff.FortranRecordReader(LEVEL_FORTRAN_FORMAT)
@@ -48,12 +52,45 @@ gamma_writer = _ff.FortranRecordWriter(GAMMA_FORTRAN_FORMAT)
 
 def read_identification_record(substr: str) -> list:
     """Read the isotope's identification record. """
-    return ident_reader.read(substr)
+    return _db.read_fortran_record(ident_reader, substr)
 
 
 def read_level_record(substr: str) -> list:
     """Read a level record of the particular isotope. """
-    return level_reader.read(substr)
+    record = _db.read_fortran_record(level_reader, substr)
+    # The percentage descriptor is F10.6 in the distributed data. The writer
+    # can use exponent notation when a tiny percentage cannot fit in that
+    # decimal representation, so parse each raw field with Python's numeric
+    # parser instead of Fortran's implied-decimal F input rules.
+    if record and record[9] is not None:
+        for mode_index in range(int(record[9])):
+            start = 70 + 22 * mode_index
+            raw = substr[start:start + 10].strip()
+            record[11 + 3 * mode_index] = float(raw) if raw else None
+    return record
+
+
+def _format_decay_percentage(value: float) -> str:
+    """Format a decay percentage losslessly in its ten-character field."""
+    value = float(value)
+
+    # Prefer fixed notation when it round-trips, retaining as many decimal
+    # places as the field permits. Very small RIPL branches need exponent
+    # notation because even nine fractional digits would round them to zero.
+    fixed = []
+    for decimals in range(10):
+        candidate = f'{value:.{decimals}f}'
+        if len(candidate) <= 10 and float(candidate) == value:
+            fixed.append(candidate)
+    if fixed:
+        return max(fixed, key=len).rjust(10)
+
+    for precision in range(1, 8):
+        candidate = f'{value:.{precision - 1}E}'
+        if len(candidate) <= 10 and float(candidate) == value:
+            return candidate.rjust(10)
+
+    raise ValueError(f'Decay percentage {value!r} cannot be represented in its RIPL field')
 
 
 def read_ascii_file(fpath: str) -> dict:
@@ -67,7 +104,7 @@ def read_ascii_file(fpath: str) -> dict:
         for line in fp.readlines():
             # Parse the given line
             try:
-                header     = ident_reader.read(line)
+                header     = _db.read_fortran_record(ident_reader, line)
                 nucleus    = header[0]
                 num_levels = int(header[3])
                 num1       = header[5]
@@ -82,12 +119,12 @@ def read_ascii_file(fpath: str) -> dict:
                     # Find appropriate level to attach to
                     lvl = int(level[0])
                     # Parse data
-                    gamma = gamma_reader.read(line)
+                    gamma = _db.read_fortran_record(gamma_reader, line)
                     #print(nucleus, lvl, gamma)
                     gammas[lvl].append(gamma)
                 else:
                     # Parse data
-                    level = level_reader.read(line)
+                    level = read_level_record(line)
                     levels.append(level)
             # Check if we save data to the dictionary
             if len(levels) == num_levels:
@@ -113,7 +150,9 @@ def parse_ascii_dict(data: dict) -> dict:
             e       = float(lvl[1])
             spin    = float(lvl[2])
             parity  = int(lvl[3])
-            t12     = float(lvl[4])
+            # Half-life is optional in the RIPL table; preserve blank fields
+            # as None instead of coercing or rejecting them.
+            t12     = None if lvl[4] is None else float(lvl[4])
             ng      = int(lvl[5])
             jflag   = lvl[6].strip()
             unc     = lvl[7].strip()
@@ -160,7 +199,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                 entry.extras[0], entry.extras[1], # Nmax, Nc (completeness limits)
                 entry.extras[2], entry.extras[3]  # Sn, Sp separation energies [MeV]
             ]
-            fp.write(ident_writer.write(header_record) + '\n')
+            fp.write(_db.write_fortran_record(ident_writer, header_record) + '\n')
 
             # Write each nuclear level
             for i,level in enumerate(entry.levels):
@@ -182,13 +221,24 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                 # Append decay modes
                 for dm in level.decay_modes:
                     level_data.extend([
-                        dm.mode,    # Decay parent mode
+                        dm.flag,    # Percentage modifier flag
                         dm.percent, # Decay probability percentage
-                        dm.flag     # Decay mode description
+                        dm.mode,    # Decay mode description
                     ])
 
                 # Write level record to file
-                fp.write(level_writer.write(level_data) + '\n')
+                level_line = _db.write_fortran_record(level_writer, level_data)
+                # Branch percentages are stored in ten-character fields. Use
+                # fixed notation where possible and exponent notation for tiny
+                # nonzero branches that cannot fit as decimals.
+                for mode_index, mode in enumerate(level.decay_modes):
+                    percentage = mode.percent
+                    if percentage is None:
+                        continue
+                    field = _format_decay_percentage(percentage)
+                    start = 70 + 22 * mode_index
+                    level_line = level_line[:start] + field + level_line[start + 10:]
+                fp.write(level_line + '\n')
 
                 if len(entry.gammas) > 0 and level_id in glist:
                     for gamma in entry.gammas[level_id]:
@@ -200,7 +250,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                             gamma.cc               # Internal conversion coefficient of the transition
                         ]
                     
-                        fp.write(gamma_writer.write(gamma_data) + '\n')
+                        fp.write(_db.write_fortran_record(gamma_writer, gamma_data) + '\n')
 
 @_dataclass
 class GammaEntry(_core.DiscreteNuclearLevel, _db.NuclideDatabaseEntry):

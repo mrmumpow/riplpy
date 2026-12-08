@@ -25,6 +25,72 @@ from riplpy.exceptions import NucleusNotFoundError, ElementNotFoundError, FileFo
 
 __all__ = ('DatabaseEntry', 'NuclideDatabaseEntry', 'PacketEntry', 'Database', 'NuclideDatabase', 'ElementDatabase', '_DbAccessor', 'load')
 
+
+def write_fortran_record(writer, values) -> str:
+    """Format a record without converting missing numeric values to zero.
+
+    ``fortranformat`` treats ``None`` as numeric zero. RIPL readers interpret
+    blank numeric fields as missing, so preserve that distinction by blanking
+    the corresponding formatted field while retaining the record layout.
+    """
+    values = tuple(values)
+    line = writer.write(values)
+    descriptors = getattr(writer, '_eds', None)
+    if not descriptors or not any(value is None for value in values):
+        return line
+
+    numeric = {'I', 'F', 'E', 'D', 'G', 'L'}
+    position = 0
+    value_index = 0
+    for descriptor in descriptors:
+        kind = type(descriptor).__name__
+        if kind == 'X':
+            position += descriptor.num_chars
+            continue
+        width = getattr(descriptor, 'width', None)
+        if width is None or kind not in numeric | {'A'}:
+            # Scale factors and other non-field controls consume no value.
+            continue
+        repeat = getattr(descriptor, 'repeat', None) or 1
+        for _ in range(repeat):
+            if value_index >= len(values):
+                break
+            if values[value_index] is None and kind in numeric:
+                line = line[:position] + (' ' * width) + line[position + width:]
+            position += width
+            value_index += 1
+    return line
+
+
+def read_fortran_record(reader, line) -> list:
+    """Read a record while distinguishing blank numeric fields from zeroes."""
+    values = reader.read(line)
+    descriptors = getattr(reader, '_eds', None)
+    if not descriptors:
+        return values
+
+    numeric = {'I', 'F', 'E', 'D', 'G', 'L'}
+    position = 0
+    value_index = 0
+    for descriptor in descriptors:
+        kind = type(descriptor).__name__
+        if kind == 'X':
+            position += descriptor.num_chars
+            continue
+        width = getattr(descriptor, 'width', None)
+        if width is None or kind not in numeric | {'A'}:
+            continue
+        repeat = getattr(descriptor, 'repeat', None) or 1
+        for _ in range(repeat):
+            if value_index >= len(values):
+                break
+            field = line[position:position + width]
+            if kind in numeric and not field.strip():
+                values[value_index] = None
+            position += width
+            value_index += 1
+    return values
+
 @_dataclass
 class DatabaseEntry:
     """A generic database entry. This class is expected to be extended. """
@@ -280,6 +346,95 @@ class Database:
         """Initialize the object. """
         self.data = data if data is not None else {}
 
+    def capabilities(self) -> dict:
+        """Describe read/write support exposed by this database class."""
+        cls = type(self)
+        writer = getattr(cls, 'writer', None)
+        save_override = getattr(cls, 'save', Database.save) is not Database.save
+        return {
+            'readable': getattr(cls, 'reader', None) is not None,
+            'writable': writer is not None or save_override,
+            'reader': getattr(cls, 'reader', None) is not None,
+            'writer': writer is not None or save_override,
+            'iter_entries': True,
+            'iter_records': True,
+        }
+
+    def schema(self) -> dict:
+        """Return structured metadata about the entry and sampled key types.
+
+        Type and shape values for packet entries are inferred from the first
+        record. They describe the observed entry, not a guarantee that every
+        row has an identical shape.
+        """
+        entry_name = None
+        if self.entry is not None:
+            entry_name = getattr(self.entry, '__name__', type(self.entry).__name__)
+
+        sample = next(iter(self.data.items()), None)
+        key_type = None
+        key_fields = []
+        fields = {}
+        if sample is not None:
+            key, entry = sample
+            key_type = type(key).__name__
+            if hasattr(key, 'Z') and hasattr(key, 'N'):
+                key_fields = ['Z', 'N']
+                if hasattr(key, 'm'):
+                    key_fields.append('m')
+            elif hasattr(key, 'Z'):
+                key_fields = ['Z']
+            elif _is_dataclass(key) and not isinstance(key, type):
+                key_fields = [field.name for field in _fields(key)]
+            elif isinstance(key, tuple):
+                key_fields = list(range(len(key)))
+
+            field_info = {}
+            if hasattr(entry, 'field_info') and callable(entry.field_info):
+                field_info = entry.field_info()
+            elif self.entry is not None and hasattr(self.entry, 'field_info'):
+                field_info = self._entry_metadata('field_info')
+
+            mapping = self._entry_as_mapping(entry)
+            for name, value in mapping.items():
+                info = field_info.get(name, {})
+                field_schema = {
+                    'type': info.get('type', type(value).__name__),
+                    'sample_type': type(value).__name__,
+                    'description': info.get('description', ''),
+                }
+                shape = getattr(value, 'shape', None)
+                if shape is not None:
+                    field_schema['sample_shape'] = list(shape)
+                elif isinstance(value, (list, tuple)):
+                    field_schema['sample_shape'] = [len(value)]
+                fields[name] = field_schema
+        elif self.entry is not None and hasattr(self.entry, 'field_info'):
+            field_info = self._entry_metadata('field_info')
+            for name, info in field_info.items():
+                fields[name] = {
+                    'type': info.get('type', 'Any'),
+                    'description': info.get('description', ''),
+                }
+        if not fields and self.entry is not None:
+            descriptions = getattr(self.entry, '_field_info', None) or {}
+            fields = {
+                name: {'type': 'Any', 'description': description}
+                for name, description in descriptions.items()
+            }
+
+        module_name = type(self).__module__
+        if module_name.startswith('riplpy.'):
+            module_name = module_name[7:]
+        return {
+            'database_type': module_name,
+            'entry_type': entry_name,
+            'key_type': key_type,
+            'key_fields': key_fields,
+            'fields': fields,
+            'capabilities': self.capabilities(),
+        }
+
     def __repr__(self) -> str:
         """Return a string representation of the database."""
         class_name = type(self).__name__
@@ -412,7 +567,13 @@ class Database:
                 sample = next((item for value in self.data.values()
                                if isinstance(value, list) for item in value), None)
             if sample is None:
-                return {} if name == 'field_info' else []
+                descriptions = getattr(self.entry, '_field_info', None) or {}
+                if name == 'field_info':
+                    return {field: {'type': 'Any', 'description': description}
+                            for field, description in descriptions.items()}
+                if name == 'fields':
+                    return list(descriptions)
+                return {}
             return getattr(sample, name)()
 
     def sample(self, n: int = 1) -> object | list:
@@ -472,8 +633,18 @@ class Database:
             self.data[key] = self.entry(**data[key])
 
     def save(self, fpath: str) -> None:
-        """Save the database to an ASCII file. """
-        type(self).writer(fpath, self.data)
+        """Save the database to an ASCII file when a writer is available.
+
+        Raises:
+            NotImplementedError: This database format is read-only.
+        """
+        writer = getattr(type(self), 'writer', None)
+        if writer is None:
+            raise NotImplementedError(
+                f"{type(self).__name__} does not support save(); "
+                "this database format is read-only."
+            )
+        writer(fpath, self.data)
 
     def get(self, key: object) -> object:
         """Return the entry from the database given the key.
@@ -633,20 +804,47 @@ class Database:
 
         return flat
 
+    def iter_entries(self, explode_lists: bool = False):
+        """Iterate over ``(key, entry)`` pairs without copying the database.
+
+        Args:
+            explode_lists: If True, emit one pair for each member when a
+                database value is a list (as in the PSF measurements table).
+                If False, yield the stored value as-is.
+
+        Iteration avoids building a second full list of records. The database
+        itself is still loaded in memory.
+        """
+        for key, value in self.data.items():
+            if explode_lists and isinstance(value, list):
+                for item in value:
+                    yield key, item
+            else:
+                yield key, value
+
+    def iter_records(self, flatten: bool = False):
+        """Iterate over serialized records without materializing a list.
+
+        Args:
+            flatten: If True, return tabular records with dotted field names;
+                otherwise return JSON-compatible nested dictionaries.
+        """
+        for key, entry in self.iter_entries(explode_lists=True):
+            mapping = self._export_mapping(key, entry)
+            if flatten:
+                yield self._flatten_entry(mapping, stringify_sequences=False)
+            else:
+                yield self._serialize_value(mapping)
+
     def _iter_export_entries(self):
-        """Yield ``(key, entry)`` pairs for export.
+        """Backward-compatible internal alias for exploded export entries.
 
         Databases that store *multiple* datasets per key as a ``list`` (e.g.
         the PSF experimental database, which holds several measurements per
         nucleus) are exploded into one record per dataset so every export
         format yields a uniform, flat row/record stream.
         """
-        for key, value in self.data.items():
-            if isinstance(value, list):
-                for item in value:
-                    yield key, item
-            else:
-                yield key, value
+        yield from self.iter_entries(explode_lists=True)
 
     @staticmethod
     def _export_mapping(key, entry):
@@ -665,13 +863,15 @@ class Database:
         if not self.data:
             return
 
-        # Collect all rows and determine all column names
-        rows = []
-        all_columns = set()
+        def csv_rows():
+            for key, entry in self.iter_entries(explode_lists=True):
+                mapping = self._export_mapping(key, entry)
+                yield self._flatten_entry(mapping, stringify_sequences=True)
 
-        for key, entry in self._iter_export_entries():
-            row = self._flatten_entry(self._export_mapping(key, entry), stringify_sequences=True)
-            rows.append(row)
+        # Discover columns in a first pass; write rows in a second pass so
+        # large databases do not require a second full in-memory row list.
+        all_columns = set()
+        for row in csv_rows():
             all_columns.update(row.keys())
 
         # Sort columns for consistent output
@@ -688,7 +888,7 @@ class Database:
         with open(fpath, 'w', newline='', encoding='utf-8') as fp:
             writer = _csv.DictWriter(fp, fieldnames=sorted_cols, extrasaction='ignore')
             writer.writeheader()
-            for row in rows:
+            for row in csv_rows():
                 writer.writerow(row)
 
     def to_json(self, fpath: str, indent: int = 2) -> None:
@@ -703,14 +903,23 @@ class Database:
                 _json.dump([], fp)
             return
 
-        # Serialize all entries
-        entries = []
-        for key, entry in self._iter_export_entries():
-            serialized = self._serialize_value(self._export_mapping(key, entry))
-            entries.append(serialized)
-
         with open(fpath, 'w', encoding='utf-8') as fp:
-            _json.dump(entries, fp, indent=indent)
+            fp.write('[')
+            first = True
+            for entry in self.iter_records():
+                if not first:
+                    fp.write(',')
+                if indent is not None:
+                    pad = ' ' * indent
+                    fp.write('\n' + pad)
+                    encoded = _json.dumps(entry, indent=indent)
+                    fp.write(encoded.replace('\n', '\n' + pad))
+                else:
+                    _json.dump(entry, fp)
+                first = False
+            if not first and indent is not None:
+                fp.write('\n')
+            fp.write(']')
 
     def to_dataframe(self) -> "pandas.DataFrame":
         """Export the database to a pandas DataFrame.
@@ -757,11 +966,7 @@ class Database:
         Returns:
             list: A list of dictionaries, one per entry.
         """
-        entries = []
-        for key, entry in self._iter_export_entries():
-            serialized = self._serialize_value(self._export_mapping(key, entry))
-            entries.append(serialized)
-        return entries
+        return list(self.iter_records())
 
     def to_flat_list(self) -> list:
         """Export the database as a list of flattened entry dictionaries.
@@ -771,11 +976,7 @@ class Database:
         Returns:
             list: A list of flattened dictionaries, one per entry.
         """
-        rows = []
-        for key, entry in self._iter_export_entries():
-            row = self._flatten_entry(self._export_mapping(key, entry), stringify_sequences=False)
-            rows.append(row)
-        return rows
+        return list(self.iter_records(flatten=True))
 
     def to_numpy(self, structured: bool = True):
         """Export the database as a numpy array for ML/AI pipelines.

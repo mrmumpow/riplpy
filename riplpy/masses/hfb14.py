@@ -73,7 +73,7 @@ def read_ascii_file(fpath: str) -> dict:
             # Skip the header line(s)
             if "#" in line[0]:
                 continue
-            data  = reader.read(line)
+            data  = _db.read_fortran_record(reader, line)
             Z     = data[0]
             A     = data[1]
             n       = _c.Nuclide(Z=Z, A=A)
@@ -95,7 +95,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         # Loop over data
         for n in data.keys():
             line = data[n].as_tuple
-            fp.write(writer.write(line)+"\n")
+            fp.write(_db.write_fortran_record(writer, line)+"\n")
 
 
 @_dataclass

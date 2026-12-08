@@ -43,6 +43,27 @@ class TestEmpiricalBarriers:
                 assert 0 < entry.Eb < 40, f"Barrier Eb out of range for {n}"
 
 
+class TestEmpireBarriers:
+    def test_marked_third_barrier_round_trips(self, tmp_path):
+        """The optional leading marker must not be mistaken for atomic number."""
+        from riplpy.fission.empire import Entry, read_ascii_file, write_ascii_file
+
+        n = Nuclide(Z=92, A=238)
+        entry = Entry(n=n, symmetry='AS', Va=5.1, hwa=None, Symb='AS',
+                      Vb=5.7, hwb=0.9, Vc=6.2, Deltaf=0.1)
+        path = tmp_path / 'empire-marked.dat'
+
+        write_ascii_file(str(path), {n: entry})
+        loaded = read_ascii_file(str(path))
+
+        assert set(loaded) == {n}
+        assert loaded[n]['Va'] == pytest.approx(5.1)
+        assert loaded[n]['hwa'] is None
+        assert loaded[n]['Vb'] == pytest.approx(5.7)
+        assert loaded[n]['Vc'] == pytest.approx(6.2)
+        assert loaded[n]['Deltaf'] == pytest.approx(0.1)
+
+
 class TestEmpiricalNew:
     """Tests for the new empirical fission barrier database."""
 

@@ -20,7 +20,7 @@ import riplpy.densities as densities
 import riplpy.gamma as gamma
 import riplpy.fission as fission
 import riplpy.resonances as resonances
-from riplpy.collections import Nuclide, Nucleus
+from riplpy.collections import Nuclide, Nucleus, Element
 
 
 # =============================================================================
@@ -54,6 +54,20 @@ class TestConvenienceFunctionsDirectLoad:
         assert riplpy.get_resonances([n], wave='s', skip_missing=True) == {}
         with pytest.raises(RiplFileNotFoundError, match='s-wave resonance database'):
             riplpy.get_resonances([n], wave='s')
+
+    def test_element_membership_matches_nuclide_database_keys(self, monkeypatch):
+        from riplpy.db import Database, _DbAccessor
+        db = Database({Nuclide(Z=82, A=208): object()})
+        assert riplpy._database_contains_nucleus(db, Element(Z=82))
+        assert not riplpy._database_contains_nucleus(db, Element(Z=81))
+
+        accessor = _DbAccessor()
+        accessor.nuclide_keys = db
+        monkeypatch.setattr(masses, 'db', accessor)
+        monkeypatch.setattr(riplpy, 'sections', ('masses',))
+        assert riplpy.in_ripl(Element(Z=82))
+        assert riplpy.in_sections(Element(Z=82)) == ['masses']
+        assert riplpy.in_dbs(Element(Z=82)) == [('masses', 'nuclide_keys')]
 
     def test_get_mass_direct_load(self, ripl_path):
         """Test getting mass by loading database directly."""

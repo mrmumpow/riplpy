@@ -224,6 +224,22 @@ def missing_databases() -> list:
    return sorted(missing)
 
 
+def _database_contains_nucleus(db_obj, x) -> bool:
+   """Match a nuclide or element against database keys and entry fields."""
+   if x in db_obj.data:
+      return True
+   if isinstance(x, Element):
+      for key, value in db_obj.data.items():
+         candidates = value if isinstance(value, list) else (value,)
+         if getattr(key, 'Z', None) == x.Z or key == x.Z:
+            return True
+         for entry in candidates:
+            nucleus = getattr(entry, 'n', None)
+            if getattr(nucleus, 'Z', getattr(entry, 'Z', None)) == x.Z:
+               return True
+   return False
+
+
 def in_ripl(x: Nuclide | Element) -> bool:
    """Check if the given Nuclide (or Element) appears anywhere in the RIPL database. Returns True if so, False otherwise. 
       This method may only be used once riplpy.load() has been issued.
@@ -249,7 +265,7 @@ def in_ripl(x: Nuclide | Element) -> bool:
           if db_obj is None:
               # Section loader skipped this database (data file missing).
               continue
-          if x in db_obj.data:
+          if _database_contains_nucleus(db_obj, x):
               return True
    return False
 
@@ -280,7 +296,7 @@ def in_sections(x: Nuclide | Element) -> list:
           db_obj = getattr(getattr(globals()[section], 'db'), db)
           if db_obj is None:
               continue
-          if x in db_obj.data:
+          if _database_contains_nucleus(db_obj, x):
               _sections.append(section)
               break
    return _sections
@@ -304,7 +320,7 @@ def in_dbs(x: Nuclide | Element) -> list:
           db_obj = getattr(getattr(globals()[section], 'db'), db)
           if db_obj is None:
               continue
-          if x in db_obj.data:
+          if _database_contains_nucleus(db_obj, x):
               dbs.append((section, db))
    return dbs
 

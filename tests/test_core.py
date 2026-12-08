@@ -8,7 +8,7 @@ import os
 import pytest
 
 import riplpy
-from riplpy.collections import Nucleus, Nuclide, Element
+from riplpy.collections import Nucleus, Nuclide, Element, IsomericNucleus
 from riplpy.elements import Elements, ZtoSym, SymtoZ
 
 
@@ -63,6 +63,19 @@ class TestNuclide:
         n2 = Nuclide(Z=82, A=208)
         d = {n1: "test"}
         assert d[n2] == "test"
+
+    def test_isomer_identity_is_symmetric_and_hash_consistent(self):
+        ground = Nuclide(Z=82, A=208)
+        iso0 = IsomericNucleus(Z=82, N=126, m=0)
+        iso2 = IsomericNucleus(Z=82, N=126, m=2)
+        assert ground == iso0 and iso0 == ground
+        assert hash(ground) == hash(iso0)
+        assert ground != iso2 and iso2 != ground
+        assert {ground: 'ground'}[iso0] == 'ground'
+
+    def test_nucleus_comparison_with_unrelated_types(self):
+        assert (Nuclide(Z=82, A=208) == object()) is False
+        assert (Element(Z=82) == 82) is False
 
     def test_out_of_range_z_does_not_crash_formatting(self):
         """str()/repr of a Nuclide with no element symbol must not crash.

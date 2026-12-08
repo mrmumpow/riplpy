@@ -121,11 +121,15 @@ class NucleusBase(Base):
 
     def __eq__(self, other) -> bool:
         """Return the equality (bool) of this object with another. """
-        return self.Z == other.Z and self.N == other.N
+        if not isinstance(other, NucleusBase):
+            return NotImplemented
+        return (self.Z == other.Z and self.N == other.N
+                and getattr(self, 'm', 0) == getattr(other, 'm', 0))
 
     def __ne__(self, other) -> bool:
         """Return the not-equality (bool) of this object with another. """
-        return not self.__eq__(other)
+        equal = self.__eq__(other)
+        return NotImplemented if equal is NotImplemented else not equal
 
     def __hash__(self) -> int:
         """Return a unique (unsafe) hash of a NucleusBase object given the independent variables: (Z,N). 
@@ -196,6 +200,8 @@ class Element(Base):
 
     def __lt__(self, other: object) -> bool:
         """Return true if self is strictly smaller than the given (other) object. """
+        if not isinstance(other, Element):
+            return NotImplemented
         if self.Z < other.Z:
             return True
         else:
@@ -203,11 +209,14 @@ class Element(Base):
 
     def __eq__(self, other) -> bool:
         """Return the equality (bool) of this object with another. """
+        if not isinstance(other, Element):
+            return NotImplemented
         return self.Z == other.Z
 
     def __ne__(self, other) -> bool:
         """Return the equality (bool) of this object with another. """
-        return not self.__eq__(other)
+        equal = self.__eq__(other)
+        return NotImplemented if equal is NotImplemented else not equal
 
     def __hash__(self, ) -> int:
         """Return a unique (unsafe) hash of an Element object given the independent variables, Z. """
@@ -443,16 +452,7 @@ class IsomericNucleus(Nucleus, NucleusBase):
 
     def __eq__(self, other) -> bool:
         """Return the equality (bool) of this object with another. """
-        test_Z = self.Z == other.Z
-        test_N = self.N == other.N
-        try:
-            m = getattr(other, 'm')
-        except AttributeError:
-            # Assume ground state
-            m = 0
-        test_m = self.m == m
-
-        return test_Z and test_N and test_m 
+        return super().__eq__(other)
 
     def __hash__(self) -> int:
         """Return a unique (unsafe) hash of this object. """

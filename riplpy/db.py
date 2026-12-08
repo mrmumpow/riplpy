@@ -1200,6 +1200,14 @@ class _DbAccessor:
             self._attributes.add(name)
         super().__setattr__(name, value)
 
+    def __delattr__(self, name):
+        """Remove an attribute and its name from the public database index."""
+        if name in ("_attributes", "_aliases"):
+            raise AttributeError(f"Cannot delete protected accessor attribute {name!r}")
+        super().__delattr__(name)
+        if not name.startswith("__"):
+            self._attributes.discard(name)
+
     def __getattr__(self, name):
         """Resolve a registered alias to its canonical attribute.
 

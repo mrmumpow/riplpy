@@ -69,6 +69,15 @@ class TestConvenienceFunctionsDirectLoad:
         assert riplpy.in_sections(Element(Z=82)) == ['masses']
         assert riplpy.in_dbs(Element(Z=82)) == [('masses', 'nuclide_keys')]
 
+    def test_db_accessor_forgets_deleted_temporary_attributes(self):
+        from riplpy.db import _DbAccessor
+        accessor = _DbAccessor()
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(accessor, 'temporary_database', None, raising=False)
+            assert list(accessor()) == ['temporary_database']
+        assert list(accessor()) == []
+        assert not accessor.has('temporary_database')
+
     def test_list_nuclei_reports_unavailable_database(self, monkeypatch):
         monkeypatch.setattr(masses.db, 'frdm1995', None, raising=False)
         with pytest.raises(ValueError, match='unavailable'):

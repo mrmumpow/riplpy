@@ -53,9 +53,21 @@ class TestSpectralExport:
         assert entry['U'] is not None
         assert entry.U is entry['U']
         # _field_info is populated (ML/LLM schema)
+        entry.U = ['updated']
+        assert entry['U'] == ['updated']
         assert len(entry.field_info()) > 0
 
     def test_d1m_to_dataframe_and_records(self, ripl_path):
+    def test_packet_database_metadata_works_when_empty(self):
+        from riplpy.gamma.d1m import Database as D1MDatabase
+        db = D1MDatabase()
+        assert 'Fields:' in db.info()
+        assert 'Entry Fields' in db.describe()
+        from riplpy.gamma.d1m import Entry
+        db.data[Nuclide(Z=82, A=208)] = Entry({'U': [1.0], 'fE1': [0.1]})
+        assert 'U' in db.info()
+        assert 'U' in db.describe()
+
         db = gamma.d1m.load_element(Z=26, directory=ripl_path)
         df = db.to_dataframe()
         assert df.shape[0] == len(db.data)

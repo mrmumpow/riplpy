@@ -165,6 +165,14 @@ class PacketEntry:
     def __setitem__(self, key, value):
         self._data[key] = value
 
+    def __setattr__(self, name, value):
+        """Keep attribute updates synchronized with existing packet fields."""
+        data = self.__dict__.get('_data')
+        if data is not None and name in data and not hasattr(type(self), name):
+            data[name] = value
+            return
+        object.__setattr__(self, name, value)
+
     def __contains__(self, key) -> bool:
         return key in self._data
 
@@ -343,7 +351,7 @@ class Database:
 
             # Field names
             if hasattr(self.entry, 'fields') and callable(self.entry.fields):
-                fields = self.entry.fields()
+                fields = self._entry_metadata('fields')
                 lines.append(f"Fields: {', '.join(fields)}")
 
         return "\n".join(lines)
@@ -373,7 +381,7 @@ class Database:
 
         # Get field info if available
         if hasattr(self.entry, 'field_info') and callable(self.entry.field_info):
-            field_info = self.entry.field_info()
+            field_info = self._entry_metadata('field_info')
             for name, info in field_info.items():
                 type_str = info.get('type', 'Any')
                 # Simplify type strings
@@ -391,6 +399,21 @@ class Database:
                 lines.append(f"  {name}")
 
         return "\n".join(lines)
+
+    def _entry_metadata(self, name):
+        """Read metadata from either class-based or packet entry APIs."""
+        method = getattr(self.entry, name)
+        try:
+            return method()
+        except TypeError:
+            sample = next((value for value in self.data.values()
+                           if not isinstance(value, list)), None)
+            if sample is None:
+                sample = next((item for value in self.data.values()
+                               if isinstance(value, list) for item in value), None)
+            if sample is None:
+                return {} if name == 'field_info' else []
+            return getattr(sample, name)()
 
     def sample(self, n: int = 1) -> object | list:
         """Return sample entry/entries from the database.

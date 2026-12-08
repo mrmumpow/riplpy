@@ -38,6 +38,23 @@ class TestAME20:
         assert entry.n == n
         # Pb-208 should have experimental mass
         assert entry.Mexp is not None
+        assert db.mass_excess(n) == entry.Mexp
+
+    def test_mass_excess_uses_theoretical_value_when_available(self):
+        from riplpy.masses.core import MassDatabase
+        from dataclasses import dataclass
+
+        @dataclass
+        class Entry:
+            Mth: float
+            Mexp: float
+
+        n = Nuclide(Z=1, A=1)
+        db = MassDatabase()
+        db.data[n] = Entry(Mth=1.25, Mexp=2.5)
+        assert db.mass_excess(n) == 1.25
+        db.data[n] = {'Mexp': 2.5}
+        assert db.mass_excess(n) == 2.5
 
     def test_nucleus_not_found(self, ripl_path):
         """Test that missing nucleus raises appropriate error."""
@@ -253,20 +270,3 @@ class TestMassComparison:
             # (with some exceptions for very light/heavy nuclei)
             if entry.Mexp is not None:
                 assert -200 < entry.Mexp < 200, f"Mass excess out of range for {n}"
-        assert db.mass_excess(n) == entry.Mexp
-
-    def test_mass_excess_uses_theoretical_value_when_available(self):
-        from riplpy.masses.core import MassDatabase
-        from dataclasses import dataclass
-
-        @dataclass
-        class Entry:
-            Mth: float
-            Mexp: float
-
-        n = Nuclide(Z=1, A=1)
-        db = MassDatabase()
-        db.data[n] = Entry(Mth=1.25, Mexp=2.5)
-        assert db.mass_excess(n) == 1.25
-        db.data[n] = {'Mexp': 2.5}
-        assert db.mass_excess(n) == 2.5

@@ -356,6 +356,11 @@ class TestSMLO_M1:
             pytest.skip("smlo_M1 not available")
         for n in db.data:
             assert n.Z == 26
+            packet = db.data[n]
+            assert packet['fM1'] is packet['fE1']
+            assert packet['fM1_T'] is packet['fE1_T']
+
+
 def test_theory_gdr_marshaller_sequences_and_roundtrip():
     from riplpy.gamma.core import Theory_GDR_Parameter, Theory_GDR_ParameterMarshaller
     n = Nuclide(Z=26, A=56)
@@ -365,11 +370,6 @@ def test_theory_gdr_marshaller_sequences_and_roundtrip():
     restored = Theory_GDR_ParameterMarshaller.from_ascii_string(
         Theory_GDR_ParameterMarshaller.to_ascii_string(original))
     assert restored.eta == pytest.approx(original.eta)
-            packet = db.data[n]
-            assert packet['fM1'] is packet['fE1']
-            assert packet['fM1_T'] is packet['fE1_T']
-
-
 
 
 class TestTLO:

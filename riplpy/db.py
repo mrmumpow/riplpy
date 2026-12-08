@@ -1016,24 +1016,21 @@ class Database:
             >>> # Entries with mass excess less than 0
             >>> db.filter_by_range('Mth', max_val=0)
         """
-        def in_range(entry):
+        result = type(self)()
+        for key, entry in self.data.items():
             # Try to get value from nucleus first, then from entry
             value = None
+            if attr in ('Z', 'A', 'N'):
+                value = getattr(key, attr, None)
             if attr in ('Z', 'A', 'N') and hasattr(entry, 'n'):
-                value = getattr(entry.n, attr, None)
+                value = value if value is not None else getattr(entry.n, attr, None)
             if value is None:
                 value = getattr(entry, attr, None)
-
-            if value is None:
-                return False
-
-            if min_val is not None and value < min_val:
-                return False
-            if max_val is not None and value > max_val:
-                return False
-            return True
-
-        return self.filter(in_range)
+            if (value is not None
+                    and (min_val is None or value >= min_val)
+                    and (max_val is None or value <= max_val)):
+                result.data[key] = entry
+        return result
 
     def find(self, predicate) -> object | None:
         """Find the first entry matching the predicate.

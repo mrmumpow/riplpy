@@ -58,6 +58,11 @@ class TestSpectralExport:
         assert entry['U'] == ['updated']
         assert len(entry.field_info()) > 0
 
+    def test_filter_by_range_uses_nuclide_key(self):
+        n = Nuclide(Z=82, A=208)
+        db = Database()
+        db.data[n] = PacketEntry({'U': [1.0], 'fE1': [0.1]})
+        assert db.filter_by_range('Z', 80, 90).data == db.data
     def test_keyed_packet_exports_keep_nuclide_identity(self, tmp_path):
         import csv
         n = Nuclide(Z=82, A=208)

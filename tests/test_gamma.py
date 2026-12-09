@@ -23,6 +23,26 @@ def test_legacy_strength_writer_preserves_source_significant_digits(tmp_path):
     assert gamma.gsf.read_ascii_file(str(saved)) == gamma.gsf.read_ascii_file(str(source))
 
 
+@pytest.mark.parametrize('load', [gamma.exp.load_slo, gamma.exp.load_mlo])
+def test_compact_ripl3_gdr_retains_repeated_fits_and_uncertainties(tmp_path, load):
+    source = tmp_path / 'compact.dat'
+    source.write_text(
+        '# Z A El Reac E1 CS1 W1 E2 CS2 W2 E_{min}-E_{max} Ref\n'
+        '   6  12 C   0 22.79 15.7 3.62 13.0 - 25.0 63Bur\n'
+        '                0.07 0.7 0.28\n'
+        '   6  12 C   2 22.64 19.9 3.39 26.50 20.5 4.56 20.1 - 28.0 03Var\n'
+        '                0.10 0.8 0.34 0.20 1.0 0.40\n'
+    )
+    db = load(file_path=str(source))
+    first, second = db.get_fits(Nuclide(Z=6, A=12))
+    assert (first.reac, first.CSp1, first.Wr1, first.dCSp1) == (0, 15.7, 3.62, .7)
+    assert (second.reac, second.CSp2, second.dWr2, second.reference) == (2, 20.5, .4, '03Var')
+    assert first.Er2 is None
+    output = tmp_path / 'saved.dat'
+    db.save(str(output))
+    assert load(file_path=str(output)).fits == db.fits
+
+
 class TestGDRTheoretical:
     """Tests for the theoretical Giant Dipole Resonance parameters.
 

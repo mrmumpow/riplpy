@@ -293,7 +293,11 @@ def read_errors_records(fpath: str) -> list:
         # Pre-filter: drop blank and comment lines, keep order
         all_lines = fp.readlines()
     legacy = any('7F8.3' in ln.replace(' ', '') for ln in all_lines if ln.lstrip().startswith('#'))
+    compact = any(_is_compact_ripl3_header(ln) for ln in all_lines)
     lines = [ln.rstrip('\n') for ln in all_lines if ln.strip() and not ln.lstrip().startswith('#')]
+    if compact:
+        return [_parse_compact_ripl3_fit(values, errors)
+                for values, errors in zip(lines[::2], lines[1::2], strict=True)]
     i = 0
     while i < len(lines):
         try:
@@ -312,6 +316,48 @@ def read_errors_records(fpath: str) -> list:
         records.append(packet)
         i += 2
     return records
+
+
+_COMPACT_RIPL3_HEADER = '# Z   A El Reac  E1     CS1     W1    E2     CS2    W2  E_{min}-E_{max} Ref'
+_COMPACT_RIPL3_FIELDS = ('Er1', 'CSp1', 'Wr1', 'Er2', 'CSp2', 'Wr2')
+
+
+def _is_compact_ripl3_header(line: str) -> bool:
+    return line.lstrip().startswith('#') and (
+        line.split()[:9] == _COMPACT_RIPL3_HEADER.split()[:9]
+    )
+
+
+def _parse_compact_ripl3_fit(values: str, errors: str) -> dict:
+    z, a, _, reaction, *columns = values.split()
+    *peaks, emin, _, emax, reference = columns
+    return {
+        'n': _c.Nuclide(Z=int(z), A=int(a)),
+        'Id': reaction, 'reac': int(reaction), 'reference': reference,
+        'Emin': float(emin), 'Emax': float(emax),
+        **dict(zip(_COMPACT_RIPL3_FIELDS, map(float, peaks))),
+        **{f'd{key}': float(value)
+           for key, value in zip(_COMPACT_RIPL3_FIELDS, errors.split())},
+    }
+
+
+def _write_compact_ripl3_errors(fpath: str, fits: dict) -> None:
+    with open(fpath, 'w', encoding='utf-8') as stream:
+        stream.write(_COMPACT_RIPL3_HEADER + '\n')
+        for entries in fits.values():
+            for entry in entries:
+                fields = _COMPACT_RIPL3_FIELDS[:3] if entry.Er2 is None else _COMPACT_RIPL3_FIELDS
+                formats = ('6.2f', '7.1f', '7.2f') * 2
+                values = ''.join(format(getattr(entry, field), fmt)
+                                 for field, fmt in zip(fields, formats))
+                errors = ''.join(format(getattr(entry, f'd{field}'), fmt)
+                                 for field, fmt in zip(fields, formats))
+                n = entry.n
+                stream.write(
+                    f'{n.Z:4d}{n.A:4d} {n.element_symbol:2s}{entry.reac:3d}'
+                    f'{values:40s}{entry.Emin:6.1f} -{entry.Emax:5.1f}  {entry.reference}\n'
+                    f'              {errors}\n'
+                )
 
 
 def _parse_ripl3_errors_first_line(line: str) -> dict:
@@ -523,6 +569,7 @@ class SLO_Database(_db.NuclideDatabase):
         # True when loaded from an errors file; save() then writes that layout.
         self.errors_layout = False
         self.legacy_errors_layout = False
+        self.compact_ripl3_layout = False
 
     def save(self, fpath: str) -> None:
         """Save in the layout the database was loaded from.
@@ -530,7 +577,9 @@ class SLO_Database(_db.NuclideDatabase):
         An errors-file database is written in the two-line layout with every
         fit and its uncertainties; otherwise the one-line recommended layout.
         """
-        if self.errors_layout:
+        if self.compact_ripl3_layout:
+            _write_compact_ripl3_errors(fpath, self.fits)
+        elif self.errors_layout:
             writer = (type(self).legacy_errors_writer
                       if self.legacy_errors_layout
                       else type(self).errors_writer)
@@ -554,6 +603,7 @@ class SLO_Database(_db.NuclideDatabase):
         result.fits = {n: list(self.fits[n]) for n in result.data if n in self.fits}
         result.errors_layout = self.errors_layout
         result.legacy_errors_layout = self.legacy_errors_layout
+        result.compact_ripl3_layout = self.compact_ripl3_layout
         return result
 
     def load(self, fpath: str) -> None:
@@ -564,7 +614,10 @@ class SLO_Database(_db.NuclideDatabase):
         # Try the errors format first if the file has the 'dEr1' marker
         with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
             head = fp.read(2048)
-        if ('7F8.3' in head.replace(' ', '') or
+        self.compact_ripl3_layout = any(map(_is_compact_ripl3_header, head.splitlines()))
+        if self.compact_ripl3_layout:
+            self.errors_layout = True
+        elif ('7F8.3' in head.replace(' ', '') or
                 ('/' in head and 'F8.3' in head and ',/,' in head.replace(' ', ''))):
             self.errors_layout = True
             self.legacy_errors_layout = (

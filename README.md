@@ -22,6 +22,19 @@ RIPLpy provides access to the RIPL nuclear physics database, containing evaluate
 > RIPLpy retains their readers/writers and skips them with a warning when the
 > data files are absent, so code works against both layouts.
 
+RIPL-3 layouts are detected from their legacy filenames. For a partial or
+mixed tree, select the layout explicitly before loading:
+
+```python
+import riplpy
+
+riplpy.set_path('/path/to/RIPL-3', version='ripl3')
+riplpy.load()
+
+# Or select it for one top-level load call
+riplpy.load('/path/to/RIPL-3', version='ripl3')
+```
+
 ## Installation
 
 To install RIPLpy please perform the following actions:

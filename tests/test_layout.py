@@ -109,6 +109,7 @@ def test_ripl3_resonance_reader_converts_units(tmp_path):
     assert (row['D'], row['Derr']) == (100000.0, 20000.0)
     assert (row['Str'], row['Serr']) == (0.25, 0.15)
     assert (row['Gam'], row['Gerr']) == (1.6, 0.4)
+    assert row['reference'] == '07I'
 
 
 def test_ripl3_empirical_barrier_reader_preserves_legacy_columns(tmp_path):

@@ -8,6 +8,9 @@ from dataclasses import dataclass as _dataclass
 import os as _os
 import re as _re
 
+# Fortran format
+import fortranformat as _ff
+
 # Typing
 from typing import ClassVar as _ClassVar
 
@@ -58,6 +61,10 @@ _COL_P      = (26, 27)
 _COL_SN     = (27, 37)
 # 12 e12.3 numeric fields starting at col 37
 _E_FIELDS = [(37 + 12 * i, 37 + 12 * (i + 1)) for i in range(12)]
+_RIPL3_READER = _ff.FortranRecordReader(
+    '(i3,1x,a2,1x,i3,2x,f3.1,2x,f6.3,2x,2(e8.2,2x),1x,'
+    '2(f4.2,2x),2(f4.1,1x),2x,a4)'
+)
 
 # ========================
 
@@ -166,7 +173,7 @@ def read_ascii_file(fpath: str) -> dict:
 
 
 def _read_ripl3_file(fpath: str) -> dict:
-    """Read the RIPL-3 whitespace format and convert units to the API units."""
+    """Read the documented RIPL-3 fixed-width format and convert units."""
     L = 0 if _os.path.basename(fpath).lower() == 'resonances0.dat' else 1
     d = {}
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
@@ -175,26 +182,28 @@ def _read_ripl3_file(fpath: str) -> dict:
             if not stripped or stripped.startswith('#') or stripped.startswith('*'):
                 continue
             try:
-                # Fixed columns are required: several RIPL-3 rows leave one
-                # or more measurements blank, and split() would shift later
-                # values into the wrong API fields.
-                Z, sym, A = int(line[0:4]), line[4:6].strip(), int(line[8:11])
-                Io, Bn = float(line[12:16]), float(line[17:24])
-            except ValueError:
-                continue
-            nums = [None] * 6
-            starts = (25, 35, 45, 52, 59, 66)
-            for match in _re.finditer(r'\S+', line[25:]):
-                token = match.group()
-                try:
-                    value = float(token)
-                except ValueError:  # reference/comment at end of row
+                values = _db.read_fortran_record(_RIPL3_READER, line.rstrip('\n'))
+                Z, sym, A, Io, Bn = values[:5]
+                D, Derr, Str, Serr = values[5:9]
+                # Some release records overflow the documented F4.1 gamma
+                # fields (e.g. 1600. meV). Read those two fields as tokens at
+                # their documented columns so their leading digits survive.
+                gamma_fields = [None, None]
+                gamma_starts = (58, 65)
+                for match in _re.finditer(
+                    r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?',
+                    line[58:],
+                ):
+                    column = 58 + match.start()
+                    nearest = min(range(2), key=lambda i: abs(gamma_starts[i] - column))
+                    if abs(gamma_starts[nearest] - column) <= 3:
+                        gamma_fields[nearest] = float(match.group())
+                Gam, Gerr = gamma_fields
+                reference = stripped.split()[-1] if stripped.split() else values[11]
+                if Z is None or A is None:
                     continue
-                column = match.start() + 25
-                nearest = min(range(6), key=lambda i: abs(starts[i] - column))
-                if abs(starts[nearest] - column) <= 2:
-                    nums[nearest] = value
-            D, Derr, Str, Serr, Gam, Gerr = nums
+            except (ValueError, IndexError, TypeError):
+                continue
             # RIPL-3 D values are keV; radiative widths are meV.
             n = _c.Nuclide(Z=Z, A=A)
             d[n] = {
@@ -204,6 +213,7 @@ def _read_ripl3_file(fpath: str) -> dict:
                 'Str': Str, 'Serr': Serr,
                 'Gam': Gam / 1000 if Gam is not None else None,
                 'Gerr': Gerr / 1000 if Gerr is not None else None,
+                'reference': reference,
             }
     return d
 
@@ -316,6 +326,7 @@ class Entry(_db.NuclideDatabaseEntry):
     Gerr        : float      = None
     Str         : float      = None
     Serr        : float      = None
+    reference   : str        = None
     D_BNL       : float      = None
     D_BNL_err   : float      = None
     Gam_BNL     : float      = None
@@ -337,6 +348,7 @@ class Entry(_db.NuclideDatabaseEntry):
         'Gerr':        'Uncertainty on Gam (RIPL-3) [eV]',
         'Str':         'Neutron strength function (RIPL-3) [10^-4]',
         'Serr':        'Uncertainty on Str (RIPL-3) [10^-4]',
+        'reference':   'RIPL-3 source/reference key',
         'D_BNL':       'Average resonance spacing (BNL) [eV]',
         'D_BNL_err':   'Uncertainty on D_BNL [eV]',
         'Gam_BNL':     'Average radiative width (BNL) [eV]',

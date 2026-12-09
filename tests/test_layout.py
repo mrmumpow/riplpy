@@ -93,6 +93,7 @@ from riplpy.gamma import exp
 from riplpy.fission import hfbpath
 from riplpy.fission import nld_fis
 from riplpy.gamma import gsf
+from riplpy.gamma import legacy_exp
 from riplpy.densities import shell_corr
 
 
@@ -248,4 +249,37 @@ def test_shell_correction_mk_path_matches_release_filename(tmp_path):
     assert len(db.data) == 1
     entry = next(iter(db.data.values()))
     assert (entry.n.Z, entry.n.A) == (8, 8)
+
+
+def test_ripl3_original_experimental_gdr_keeps_repeated_fits(tmp_path, monkeypatch):
+    root = tmp_path / 'ripl3'
+    gamma_dir = root / 'gamma'
+    gamma_dir.mkdir(parents=True)
+    source = gamma_dir / 'gdr-parameters-exp.dat'
+    source.write_text(
+        '# legacy GDR parameters\n'
+        '   6  12 C   1  2  22.60    6.3   1.90  26.50    2.6   8.60  95Li1\n'
+        '  23  51 V   2  2  17.93   53.3   3.62  20.95   40.7   7.15  74Ve1\n'
+        '  23  51 V   2  2  17.86   58.8   4.42  21.22   28.8   5.10  62Fu1\n',
+        encoding='utf-8',
+    )
+    db = legacy_exp.load(directory=str(root))
+    from riplpy.collections import Nuclide
+    v51 = Nuclide(Z=23, A=51)
+    assert len(db.data) == 2
+    fits = db.get_fits(v51)
+    assert len(fits) == 2
+    assert (fits[0].E1, fits[0].CS1, fits[0].W1) == (17.93, 53.3, 3.62)
+    assert fits[1].reference == '62Fu1'
+    assert len(db.filter(Z=23).get_fits(v51)) == 2
+    assert len(db.filter_by_range('A', min_val=51).get_fits(v51)) == 2
+    import riplpy
+    monkeypatch.setattr(riplpy.gamma.db, 'legacy_experimental_gdr', db, raising=False)
+    api_entry = riplpy.get_gdr(v51, model=riplpy.Models.Gdr.LEGACY_EXP)
+    assert (api_entry.E1, api_entry.CS1, api_entry.W1) == (17.93, 53.3, 3.62)
+    out = tmp_path / 'roundtrip.dat'
+    db.save(str(out))
+    again = legacy_exp.load(file_path=str(out))
+    assert len(again.get_fits(v51)) == 2
+    assert again.get_fits(v51)[1].E2 == pytest.approx(21.22)
 

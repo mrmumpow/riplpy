@@ -48,6 +48,7 @@ class GdrModel(str, _Enum):
     SLO = 'slo'
     EXP_SMLO = 'exp_smlo'
     EXP_SLO = 'exp_slo'
+    LEGACY_EXP = 'legacy_exp'
 
 
 class FissionModel(str, _Enum):

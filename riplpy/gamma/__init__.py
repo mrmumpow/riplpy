@@ -10,6 +10,7 @@ from .core import *
 from . import gdr
 from . import gsf
 from . import exp
+from . import legacy_exp
 from . import systematics
 from . import d1m
 from . import smlo_e1
@@ -31,6 +32,7 @@ GDR_MODELS = {
     'slo':      'experiment_systematics_slo',   # RIPL-4 SLO, exp + systematics
     'exp_smlo': 'experiment_smlo',              # RIPL-4 SMLO, recommended exp only
     'exp_slo':  'experiment_slo',               # RIPL-4 SLO, recommended exp only
+    'legacy_exp': 'legacy_experimental_gdr',     # Original RIPL-3 Lorentzian fits
 }
 
 # Databases this section skips unless asked (the heavy per-nucleus tables).
@@ -81,6 +83,7 @@ def load(directory: str = None, include_heavy: bool = False) -> None:
     * ``db.gsf``                       -- legacy gamma-strength-micro (falls back to D1M when heavy)
     * ``db.theory_gdr``                -- legacy theoretical GDR fits
     * ``db.experiment_slo``            -- RIPL-4 recommended SLO experimental fits
+    * ``db.legacy_experimental_gdr``   -- original RIPL-3 experimental GDR fits
     * ``db.experiment_smlo``           -- RIPL-4 recommended SMLO experimental fits
     * ``db.experiment_mlo``            -- alias of ``experiment_smlo`` (back-compat)
     * ``db.experiment_slo_errors``     -- SLO fits with 1-sigma uncertainties
@@ -98,6 +101,9 @@ def load(directory: str = None, include_heavy: bool = False) -> None:
 
     # Theoretical GDR parameters (legacy single-file product)
     db.theory_gdr = _safe_load('theory_gdr', gdr.load, directory=directory)
+    db.legacy_experimental_gdr = _safe_load(
+        'legacy_experimental_gdr', legacy_exp.load, directory=directory,
+    )
 
     # Experimental SLO/SMLO parameter databases (new RIPL-4 layout)
     db.experiment_slo  = _safe_load('experiment_slo',  exp.load_slo,  directory=directory)

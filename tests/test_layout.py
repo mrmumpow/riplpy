@@ -112,6 +112,36 @@ def test_ripl3_resonance_reader_converts_units(tmp_path):
     assert row['reference'] == '07I'
 
 
+def test_ripl3_pwave_database_retains_duplicate_nuclide_rows(tmp_path):
+    root = tmp_path / 'ripl3'
+    path = root / 'resonances' / 'resonances1.dat'
+    path.parent.mkdir(parents=True)
+    # The legacy source has two Z=20, A=40 records; its first record carries
+    # an inconsistent element symbol (Ar) and must not erase the Ca record.
+    path.write_text(
+        '# RIPL-3 p-wave rows\n'
+        ' 20 Ar  40   .0   6.100  1.60E+01  3.00E+00   0.44  0.08              07I\n'
+        ' 20 Ca  40   .0   8.363  1.60E+01  1.00E+00   0.32  0.05   360    90  06M\n',
+        encoding='utf-8',
+    )
+    db = pwave.load(directory=str(root))
+    from riplpy.collections import Nuclide
+    ca40 = Nuclide(Z=20, A=40)
+    assert len(db.data) == 1
+    assert len(db.get_fits(ca40)) == 2
+    assert [entry.sym for entry in db.get_fits(ca40)] == ['Ar', 'Ca']
+    assert db.get_fits(ca40)[1].Gam == pytest.approx(.36)
+    assert db.data[ca40].sym == 'Ca'
+
+    # Saving to the current format must retain every source row even though
+    # the legacy convenience mapping exposes the final row for this nuclide.
+    saved = tmp_path / 'resonances1-ripl4.dat'
+    db.save(str(saved))
+    reloaded = pwave.load(file_path=str(saved))
+    assert len(reloaded.get_fits(ca40)) == 2
+    assert [entry.sym for entry in reloaded.get_fits(ca40)] == ['Ar', 'Ca']
+
+
 def test_ripl3_empirical_barrier_reader_preserves_legacy_columns(tmp_path):
     path = tmp_path / 'empirical-barriers.dat'
     path.write_text(

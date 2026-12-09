@@ -102,80 +102,64 @@ def _slice(line: str, span: tuple) -> str:
     return line[start:stop] if start < len(line) else ''
 
 
-def read_ascii_file(fpath: str) -> dict:
-    """Read resonance data from an ASCII file and return a dictionary.
+def _read_ripl4_records(fpath: str) -> list:
+    """Read every RIPL-4 row as ``(Nuclide, packet)`` pairs."""
+    records = []
 
-    The file follows the RIPL-4 (Goriely 2025) format with header lines
-    prefixed by ``#`` and fixed-width columns:
-
-        (3i4, 2x, a2, 2x, i2, f5.1, 1x, a1, f10.3, 1p, 12e12.3)
-    """
-    # RIPL-3 used one whitespace-delimited record per isotope. Dispatch from
-    # the selected legacy filename; do not infer this from individual rows,
-    # since both formats can contain sparse numeric fields.
-    if _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat'):
-        return _read_ripl3_file(fpath)
-
-    # Placeholder dictionary
-    d = {}
-
-    # Read data from file
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
         for line in fp:
-            # Skip header lines and blank lines
             if not line.strip() or line.lstrip().startswith('#'):
                 continue
-
-            Z   = _parse_int(_slice(line, _COL_Z))
-            N   = _parse_int(_slice(line, _COL_N))
-            A   = _parse_int(_slice(line, _COL_A))
+            Z = _parse_int(_slice(line, _COL_Z))
+            N = _parse_int(_slice(line, _COL_N))
+            A = _parse_int(_slice(line, _COL_A))
             sym = _slice(line, _COL_SYM).strip()
-            L   = _parse_int(_slice(line, _COL_L))
-            J   = _parse_float(_slice(line, _COL_J))
-            P   = _slice(line, _COL_P).strip() or None
-            Sn  = _parse_float(_slice(line, _COL_SN))
-
-            # 12 numeric e12.3 fields
+            L = _parse_int(_slice(line, _COL_L))
+            J = _parse_float(_slice(line, _COL_J))
+            P = _slice(line, _COL_P).strip() or None
+            Sn = _parse_float(_slice(line, _COL_SN))
             vals = [_parse_float(_slice(line, span)) for span in _E_FIELDS]
-            (D_R3,  dD_R3,  D_BNL,  dD_BNL,
-             Gg_R3, dGg_R3, Gg_BNL, dGg_BNL,
-             S_R3,  dS_R3,  S_BNL,  dS_BNL) = vals
-
+            (D_R3, dD_R3, D_BNL, dD_BNL, Gg_R3, dGg_R3,
+             Gg_BNL, dGg_BNL, S_R3, dS_R3, S_BNL, dS_BNL) = vals
             if Z is None or A is None:
-                # Skip malformed rows
                 continue
-
             n = _c.Nuclide(Z=Z, A=A)
-            package = {
-                'n':       n,
-                'sym':     sym,
-                'L':       L,
-                'Io':      J,        # target ground-state spin
-                'parity':  P,
-                'Bn':      Sn,       # neutron binding energy [MeV]
-                # Primary (RIPL-3) values exposed via the historical field names
-                'D':       D_R3,     # average resonance spacing [eV]
-                'Derr':    dD_R3,
-                'Gam':     Gg_R3,    # average radiative width [eV]
-                'Gerr':    dGg_R3,
-                'Str':     S_R3,     # neutron strength function [1e-4]
-                'Serr':    dS_R3,
-                # BNL (Mughabghab 2018) values
-                'D_BNL':    D_BNL,
-                'D_BNL_err':  dD_BNL,
-                'Gam_BNL':    Gg_BNL,
-                'Gam_BNL_err':dGg_BNL,
-                'Str_BNL':    S_BNL,
-                'Str_BNL_err':dS_BNL,
-            }
-            d[n] = package
+            records.append((n, {
+                'n': n, 'sym': sym, 'L': L, 'Io': J, 'parity': P,
+                'Bn': Sn, 'D': D_R3, 'Derr': dD_R3,
+                'Gam': Gg_R3, 'Gerr': dGg_R3, 'Str': S_R3, 'Serr': dS_R3,
+                'D_BNL': D_BNL, 'D_BNL_err': dD_BNL,
+                'Gam_BNL': Gg_BNL, 'Gam_BNL_err': dGg_BNL,
+                'Str_BNL': S_BNL, 'Str_BNL_err': dS_BNL,
+                'reference': None,
+            }))
+    return records
+
+
+def read_ascii_file(fpath: str) -> dict:
+    """Read resonance data, retaining the last row per nuclide in the mapping."""
+    if _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat'):
+        records = _read_ripl3_records(fpath)
+    else:
+        records = _read_ripl4_records(fpath)
+    d = {}
+    for n, packet in records:
+        d[n] = packet
     return d
 
 
 def _read_ripl3_file(fpath: str) -> dict:
     """Read the documented RIPL-3 fixed-width format and convert units."""
-    L = 0 if _os.path.basename(fpath).lower() == 'resonances0.dat' else 1
     d = {}
+    for n, package in _read_ripl3_records(fpath):
+        d.setdefault(n, package)
+    return d
+
+
+def _read_ripl3_records(fpath: str) -> list:
+    """Read every RIPL-3 row in file order, including duplicate nuclides."""
+    L = 0 if _os.path.basename(fpath).lower() == 'resonances0.dat' else 1
+    records = []
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
         for line in fp:
             stripped = line.strip()
@@ -206,7 +190,7 @@ def _read_ripl3_file(fpath: str) -> dict:
                 continue
             # RIPL-3 D values are keV; radiative widths are meV.
             n = _c.Nuclide(Z=Z, A=A)
-            d[n] = {
+            package = {
                 'n': n, 'sym': sym, 'L': L, 'Io': Io, 'parity': None,
                 'Bn': Bn, 'D': D * 1000 if D is not None else None,
                 'Derr': Derr * 1000 if Derr is not None else None,
@@ -215,7 +199,8 @@ def _read_ripl3_file(fpath: str) -> dict:
                 'Gerr': Gerr / 1000 if Gerr is not None else None,
                 'reference': reference,
             }
-    return d
+            records.append((n, package))
+    return records
 
 
 def _format_value(value, fmt_type, width, decimals=None):
@@ -249,37 +234,38 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         fp.write(FILE_HEADER)
         # Loop over data
         for n in data.keys():
-            entry = data[n]
+            entries = data[n] if isinstance(data[n], (tuple, list)) else (data[n],)
+            for entry in entries:
 
-            sym = getattr(entry, 'sym', None) or entry.n.element_symbol
-            parity = getattr(entry, 'parity', None) or ' '
+                sym = getattr(entry, 'sym', None) or entry.n.element_symbol
+                parity = getattr(entry, 'parity', None) or ' '
 
-            line_parts = [
-                _format_value(entry.n.Z, 'i', 4),       # Z (i4)
-                _format_value(entry.n.N, 'i', 4),       # N (i4)
-                _format_value(entry.n.A, 'i', 4),       # A (i4)
-                '  ',                                    # 2x
-                f"{sym:<2}",                            # Sym (a2)
-                '  ',                                    # 2x
-                _format_value(entry.L, 'i', 2),         # L (i2)
-                _format_value(entry.Io, 'f', 5, 1),     # J (f5.1)
-                ' ',                                     # 1x
-                f"{parity[:1]:<1}",                     # P (a1)
-                _format_value(entry.Bn, 'f', 10, 3),    # Sn (f10.3)
-                _format_value(entry.D,           'e', 12, 3),
-                _format_value(entry.Derr,        'e', 12, 3),
-                _format_value(entry.D_BNL,       'e', 12, 3),
-                _format_value(entry.D_BNL_err,   'e', 12, 3),
-                _format_value(entry.Gam,         'e', 12, 3),
-                _format_value(entry.Gerr,        'e', 12, 3),
-                _format_value(entry.Gam_BNL,     'e', 12, 3),
-                _format_value(entry.Gam_BNL_err, 'e', 12, 3),
-                _format_value(entry.Str,         'e', 12, 3),
-                _format_value(entry.Serr,        'e', 12, 3),
-                _format_value(entry.Str_BNL,     'e', 12, 3),
-                _format_value(entry.Str_BNL_err, 'e', 12, 3),
-            ]
-            fp.write(''.join(line_parts) + "\n")
+                line_parts = [
+                    _format_value(entry.n.Z, 'i', 4),       # Z (i4)
+                    _format_value(entry.n.N, 'i', 4),       # N (i4)
+                    _format_value(entry.n.A, 'i', 4),       # A (i4)
+                    '  ',                                    # 2x
+                    f"{sym:<2}",                            # Sym (a2)
+                    '  ',                                    # 2x
+                    _format_value(entry.L, 'i', 2),         # L (i2)
+                    _format_value(entry.Io, 'f', 5, 1),     # J (f5.1)
+                    ' ',                                     # 1x
+                    f"{parity[:1]:<1}",                     # P (a1)
+                    _format_value(entry.Bn, 'f', 10, 3),    # Sn (f10.3)
+                    _format_value(entry.D,           'e', 12, 3),
+                    _format_value(entry.Derr,        'e', 12, 3),
+                    _format_value(entry.D_BNL,       'e', 12, 3),
+                    _format_value(entry.D_BNL_err,   'e', 12, 3),
+                    _format_value(entry.Gam,         'e', 12, 3),
+                    _format_value(entry.Gerr,        'e', 12, 3),
+                    _format_value(entry.Gam_BNL,     'e', 12, 3),
+                    _format_value(entry.Gam_BNL_err, 'e', 12, 3),
+                    _format_value(entry.Str,         'e', 12, 3),
+                    _format_value(entry.Serr,        'e', 12, 3),
+                    _format_value(entry.Str_BNL,     'e', 12, 3),
+                    _format_value(entry.Str_BNL_err, 'e', 12, 3),
+                ]
+                fp.write(''.join(line_parts) + "\n")
 
 
 @_dataclass
@@ -374,6 +360,47 @@ class Database(_db.NuclideDatabase):
     reader: object = read_ascii_file
     entry : object = Entry
     writer: object = write_ascii_file
+
+    def __init__(self, data: dict = None) -> None:
+        super().__init__()
+        self.fits = {}
+        if data:
+            for n, entry in data.items():
+                entries = entry if isinstance(entry, (tuple, list)) else (entry,)
+                for item in entries:
+                    obj = item if isinstance(item, Entry) else self.entry(**item)
+                    self.fits.setdefault(n, []).append(obj)
+                    self.data[n] = obj
+
+    def load(self, fpath: str) -> None:
+        if _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat'):
+            packets = _read_ripl3_records(fpath)
+        else:
+            packets = _read_ripl4_records(fpath)
+        for n, payload in packets:
+            entry = self.entry(**payload)
+            self.fits.setdefault(n, []).append(entry)
+            self.data[n] = entry
+
+    def get_fits(self, n) -> list:
+        """Return every source record for ``n`` in file order."""
+        if n not in self.fits:
+            from riplpy.exceptions import NucleusNotFoundError
+            raise NucleusNotFoundError(f'Nuclide {n!r} not found in database.')
+        return list(self.fits[n])
+
+    def filter(self, predicate=None, **kwargs):
+        result = super().filter(predicate, **kwargs)
+        result.fits = {n: list(self.fits[n]) for n in result.data if n in self.fits}
+        return result
+
+    def filter_by_range(self, attr: str, min_val=None, max_val=None):
+        result = super().filter_by_range(attr, min_val=min_val, max_val=max_val)
+        result.fits = {n: list(self.fits[n]) for n in result.data if n in self.fits}
+        return result
+
+    def save(self, fpath: str) -> None:
+        type(self).writer(fpath, self.fits)
 
 
 # Create the local 'load' function with config, database object, and file_path_key pre-filled

@@ -41,8 +41,8 @@ print(f"U-235 outer barrier: {barrier.Eb:.2f} MeV")
 
 | Model | Attribute | Type | Availability |
 |-------|-----------|------|--------------|
-| Empirical | `empirical_barriers` | Experimental | RIPL-4 |
-| Empirical (New) | `empirical_barriers_new` | Experimental | RIPL-4 (alias of Empirical) |
+| Empirical | `empirical_barriers` | Experimental | RIPL-3 and RIPL-4 |
+| Empirical (New) | `empirical_barriers_new` | Extended empirical table; includes marked 3-hump RIPL-3 records | RIPL-3; alias of Empirical in RIPL-4 |
 | EMPIRE | `empire_barriers` | Experimental | RIPL-4 |
 | BSkG3 | `bskg3_barriers` | Theoretical | RIPL-4 |
 | D1M | `d1m_barriers` | Theoretical | RIPL-4 |

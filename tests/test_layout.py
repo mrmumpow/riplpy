@@ -105,6 +105,23 @@ def test_mass_loader_uses_only_ripl3_models(monkeypatch, tmp_path):
         assert len(getattr(masses.db, name)) == 0
 
 
+def test_mass_loader_keeps_legacy_models_optional_in_ripl4(monkeypatch, tmp_path):
+    monkeypatch.setattr(masses, '_get_version', lambda directory: 'ripl4')
+    observed = []
+
+    def fake_safe_load(name, loader, directory, required=True):
+        observed.append((name, required))
+        return loader.keywords['db_obj']()
+
+    monkeypatch.setattr(masses, '_safe_load', fake_safe_load)
+    masses.load_only_masses(str(tmp_path))
+
+    assert dict(observed)['FRDM1995'] is False
+    assert dict(observed)['HFB14'] is False
+    assert all(required for name, required in observed
+               if name not in ('FRDM1995', 'HFB14'))
+
+
 def test_missing_databases_ignores_models_absent_from_ripl3(monkeypatch, tmp_path):
     from riplpy import densities, fission, gamma
     from riplpy.db import Database, _DbAccessor

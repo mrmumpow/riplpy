@@ -112,8 +112,12 @@ def load_only_masses(directory: str) -> None:
     def load_model(name, loader_callable, legacy_name=None):
         if is_ripl3 and name not in _RIPL3_MASS_MODELS:
             return loader_callable.keywords['db_obj']()
+        # FRDM1995 and HFB14 are required by RIPL-3, but some RIPL-4
+        # distributions omit these legacy tables. Retain their previous
+        # optional behavior for RIPL-4 trees.
+        required = is_ripl3 or name not in _RIPL3_MASS_MODELS
         return _safe_load(legacy_name or name, loader_callable, directory,
-                          required=(not is_ripl3 or name in _RIPL3_MASS_MODELS))
+                          required=required)
 
     # RIPL-4 mass evaluations and models are absent from RIPL-3. Keep their
     # accessor attributes available as empty databases for API consistency.

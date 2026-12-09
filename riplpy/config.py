@@ -455,16 +455,31 @@ RIPL3_DATA_FILES = {
     'fission_barriers_empirical': os.path.join('fission', 'empirical-barriers.dat'),
     'fission_barriers_empirical_new': os.path.join('fission', 'empirical-barriers-new.dat'),
     'gdr_parameters_exp': os.path.join('gamma', 'gdr-parameters-exp.dat'),
-    'gdr_parameters_exp_mlo': os.path.join('gamma', 'gdr-parameters-exp-MLO.dat'),
-    'gdr_parameters_recommended_exp_slo': os.path.join('gamma', 'gdr-parameters-exp-SLO.dat'),
-    'gdr_parameters_recommended_exp_smlo': os.path.join('gamma', 'gdr-parameters-exp-MLO.dat'),
-    'gdr_parameters_errors_exp_slo': os.path.join('gamma', 'gdr-parameters-exp-SLO.dat'),
-    'gdr_parameters_errors_exp_smlo': os.path.join('gamma', 'gdr-parameters-exp-MLO.dat'),
+    'gdr_parameters_exp_mlo': os.path.join('gamma', 'gdr-parameters&errors-exp-MLO.dat'),
+    'gdr_parameters_recommended_exp_slo': os.path.join(
+        'gamma', 'gdr-parameters&errors-exp-SLO.dat'),
+    'gdr_parameters_recommended_exp_smlo': os.path.join(
+        'gamma', 'gdr-parameters&errors-exp-MLO.dat'),
+    'gdr_parameters_errors_exp_slo': os.path.join(
+        'gamma', 'gdr-parameters&errors-exp-SLO.dat'),
+    'gdr_parameters_errors_exp_smlo': os.path.join(
+        'gamma', 'gdr-parameters&errors-exp-MLO.dat'),
+    # Earlier working copies omitted ``&errors`` from these filenames.
+    'gdr_parameters_recommended_exp_slo_plain': os.path.join(
+        'gamma', 'gdr-parameters-exp-SLO.dat'),
+    'gdr_parameters_recommended_exp_smlo_plain': os.path.join(
+        'gamma', 'gdr-parameters-exp-MLO.dat'),
     # RIPL-3 stores all isotopes for an element in one zNNN file; the RIPL-4
     # compatibility path above is one file per nucleus.
     'gsf_data': os.path.join('gamma', 'gamma-strength-micro', 'z{Z:03d}.dat'),
     'resonances_swave': os.path.join('resonances', 'resonances0.dat'),
     'resonances_pwave': os.path.join('resonances', 'resonances1.dat'),
+    # The RIPL-3 optical segment stores these files directly in optical/;
+    # RIPL-4 reorganizes them under optical/om-data/ and renames the indexes.
+    'om_deformations': os.path.join('optical', 'om-deformations.dat'),
+    'om_parameter_u': os.path.join('optical', 'om-parameter-u.dat'),
+    'om_index': os.path.join('optical', 'omp-index-RIPL-ID.txt'),
+    'om_index_by_z': os.path.join('optical', 'omp-index-ordered-by-Z.txt'),
 }
 
 # Directories that moved between the legacy and current trees. The values are
@@ -474,6 +489,8 @@ RIPL3_DATA_DIRS = {
     'gamma_gsf': (os.path.join('gamma', 'gamma-strength-micro'),),
     'fission_hfb_paths': (os.path.join('fission', 'HFB2007'),),
     'fission_saddle_densities': (os.path.join('fission', 'leveldensities'),),
+    'om_mod_potentials_dir': (os.path.join('optical', 'mod-potentials'),),
+    'om_atomki_dir': (os.path.join('optical', 'atomki'),),
 }
 
 # Databases introduced after RIPL-3. Their empty accessors are retained by
@@ -499,6 +516,8 @@ RIPL4_DATA_DIRS = {
     'fission_hfbpath_bskg3': (os.path.join('fission', 'hfbpath-bskg3'),),
     'fission_hfbpath_d1m': (os.path.join('fission', 'hfbpath-d1m'),),
     'fission_nld': (os.path.join('fission', 'nld-fis-bskg3'),),
+    'om_mod_potentials_dir': (os.path.join('optical', 'om-data', 'mod-potentials'),),
+    'om_atomki_dir': (os.path.join('optical', 'atomki'),),
 }
 
 

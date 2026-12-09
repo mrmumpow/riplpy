@@ -88,12 +88,18 @@ _SMLO_ERRORS_CANDIDATES = _candidates('gdr_parameters&errors_exp_smlo.dat')
 # MLO table is the SMLO counterpart in the current API (same parameter family
 # name retained for backward compatibility).
 _SLO_CANDIDATES = _SLO_CANDIDATES + (
-    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_slo'],)
+    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_slo'],
+    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_slo_plain'],)
 _SMLO_CANDIDATES = _SMLO_CANDIDATES + (
-    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_smlo'],)
+    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_smlo'],
+    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_smlo_plain'],)
 _MLO_CANDIDATES = _SMLO_CANDIDATES
-_SLO_ERRORS_CANDIDATES += (_config.RIPL3_DATA_FILES['gdr_parameters_errors_exp_slo'],)
-_SMLO_ERRORS_CANDIDATES += (_config.RIPL3_DATA_FILES['gdr_parameters_errors_exp_smlo'],)
+_SLO_ERRORS_CANDIDATES += (
+    _config.RIPL3_DATA_FILES['gdr_parameters_errors_exp_slo'],
+    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_slo_plain'],)
+_SMLO_ERRORS_CANDIDATES += (
+    _config.RIPL3_DATA_FILES['gdr_parameters_errors_exp_smlo'],
+    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_smlo_plain'],)
 
 # ========================
 

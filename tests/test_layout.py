@@ -136,6 +136,54 @@ def test_resolves_legacy_density_and_fission_filenames(tmp_path, monkeypatch):
     ) == str(barrier)
 
 
+def test_ripl3_optical_paths_resolve_native_flat_filenames(tmp_path, monkeypatch):
+    from riplpy.optical import config as optical_config
+
+    monkeypatch.setattr(config, '_ripl_version_override', 'ripl3')
+    optical = tmp_path / 'optical'
+    optical.mkdir()
+    expected = {
+        'parameters': 'om-parameter-u.dat',
+        'index': 'omp-index-RIPL-ID.txt',
+        'index_by_z': 'omp-index-ordered-by-Z.txt',
+        'deformations': 'om-deformations.dat',
+    }
+    for name in expected.values():
+        (optical / name).touch()
+
+    for key, filename in expected.items():
+        relative = optical_config.get_data_file_path(key, str(tmp_path))
+        assert relative == f'optical/{filename}'
+        assert (tmp_path / relative).is_file()
+
+
+def test_ripl3_gdr_loader_finds_official_errors_filename(tmp_path, monkeypatch):
+    from riplpy.gamma import exp
+
+    monkeypatch.setattr(config, '_ripl_version_override', None)
+    root = tmp_path / 'ripl3'
+    gamma_dir = root / 'gamma'
+    gamma_dir.mkdir(parents=True)
+    resonance = root / 'resonances' / 'resonances0.dat'
+    resonance.parent.mkdir()
+    resonance.touch()
+    path = gamma_dir / 'gdr-parameters&errors-exp-SLO.dat'
+    fmt = lambda x: f'{x:8.3f}' if x is not None else ' ' * 8
+    values = (21.72, 9.08, .441, None, None, None, .441)
+    errors = (.10, .16, .008, None, None, None, .008)
+    first = f'{5:4d}{10:4d} B  5a  ' + ''.join(fmt(x) for x in values) + '  8.5 - 24.9  1987AHS'
+    second = ' ' * 16 + ''.join(fmt(x) for x in errors)
+    path.write_text(
+        '# FORMAT(2I4,1X,A2,A3,2X,7F8.3,A22,/,16X,7F8.3)\n'
+        + first + '\n' + second + '\n', encoding='utf-8'
+    )
+
+    db = exp.load_slo(directory=str(root), errors=True)
+    entry = next(iter(db.data.values()))
+    assert db.errors_layout and db.legacy_errors_layout
+    assert (entry.Er1, entry.dEr1) == (21.72, .10)
+
+
 def test_resolves_legacy_data_directory(tmp_path, monkeypatch):
     monkeypatch.setattr(config, '_ripl_version_override', 'ripl3')
     legacy = tmp_path / 'gamma' / 'gamma-strength-micro'

@@ -259,14 +259,14 @@ def load(directory: str = None, file_path: str = None) -> ReferenceDatabase:
         return read_references(file_path)
 
     if directory:
-        path = _os.path.join(directory, config.get_data_file_path('references'))
+        path = _os.path.join(directory, config.get_data_file_path('references', directory))
         return read_references(path)
 
     # Try default RIPL path
     from riplpy import config as riplpy_config
     ripl_path = riplpy_config.get_path()
     if ripl_path:
-        path = _os.path.join(ripl_path, config.get_data_file_path('references'))
+        path = _os.path.join(ripl_path, config.get_data_file_path('references', ripl_path))
         return read_references(path)
 
     raise FileNotFoundError(

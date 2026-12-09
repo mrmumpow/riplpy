@@ -32,7 +32,7 @@ FILE_PATHS = {
 ENTRY_SEPARATOR = '+' * 80
 
 
-def get_data_file_path(key: str) -> str:
+def get_data_file_path(key: str, directory: str = None) -> str:
     """Get the relative path to a data file.
 
     Args:
@@ -46,6 +46,25 @@ def get_data_file_path(key: str) -> str:
     """
     if key not in FILE_PATHS:
         raise KeyError(f"Unknown file key '{key}'. Available: {list(FILE_PATHS.keys())}")
+    if directory is not None:
+        central_keys = {
+            'parameters': 'om_parameter_u',
+            'index': 'om_index',
+            'index_by_z': 'om_index_by_z',
+            'references': 'om_references',
+            'deformations': 'om_deformations',
+            'mod_potentials': 'om_mod_potentials_dir',
+            'rop2013': 'om_rop2013',
+            'atomki': 'om_atomki_dir',
+        }
+        central_key = central_keys[key]
+        if key in ('mod_potentials', 'atomki'):
+            path = _riplpy_config.resolve_data_dir(central_key, directory=directory)
+        else:
+            path = _riplpy_config.resolve_data_file_path(
+                central_key, directory=directory
+            )
+        return _os.path.relpath(path, directory)
     return FILE_PATHS[key]
 
 

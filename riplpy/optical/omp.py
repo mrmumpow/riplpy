@@ -332,13 +332,13 @@ def load(directory: str = None, file_path: str = None) -> OMPDatabase:
     if file_path:
         path = file_path
     elif directory:
-        path = _os.path.join(directory, config.get_data_file_path('parameters'))
+        path = _os.path.join(directory, config.get_data_file_path('parameters', directory))
     else:
         # Try default RIPL path
         from riplpy import config as riplpy_config
         ripl_path = riplpy_config.get_path()
         if ripl_path:
-            path = _os.path.join(ripl_path, config.get_data_file_path('parameters'))
+            path = _os.path.join(ripl_path, config.get_data_file_path('parameters', ripl_path))
         else:
             raise FileNotFoundError(
                 "Cannot locate OMP parameter file. Please provide directory or file_path."
@@ -413,13 +413,13 @@ def load_modified_potentials(directory: str = None, mod_dir: str = None) -> OMPD
     if mod_dir:
         path = mod_dir
     elif directory:
-        path = _os.path.join(directory, config.get_data_file_path('mod_potentials'))
+        path = _os.path.join(directory, config.get_data_file_path('mod_potentials', directory))
     else:
         # Try default RIPL path
         from riplpy import config as riplpy_config
         ripl_path = riplpy_config.get_path()
         if ripl_path:
-            path = _os.path.join(ripl_path, config.get_data_file_path('mod_potentials'))
+            path = _os.path.join(ripl_path, config.get_data_file_path('mod_potentials', ripl_path))
         else:
             raise FileNotFoundError(
                 "Cannot locate mod-potentials directory. Please provide directory or mod_dir."

@@ -60,6 +60,11 @@ FILE_HEADER = (
     "#  Z  A  Sym  J   Qn         Dobs          dDobs        Shell         Def          Dcalc        +da_exp  a_exp -da_exp  a_sys    a_exp/a_sys\n"
     "#------------------------------------------------------------------------------------------------------------------------------------------\n"
 )
+LEGACY_FILE_HEADER = (
+    "# Fit of EGSM a-parameter to experimental D0 (RIPL-3)\n"
+    "# Z  A  Sym  Io   Bn       Do            dDo           Esh          +da      a       -da\n"
+    "#                [MeV]    [keV]         [keV]         [MeV]         [1/MeV] [1/MeV] [1/MeV]\n"
+)
 # The RIPL-4 github release reformatted this file (added Def, Dcalc, a_sys
 # columns). We use whitespace-tokenised parsing so we remain tolerant of small
 # layout tweaks; ``fortranformat`` is kept imported only for symmetry with
@@ -151,7 +156,12 @@ def write_ascii_file(fpath: str, data: dict) -> None:
     """
 
     with open(fpath, 'w', encoding='utf-8') as fp:
-        fp.write(FILE_HEADER)
+        legacy_layout = bool(data) and all(
+            all(getattr(entry, field) is None for field in
+                ('Def', 'Dcalc', 'a_sys', 'a_ratio'))
+            for entry in data.values()
+        )
+        fp.write(LEGACY_FILE_HEADER if legacy_layout else FILE_HEADER)
         for n in data.keys():
             e = data[n]
             if all(getattr(e, field) is None for field in

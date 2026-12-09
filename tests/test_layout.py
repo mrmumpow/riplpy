@@ -143,6 +143,7 @@ def test_ripl3_egsm_round_trip_keeps_legacy_optional_fields_absent(tmp_path):
     output.parent.mkdir()
     db.save(str(output))
 
+    assert 'RIPL-3' in output.read_text(encoding='utf-8').splitlines()[0]
     restored = next(iter(egsm.read_ascii_file(str(output)).values()))
     assert (restored['Def'], restored['Dcalc'], restored['a_sys'],
             restored['a_ratio']) == (None, None, None, None)

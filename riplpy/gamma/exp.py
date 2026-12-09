@@ -427,6 +427,49 @@ def write_smlo_errors_ascii_file(fpath: str, fits: dict) -> None:
     _write_errors_file(fpath, fits, SMLO_ERRORS_FILE_HEADER)
 
 
+def _format_ripl3_errors_lines(entry) -> str:
+    """Render the seven-value, two-line RIPL-3 SLO/SMLO record."""
+    def f8(value):
+        return f"{value:8.3f}" if value is not None else "        "
+
+    Id = entry.Id if entry.Id and entry.Id != 'nat' else ''
+    Id3 = (' ' + Id).ljust(3) if len(Id) <= 2 else Id[:3]
+    head = f"{entry.n.Z:4d}{entry.n.A:4d} {entry.n.element_symbol:<2s}{Id3}  "
+    values = ''.join(f8(getattr(entry, field)) for field in
+                     ('Er1', 'Wr1', 'Sr1', 'Er2', 'Wr2', 'Sr2', 'Sr'))
+    errors = ''.join(f8(getattr(entry, field)) for field in
+                     ('dEr1', 'dWr1', 'dSr1', 'dEr2', 'dWr2', 'dSr2', 'dSr'))
+    emin = f"{entry.Emin:5.1f}" if entry.Emin is not None else "     "
+    emax = f"{entry.Emax:5.1f}" if entry.Emax is not None else "     "
+    reference = entry.reference or ''
+    tail = f"{emin} - {emax}  {reference}"
+    first = f"{head}{values}{tail:<22s}"[:94].rstrip()
+    second = (" " * 16 + errors).rstrip()
+    return f"{first}\n{second}"
+
+
+def _write_ripl3_errors_file(fpath: str, fits: dict, method: str) -> None:
+    header = (
+        f"# Experimental values and uncertainties of GDR parameters ({method}, RIPL-3)\n"
+        "# FORMAT(2I4,1X,A2,A3,2X,7F8.3,A22,/,16X,7F8.3)\n"
+    )
+    with open(fpath, 'w', encoding='utf-8') as fp:
+        fp.write(header)
+        for entries in fits.values():
+            for entry in entries:
+                fp.write(_format_ripl3_errors_lines(entry) + '\n')
+
+
+def write_ripl3_slo_errors_ascii_file(fpath: str, fits: dict) -> None:
+    """Write every fit in the original seven-field RIPL-3 SLO format."""
+    _write_ripl3_errors_file(fpath, fits, 'SLO')
+
+
+def write_ripl3_smlo_errors_ascii_file(fpath: str, fits: dict) -> None:
+    """Write every fit in the original seven-field RIPL-3 SMLO format."""
+    _write_ripl3_errors_file(fpath, fits, 'SMLO')
+
+
 def write_slo_ascii_file(fpath: str, data: dict) -> None:
     """Write entries to a recommended-style SLO ASCII file."""
     with open(fpath, 'w', encoding='utf-8') as fp:
@@ -466,12 +509,14 @@ class SLO_Database(_db.NuclideDatabase):
     entry : object = Entry
     writer: object = write_slo_ascii_file
     errors_writer: object = write_slo_errors_ascii_file
+    legacy_errors_writer: object = write_ripl3_slo_errors_ascii_file
 
     def __init__(self, data: dict | None = None) -> None:
         super().__init__(data)
         self.fits = {n: [e] for n, e in self.data.items()}
         # True when loaded from an errors file; save() then writes that layout.
         self.errors_layout = False
+        self.legacy_errors_layout = False
 
     def save(self, fpath: str) -> None:
         """Save in the layout the database was loaded from.
@@ -480,7 +525,10 @@ class SLO_Database(_db.NuclideDatabase):
         fit and its uncertainties; otherwise the one-line recommended layout.
         """
         if self.errors_layout:
-            type(self).errors_writer(fpath, self.fits)
+            writer = (type(self).legacy_errors_writer
+                      if self.legacy_errors_layout
+                      else type(self).errors_writer)
+            writer(fpath, self.fits)
         else:
             super().save(fpath)
 
@@ -499,6 +547,7 @@ class SLO_Database(_db.NuclideDatabase):
         result = super().filter(predicate, **kwargs)
         result.fits = {n: list(self.fits[n]) for n in result.data if n in self.fits}
         result.errors_layout = self.errors_layout
+        result.legacy_errors_layout = self.legacy_errors_layout
         return result
 
     def load(self, fpath: str) -> None:
@@ -512,6 +561,9 @@ class SLO_Database(_db.NuclideDatabase):
         if ('7F8.3' in head.replace(' ', '') or
                 ('/' in head and 'F8.3' in head and ',/,' in head.replace(' ', ''))):
             self.errors_layout = True
+            self.legacy_errors_layout = (
+                '7F8.3' in head.replace(' ', '')
+            )
         elif 'errors' in head.lower() and 'second line' in head.lower():
             self.errors_layout = True
         if self.errors_layout:
@@ -529,6 +581,7 @@ class SMLO_Database(SLO_Database):
 
     writer: object = write_smlo_ascii_file
     errors_writer: object = write_smlo_errors_ascii_file
+    legacy_errors_writer: object = write_ripl3_smlo_errors_ascii_file
 
 
 # Backwards-compatible alias

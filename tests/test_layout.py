@@ -338,6 +338,23 @@ def test_ripl3_gdr_errors_records_keep_all_legacy_fields(tmp_path):
     assert records[0]['CSp1'] is None
     assert records[0]['dSr'] == .008
 
+    for db_type in (exp.SLO_Database, exp.SMLO_Database):
+        db = db_type()
+        db.load(str(path))
+        assert db.errors_layout and db.legacy_errors_layout
+        output = tmp_path / f'{db_type.__name__}-roundtrip.dat'
+        db.save(str(output))
+        assert 'RIPL-3' in output.read_text(encoding='utf-8').splitlines()[0]
+
+        restored = db_type()
+        restored.load(str(output))
+        entry = next(iter(restored.data.values()))
+        assert restored.legacy_errors_layout
+        assert (entry.Er1, entry.Wr1, entry.Sr1, entry.Sr) == (
+            21.72, 9.08, .441, .441
+        )
+        assert (entry.CSp1, entry.dCSp1, entry.dSr) == (None, None, .008)
+
 
 def test_ripl3_gdr_public_loader_finds_legacy_filename(tmp_path):
     root = tmp_path / 'ripl3'

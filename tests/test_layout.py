@@ -1,8 +1,10 @@
-from pathlib import Path
-
 import pytest
 
 from riplpy import config
+from riplpy.densities import egsm, shell_corr
+from riplpy.fission import empirical, hfbpath, nld_fis
+from riplpy.gamma import exp, gsf, legacy_exp
+from riplpy.resonances import pwave, swave
 
 
 def test_detects_ripl3_from_legacy_markers(tmp_path, monkeypatch):
@@ -85,19 +87,6 @@ def test_resolves_legacy_data_directory(tmp_path, monkeypatch):
     legacy.mkdir(parents=True)
 
     assert config.resolve_data_dir('gamma_gsf', str(tmp_path)) == str(legacy)
-import pytest
-
-from riplpy.resonances import pwave
-from riplpy.fission import empirical
-from riplpy.gamma import exp
-from riplpy.fission import hfbpath
-from riplpy.fission import nld_fis
-from riplpy.gamma import gsf
-from riplpy.gamma import legacy_exp
-from riplpy.densities import shell_corr
-from riplpy.densities import egsm
-
-
 def test_ripl3_egsm_reader_accepts_legacy_eleven_column_rows(tmp_path):
     path = tmp_path / 'level-densities-egsm.dat'
     path.write_text(
@@ -131,6 +120,29 @@ def test_ripl3_resonance_reader_converts_units(tmp_path):
     assert row['reference'] == '07I'
 
 
+def test_ripl3_swave_save_uses_legacy_format_and_keeps_reference(tmp_path):
+    root = tmp_path / 'ripl3'
+    path = root / 'resonances' / 'resonances0.dat'
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        '# RIPL-3 s-wave row\n'
+        ' 11 Na  23  1.5   6.960  1.00E+02  2.00E+01   0.25  0.15 '
+        ' 1600  400  07I\n', encoding='utf-8'
+    )
+    db = swave.load(directory=str(root))
+
+    saved = tmp_path / 'resonances0.dat'
+    db.save(str(saved))
+    again = swave.load(file_path=str(saved))
+    from riplpy.collections import Nuclide
+    entry = again.get(Nuclide(Z=11, A=23))
+    assert entry.reference == '07I'
+    assert entry.D == pytest.approx(100000)
+    assert entry.Gam == pytest.approx(1.6)
+    written = saved.read_text().splitlines()[1]
+    assert pwave._RIPL3_READER.read(written)[9] == 1600.0
+
+
 def test_ripl3_pwave_database_retains_duplicate_nuclide_rows(tmp_path):
     root = tmp_path / 'ripl3'
     path = root / 'resonances' / 'resonances1.dat'
@@ -159,6 +171,19 @@ def test_ripl3_pwave_database_retains_duplicate_nuclide_rows(tmp_path):
     reloaded = pwave.load(file_path=str(saved))
     assert len(reloaded.get_fits(ca40)) == 2
     assert [entry.sym for entry in reloaded.get_fits(ca40)] == ['Ar', 'Ca']
+
+    legacy_saved = tmp_path / 'resonances1.dat'
+    db.save(str(legacy_saved))
+    legacy_reloaded = pwave.load(file_path=str(legacy_saved))
+    assert len(legacy_reloaded.get_fits(ca40)) == 2
+    assert [entry.reference for entry in legacy_reloaded.get_fits(ca40)] == [
+        '07I', '06M'
+    ]
+    assert legacy_reloaded.get_fits(ca40)[1].Gam == pytest.approx(.36)
+    legacy_row = legacy_saved.read_text().splitlines()[2]
+    formatted = pwave._RIPL3_READER.read(legacy_row)
+    assert formatted[9:11] == [360.0, 90.0]
+    assert formatted[-1].strip() == '06M'
 
 
 def test_ripl3_empirical_barrier_reader_preserves_legacy_columns(tmp_path):

@@ -149,10 +149,10 @@ def read_ascii_file(fpath: str) -> dict:
 
 
 def _read_ripl3_file(fpath: str) -> dict:
-    """Read the documented RIPL-3 fixed-width format and convert units."""
+    """Read the RIPL-3 fixed-width format as a one-row-per-nuclide mapping."""
     d = {}
     for n, package in _read_ripl3_records(fpath):
-        d.setdefault(n, package)
+        d[n] = package
     return d
 
 
@@ -181,7 +181,14 @@ def _read_ripl3_records(fpath: str) -> list:
                     column = 58 + match.start()
                     nearest = min(range(2), key=lambda i: abs(gamma_starts[i] - column))
                     if abs(gamma_starts[nearest] - column) <= 3:
-                        gamma_fields[nearest] = float(match.group())
+                        token = match.group()
+                        value = float(token)
+                        mantissa = _re.split('[Ee]', token, maxsplit=1)[0]
+                        # F4.1 values with an explicit exponent and no decimal
+                        # point use Fortran's implied one-place decimal.
+                        if ('e' in token.lower()) and '.' not in mantissa:
+                            value /= 10
+                        gamma_fields[nearest] = value
                 Gam, Gerr = gamma_fields
                 reference = stripped.split()[-1] if stripped.split() else values[11]
                 if Z is None or A is None:
@@ -266,6 +273,65 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                     _format_value(entry.Str_BNL_err, 'e', 12, 3),
                 ]
                 fp.write(''.join(line_parts) + "\n")
+
+
+def _ripl3_gamma_field(value):
+    """Format legacy meV widths in the documented four-column field."""
+    if value is None:
+        return ' ' * 4
+    meV = float(value) * 1000.0
+    if abs(meV) < 100:
+        field = f'{meV:4.1f}'
+    elif abs(meV - round(meV)) < 1e-8 and abs(meV) < 1000:
+        field = f'{int(round(meV)):3d}.'
+    elif (abs(meV - round(meV)) < 1e-8
+          and abs(meV / 100 - round(meV / 100)) < 1e-8
+          and abs(meV) < 10000):
+        field = f'{int(round(meV / 100)):2d}E3'
+    elif abs(meV - round(meV)) < 1e-8 and abs(meV) < 10000:
+        # Some published RIPL-3 fields already exceed F4.1 (e.g. 1310 meV).
+        # Preserve the full integer token; the compatibility reader handles
+        # this source convention even though strict Fortran F4.1 cannot.
+        field = f'{int(round(meV)):4d}'
+    else:
+        field = ''
+    if len(field) != 4:
+        raise ValueError(
+            f'RIPL-3 radiative width {meV:g} meV does not fit its F4.1 field.'
+        )
+    return field
+
+
+def write_ripl3_ascii_file(fpath: str, data: dict) -> None:
+    """Write the legacy RIPL-3 resonance format, including source references."""
+    with open(fpath, 'w', encoding='utf-8') as fp:
+        fp.write('# RIPL-3 average neutron resonance parameters\n')
+        for n, value in data.items():
+            entries = value if isinstance(value, (tuple, list)) else (value,)
+            for entry in entries:
+                if isinstance(entry, dict):
+                    entry = Entry(**entry)
+                def field(value, width, fmt):
+                    return ' ' * width if value is None else format(value, fmt)
+
+                parts = [
+                    f'{entry.n.Z:3d}', ' ', f'{(entry.sym or entry.n.element_symbol):<2}',
+                    ' ', f'{entry.n.A:3d}', '  ', field(entry.Io, 3, '3.1f'),
+                    '  ', field(entry.Bn, 6, '6.3f'), '  ',
+                    field(None if entry.D is None else entry.D / 1000, 8, '8.2E'),
+                    '  ', field(None if entry.Derr is None else entry.Derr / 1000, 8, '8.2E'),
+                    ' ', field(entry.Str, 4, '4.2f'), '  ',
+                    field(entry.Serr, 4, '4.2f'), '  ',
+                ]
+                prefix = ''.join(parts)
+                if len(prefix) > 58:
+                    raise ValueError('RIPL-3 resonance fields exceed column 58.')
+                line = (
+                    prefix.ljust(58) + _ripl3_gamma_field(entry.Gam) + '  '
+                    + _ripl3_gamma_field(entry.Gerr) + '  '
+                    + f'{(entry.reference or "")[:4]:>4}'
+                )
+                fp.write(line + '\n')
 
 
 @_dataclass
@@ -400,7 +466,10 @@ class Database(_db.NuclideDatabase):
         return result
 
     def save(self, fpath: str) -> None:
-        type(self).writer(fpath, self.fits)
+        if _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat'):
+            write_ripl3_ascii_file(fpath, self.fits)
+        else:
+            type(self).writer(fpath, self.fits)
 
 
 # Create the local 'load' function with config, database object, and file_path_key pre-filled

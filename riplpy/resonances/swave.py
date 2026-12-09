@@ -4,6 +4,9 @@
 # Functools
 from functools import partial as _partial
 
+# OS
+import os as _os
+
 # RIPLpy
 import riplpy.config as _config
 import riplpy.collections as _c
@@ -34,6 +37,12 @@ class Database(_db.NuclideDatabase):
     reader: object = read_ascii_file
     entry : object = Entry
     writer: object = write_ascii_file
+
+    def save(self, fpath: str) -> None:
+        if _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat'):
+            _pwave.write_ripl3_ascii_file(fpath, self.data)
+        else:
+            type(self).writer(fpath, self.data)
 
 
 # Create the local 'load' function with config, database object, and file_path_key pre-filled

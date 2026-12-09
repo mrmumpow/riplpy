@@ -292,6 +292,7 @@ them (0 = s, 1 = p). RIPL-3 values are the primary set; the BNL/Mughabghab
 | `D` / `Derr` | Average resonance spacing and uncertainty (RIPL-3) [eV] |
 | `Gam` / `Gerr` | Average radiative width and uncertainty (RIPL-3) [eV] |
 | `Str` / `Serr` | Neutron strength function and uncertainty (RIPL-3) [×10^-4] |
+| `reference` | Original RIPL-3 source/reference key; `None` for RIPL-4-only rows |
 | `D_BNL` / `D_BNL_err` | Mughabghab (2018) BNL resonance spacing [eV] |
 | `Gam_BNL` / `Gam_BNL_err` | Mughabghab (2018) BNL radiative width [eV] |
 | `Str_BNL` / `Str_BNL_err` | Mughabghab (2018) BNL strength function [×10^-4] |
@@ -313,6 +314,9 @@ resonances.load(riplpy.get_path())
 
 # Native ASCII round-trip
 resonances.db.swave.save('resonances_swave.dat')
+
+# Saving under an original RIPL-3 filename selects the legacy format
+resonances.db.swave.save('resonances0.dat')
 
 # Machine-readable exports
 resonances.db.swave.to_csv('swave.csv')

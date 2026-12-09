@@ -144,12 +144,25 @@ def read_ascii_file(fpath: str) -> dict:
 
 
 def write_ascii_file(fpath: str, data: dict) -> None:
-    """Write an Enhanced Generalized Superfluid Model (EGSM) ASCII file. """
+    """Write an Enhanced Generalized Superfluid Model (EGSM) ASCII file.
+
+    Rows loaded from the legacy RIPL-3 schema keep its eleven-column layout;
+    RIPL-4-only columns are written when their values are available.
+    """
 
     with open(fpath, 'w', encoding='utf-8') as fp:
         fp.write(FILE_HEADER)
         for n in data.keys():
             e = data[n]
+            if all(getattr(e, field) is None for field in
+                   ('Def', 'Dcalc', 'a_sys', 'a_ratio')):
+                fp.write(
+                    f"  {e.n.Z:2d}  {e.n.A:3d} {e.n.element_symbol:<2s}  {e.Io:3.1f}  "
+                    f"{e.Bn:6.3f}  "
+                    f"{e.Do:12.5E}  {e.Derr:12.5E}  {e.Esh:12.5E}  "
+                    f"{e.dap:7.4f}  {e.a:6.4f}  {e.dam:6.4f}\n"
+                )
+                continue
             fp.write(
                 f"  {e.n.Z:2d}  {e.n.A:3d} {e.n.element_symbol:<2s}  {e.Io:3.1f}  "
                 f"{e.Bn:6.3f}  "

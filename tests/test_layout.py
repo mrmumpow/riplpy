@@ -130,6 +130,24 @@ def test_ripl3_egsm_reader_accepts_legacy_eleven_column_rows(tmp_path):
     )
 
 
+def test_ripl3_egsm_round_trip_keeps_legacy_optional_fields_absent(tmp_path):
+    source = tmp_path / 'level-densities-egsm.dat'
+    source.write_text(
+        '# RIPL-3 EGSM row\n'
+        '   9  20 F   0.5  6.601   0.16000E+03   0.40000E+02 '
+        '  0.14940E+01  0.1279  1.8513  0.0956\n',
+        encoding='utf-8',
+    )
+    db = egsm.load(file_path=str(source))
+    output = tmp_path / 'saved' / 'level-densities-egsm.dat'
+    output.parent.mkdir()
+    db.save(str(output))
+
+    restored = next(iter(egsm.read_ascii_file(str(output)).values()))
+    assert (restored['Def'], restored['Dcalc'], restored['a_sys'],
+            restored['a_ratio']) == (None, None, None, None)
+
+
 def test_ripl3_resonance_reader_converts_units(tmp_path):
     path = tmp_path / 'resonances0.dat'
     path.write_text(

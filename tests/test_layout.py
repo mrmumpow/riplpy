@@ -1,10 +1,29 @@
 import pytest
 
+import riplpy
 from riplpy import config
 from riplpy.densities import egsm, shell_corr
 from riplpy.fission import empirical, hfbpath, nld_fis
 from riplpy.gamma import exp, gsf, legacy_exp
 from riplpy.resonances import pwave, swave
+
+
+def test_top_level_load_applies_explicit_layout_to_sections(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, '_ripl_version_override', None)
+    monkeypatch.setattr(riplpy, 'missing_databases', lambda: [])
+    observed = []
+    for name in riplpy.sections:
+        section = getattr(riplpy, name)
+        monkeypatch.setattr(
+            section, 'load',
+            lambda directory=None, section_name=name: observed.append(
+                (section_name, config.get_version(directory))
+            ),
+        )
+
+    riplpy.load(str(tmp_path), quick=True, version='ripl3')
+
+    assert set(observed) == {(name, 'ripl3') for name in riplpy.sections}
 
 
 def test_detects_ripl3_from_legacy_markers(tmp_path, monkeypatch):

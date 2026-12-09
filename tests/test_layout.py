@@ -91,6 +91,8 @@ from riplpy.resonances import pwave
 from riplpy.fission import empirical
 from riplpy.gamma import exp
 from riplpy.fission import hfbpath
+from riplpy.fission import nld_fis
+from riplpy.gamma import gsf
 
 
 def test_ripl3_resonance_reader_converts_units(tmp_path):
@@ -187,4 +189,48 @@ def test_ripl3_hfb2007_paths_load_without_ripl4_columns(tmp_path):
     assert entry.beta20 == [.136, .161]
     assert entry.dE == [0.0, .452]
     assert entry.MI == [None, None] and entry.idx == [None, None]
+
+
+def test_ripl3_fission_saddle_density_header_and_path(tmp_path):
+    root = tmp_path / 'ripl3'
+    marker = root / 'resonances' / 'resonances0.dat'
+    marker.parent.mkdir(parents=True)
+    marker.write_text('# legacy marker\n', encoding='utf-8')
+    path = root / 'fission' / 'leveldensities' / 'Max1' / 'z090'
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        ' *  Z= 90 A=221: Positive-Parity Spin-dependent Level Density '
+        '[MeV-1] for TH221 B= 4.83 hw= 0.62 b2= 0.385 b3= 0.000 b4= 0.177  *\n'
+        ' U[MeV] T[MeV] NCUMUL RHOOBS RHOTOT J=01/2 J=03/2\n'
+        ' 0.25 0.112 6.00E+00 4.93E+01 6.69E+02 0.00E+00 2.67E+00\n',
+        encoding='utf-8',
+    )
+    db = nld_fis.load_element(90, 'Max1', directory=str(root))
+    entry = db.data[next(iter(db.data))]
+    assert entry.n.A == 221
+    assert entry.positive_parity.B == 4.83
+    assert entry.positive_parity.hw == .62
+    assert entry.positive_parity.b30 == 0.0
+    assert entry.positive_parity.rho_J == [[0.0, 2.67]]
+
+
+def test_ripl3_gamma_strength_loader_selects_isotope_from_element_file(tmp_path):
+    root = tmp_path / 'ripl3'
+    data_dir = root / 'gamma' / 'gamma-strength-micro'
+    data_dir.mkdir(parents=True)
+    (data_dir / 'z026.dat').write_text(
+        ' Z= 26 A=  49 Fe\n'
+        '  U[MeV]  fE1[mb/MeV]\n'
+        '    0.100   1.091E-05\n'
+        ' Z= 26 A=  56 Fe\n'
+        '  U[MeV]  fE1[mb/MeV]\n'
+        '    0.200   2.000E-05\n',
+        encoding='utf-8',
+    )
+    from riplpy.collections import Nuclide
+    requested = Nuclide(Z=26, A=56)
+    db = gsf.load_nucleus(requested, directory=str(root))
+    assert list(db.data) == [requested]
+    assert db.data[requested]['U'] == [.2]
+    assert db.data[requested]['fE1'] == [2e-5]
 

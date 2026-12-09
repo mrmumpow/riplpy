@@ -42,6 +42,7 @@ import fortranformat as _ff
 
 # RIPLpy
 import riplpy.collections as _c
+import riplpy.config as _config
 import riplpy.db as _db
 from riplpy.config import resolve_directory as _resolve_directory
 from riplpy.gamma import _layout as _layout
@@ -190,7 +191,9 @@ class Database(_db.Database):
         schema we replicate) so downstream code that relied on
         ``data[n]['U']`` and ``data[n]['fE1']`` keeps working.
         """
-        db_loc = _layout.resolve_data_dir(directory, local_data_dir)
+        db_loc = _config.resolve_data_dir('gamma_gsf', directory)
+        if not _os.path.isdir(db_loc):
+            db_loc = None
         if db_loc is not None:
             for fn in _os.listdir(db_loc):
                 fpath = _os.path.join(db_loc, fn)
@@ -276,12 +279,18 @@ def load_nucleus(n: _c.Nuclide, directory: str = None) -> Database:
     """
     directory = _resolve_directory(directory)
     d = Database()
-    legacy_dir = _layout.resolve_data_dir(directory, local_data_dir)
-    fpath = (_os.path.join(legacy_dir, f'gsf_Z{n.Z:03d}A{n.A:03d}.dat')
-             if legacy_dir else None)
-    if fpath and _os.path.exists(fpath):
-        d.load(fpath)
-        return d
+    legacy_dir = _config.resolve_data_dir('gamma_gsf', directory)
+    if not _os.path.isdir(legacy_dir):
+        legacy_dir = None
+    if legacy_dir:
+        # RIPL-3 stores one file per element, with multiple isotope blocks
+        # (z026.dat), rather than one file per nucleus.
+        fpath = _os.path.join(legacy_dir, f'z{n.Z:03d}.dat')
+        if _os.path.isfile(fpath):
+            payload = type(d).reader(fpath).get(n)
+            if payload is not None:
+                d.data[n] = PacketEntry(payload)
+            return d
 
     # Fall back to the D1M+QRPA per-Z table and extract this nuclide.
     from . import d1m as _d1m

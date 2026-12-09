@@ -83,6 +83,12 @@ _HEADER_RE = _re.compile(
     r"\s+Icr\s*=\s*(-?\d+(?:\.\d+)?)",
     _re.IGNORECASE,
 )
+_RIPL3_HEADER_RE = _re.compile(
+    r"Z\s*=\s*(\d+)\s+A\s*=\s*(\d+)\s*:\s*(Positive|Negative)-Parity"
+    r".*?B\s*=\s*(-?\d+(?:\.\d+)?)\s+hw\s*=\s*(-?\d+(?:\.\d+)?)"
+    r"\s+b2\s*=\s*(-?\d+(?:\.\d+)?)\s+b3\s*=\s*(-?\d+(?:\.\d+)?)"
+    r"\s+b4\s*=\s*(-?\d+(?:\.\d+)?)", _re.IGNORECASE,
+)
 
 # ========================
 
@@ -104,6 +110,17 @@ def parse_header(line: str) -> tuple | None:
     b40 = float(m.group(7))
     Icr = float(m.group(8))
     return Z, A, parity, b2, b30, b40, Icr
+
+
+def _parse_ripl3_header(line: str) -> tuple | None:
+    """Parse RIPL-3 saddle-table metadata, including B and hw."""
+    m = _RIPL3_HEADER_RE.search(line)
+    if not m:
+        return None
+    Z, A = int(m.group(1)), int(m.group(2))
+    parity = 1 if m.group(3).lower() == 'positive' else -1
+    B, hw, b2, b3, b4 = (float(m.group(i)) for i in range(4, 9))
+    return Z, A, parity, b2, b3, b4, None, B, hw
 
 
 def read_ascii_file(fpath: str, label: str) -> dict:
@@ -130,6 +147,7 @@ def read_ascii_file(fpath: str, label: str) -> dict:
         d[cur_n][key] = {
             'b2': cur_meta[0], 'b30': cur_meta[1], 'b40': cur_meta[2],
             'Icr': cur_meta[3],
+            'B': cur_meta[4], 'hw': cur_meta[5],
             'U': cur_data['U'], 'T': cur_data['T'],
             'NCUMUL': cur_data['NCUMUL'],
             'RHOOBS': cur_data['RHOOBS'], 'RHOTOT': cur_data['RHOTOT'],
@@ -144,15 +162,22 @@ def read_ascii_file(fpath: str, label: str) -> dict:
 
             if stripped.startswith('*') and 'Z=' in stripped and 'A=' in stripped:
                 hdr = parse_header(stripped)
+                is_ripl3 = hdr is None
+                if is_ripl3:
+                    hdr = _parse_ripl3_header(stripped)
                 if hdr is None:
                     continue
                 # Close any in-progress block before opening the next one.
                 _flush()
 
-                Z, A, parity, b2, b30, b40, Icr = hdr
+                if is_ripl3:
+                    Z, A, parity, b2, b30, b40, Icr, B, hw = hdr
+                else:
+                    Z, A, parity, b2, b30, b40, Icr = hdr
+                    B = hw = None
                 cur_n = _c.Nuclide(Z=Z, A=A)
                 cur_parity = parity
-                cur_meta = (b2, b30, b40, Icr)
+                cur_meta = (b2, b30, b40, Icr, B, hw)
                 if cur_n not in d:
                     d[cur_n] = {
                         'n': cur_n, 'Z': Z, 'A': A,
@@ -206,6 +231,8 @@ class ParityData:
         b30: Octupole axial deformation parameter
         b40: Hexadecapole deformation parameter
         Icr: Cranking moment of inertia
+        B: RIPL-3 saddle barrier energy [MeV], if supplied by the source
+        hw: RIPL-3 barrier curvature [MeV], if supplied by the source
         U: Excitation energy grid [MeV]
         T: Nuclear temperature [MeV]
         NCUMUL: Cumulative number of levels
@@ -218,6 +245,8 @@ class ParityData:
     b30   : float = 0.0
     b40   : float = 0.0
     Icr   : float = 0.0
+    B     : float = None
+    hw    : float = None
     U     : list = _field(default_factory=list)
     T     : list = _field(default_factory=list)
     NCUMUL: list = _field(default_factory=list)
@@ -244,6 +273,7 @@ def _to_parity(block: dict | None) -> ParityData | None:
         return None
     return ParityData(
         b2=block['b2'], b30=block['b30'], b40=block['b40'], Icr=block['Icr'],
+        B=block.get('B'), hw=block.get('hw'),
         U=block['U'], T=block['T'], NCUMUL=block['NCUMUL'],
         RHOOBS=block['RHOOBS'], RHOTOT=block['RHOTOT'], rho_J=block['rho_J'],
     )
@@ -304,7 +334,7 @@ class Database(_db.Database):
             _logger.warning(f"Fission NLD directory not found: {sub}")
             return
         for fn in sorted(_os.listdir(sub)):
-            if fn.endswith('.dat') and fn.startswith('z'):
+            if fn.startswith('z') and (fn.endswith('.dat') or '.' not in fn):
                 self.load_file(_os.path.join(sub, fn), label)
 
 
@@ -314,6 +344,8 @@ class Database(_db.Database):
 def _base_directory(directory: str = None) -> str:
     """Resolve the absolute ``nld-fis-bskg3`` parent directory."""
     base = _config.resolve_directory(directory)
+    if _config.get_version(base) == 'ripl3':
+        return _config.resolve_data_dir('fission_saddle_densities', base)
     rel = _config.get_data_file_path(CONFIG_KEY)
     return _os.path.join(base, rel)
 
@@ -330,7 +362,8 @@ def load_element(Z: int, saddle: str, directory: str = None) -> "Database":
     """Load a single per-Z file from the ``saddle`` sub-directory."""
     _check_saddle(saddle)
     sub = _os.path.join(_base_directory(directory), saddle)
-    fpath = _os.path.join(sub, f"z{Z:03d}.dat")
+    extension = '' if _config.get_version(directory or _config.get_path()) == 'ripl3' else '.dat'
+    fpath = _os.path.join(sub, f"z{Z:03d}{extension}")
     db = Database()
     if _os.path.exists(fpath):
         db.load_file(fpath, saddle)

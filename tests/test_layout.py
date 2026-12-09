@@ -251,6 +251,19 @@ def test_shell_correction_mk_path_matches_release_filename(tmp_path):
     assert (entry.n.Z, entry.n.A) == (8, 8)
 
 
+def test_optical_paths_share_ripl_root_catalog():
+    from riplpy import config
+    from riplpy.optical import config as optical_config
+    for optical_key, central_key in (
+        ('parameters', 'om_parameter_u'),
+        ('index', 'om_index'),
+        ('index_by_z', 'om_index_by_z'),
+        ('references', 'om_references'),
+        ('deformations', 'om_deformations'),
+    ):
+        assert optical_config.get_data_file_path(optical_key) == config.DATA_FILES[central_key]
+
+
 def test_ripl3_original_experimental_gdr_keeps_repeated_fits(tmp_path, monkeypatch):
     root = tmp_path / 'ripl3'
     gamma_dir = root / 'gamma'

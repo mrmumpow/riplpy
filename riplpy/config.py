@@ -428,8 +428,14 @@ DATA_FILES = {
     # =====================
 
     # Optical Model Parameters
-    'om_deformations': os.path.join('optical', 'data', 'om-deformations.dat'),
-    'om_parameter_u': os.path.join('optical', 'data', 'om-parameter-u.dat'),
+    'om_deformations': os.path.join('optical', 'om-data', 'om-deformations.dat'),
+    'om_parameter_u': os.path.join('optical', 'om-data', 'om-parameter-u.dat'),
+    'om_index': os.path.join('optical', 'om-data', 'om-index.txt'),
+    'om_index_by_z': os.path.join('optical', 'om-data', 'om-index-by-Z.txt'),
+    'om_references': os.path.join('optical', 'om-data', 'om-references.txt'),
+    'om_mod_potentials_dir': os.path.join('optical', 'om-data', 'mod-potentials'),
+    'om_rop2013': os.path.join('optical', 'om-data', 'ROP2013za.dat'),
+    'om_atomki_dir': os.path.join('optical', 'atomki'),
 
     # Resonances section
     # ==================

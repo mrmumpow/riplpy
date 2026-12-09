@@ -191,6 +191,9 @@ def _read_ripl3_records(fpath: str) -> list:
                         gamma_fields[nearest] = value
                 Gam, Gerr = gamma_fields
                 reference = stripped.split()[-1] if stripped.split() else values[11]
+                estimated_from_D1 = bool(reference and reference.startswith('*'))
+                if estimated_from_D1:
+                    reference = reference[1:]
                 if Z is None or A is None:
                     continue
             except (ValueError, IndexError, TypeError):
@@ -204,7 +207,7 @@ def _read_ripl3_records(fpath: str) -> list:
                 'Str': Str, 'Serr': Serr,
                 'Gam': Gam / 1000 if Gam is not None else None,
                 'Gerr': Gerr / 1000 if Gerr is not None else None,
-                'reference': reference,
+                'reference': reference, 'estimated_from_D1': estimated_from_D1,
             }
             records.append((n, package))
     return records
@@ -329,7 +332,7 @@ def write_ripl3_ascii_file(fpath: str, data: dict) -> None:
                 line = (
                     prefix.ljust(58) + _ripl3_gamma_field(entry.Gam) + '  '
                     + _ripl3_gamma_field(entry.Gerr) + '  '
-                    + f'{(entry.reference or "")[:4]:>4}'
+                    + f'{("*" if entry.estimated_from_D1 else "") + (entry.reference or ""):>4}'
                 )
                 fp.write(line + '\n')
 
@@ -364,6 +367,8 @@ class Entry(_db.NuclideDatabaseEntry):
         Gam_BNL_err: Uncertainty on Gam_BNL [eV]
         Str_BNL: Neutron strength function from BNL [10^-4]
         Str_BNL_err: Uncertainty on Str_BNL [10^-4]
+        estimated_from_D1: RIPL-3 flag that D0 and its uncertainty were
+            estimated from D1 (the source file's reference is prefixed by ``*``)
     """
 
     n           : _c.Nuclide = None
@@ -379,6 +384,7 @@ class Entry(_db.NuclideDatabaseEntry):
     Str         : float      = None
     Serr        : float      = None
     reference   : str        = None
+    estimated_from_D1: bool = False
     D_BNL       : float      = None
     D_BNL_err   : float      = None
     Gam_BNL     : float      = None
@@ -401,6 +407,7 @@ class Entry(_db.NuclideDatabaseEntry):
         'Str':         'Neutron strength function (RIPL-3) [10^-4]',
         'Serr':        'Uncertainty on Str (RIPL-3) [10^-4]',
         'reference':   'RIPL-3 source/reference key',
+        'estimated_from_D1': 'RIPL-3 flag: D0 and its uncertainty were estimated from D1',
         'D_BNL':       'Average resonance spacing (BNL) [eV]',
         'D_BNL_err':   'Uncertainty on D_BNL [eV]',
         'Gam_BNL':     'Average radiative width (BNL) [eV]',

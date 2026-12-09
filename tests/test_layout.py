@@ -152,7 +152,7 @@ def test_ripl3_resonance_reader_converts_units(tmp_path):
     path = tmp_path / 'resonances0.dat'
     path.write_text(
         '# legacy resonance data\n'
-        ' 11 Na  23  1.5   6.960  1.00E+02  2.00E+01   0.25  0.15  1600.  400.  07I\n',
+        ' 11 Na  23  1.5   6.960  1.00E+02  2.00E+01   0.25  0.15  1600.  400. *07I\n',
         encoding='utf-8',
     )
     row = next(iter(pwave.read_ascii_file(str(path)).values()))
@@ -161,6 +161,7 @@ def test_ripl3_resonance_reader_converts_units(tmp_path):
     assert (row['Str'], row['Serr']) == (0.25, 0.15)
     assert (row['Gam'], row['Gerr']) == (1.6, 0.4)
     assert row['reference'] == '07I'
+    assert row['estimated_from_D1'] is True
 
 
 def test_ripl3_swave_save_uses_legacy_format_and_keeps_reference(tmp_path):
@@ -170,7 +171,7 @@ def test_ripl3_swave_save_uses_legacy_format_and_keeps_reference(tmp_path):
     path.write_text(
         '# RIPL-3 s-wave row\n'
         ' 11 Na  23  1.5   6.960  1.00E+02  2.00E+01   0.25  0.15 '
-        ' 1600  400  07I\n', encoding='utf-8'
+        ' 1600  400 *07I\n', encoding='utf-8'
     )
     db = swave.load(directory=str(root))
 
@@ -180,6 +181,7 @@ def test_ripl3_swave_save_uses_legacy_format_and_keeps_reference(tmp_path):
     from riplpy.collections import Nuclide
     entry = again.get(Nuclide(Z=11, A=23))
     assert entry.reference == '07I'
+    assert entry.estimated_from_D1 is True
     assert entry.D == pytest.approx(100000)
     assert entry.Gam == pytest.approx(1.6)
     written = saved.read_text().splitlines()[1]

@@ -293,6 +293,7 @@ them (0 = s, 1 = p). RIPL-3 values are the primary set; the BNL/Mughabghab
 | `Gam` / `Gerr` | Average radiative width and uncertainty (RIPL-3) [eV] |
 | `Str` / `Serr` | Neutron strength function and uncertainty (RIPL-3) [×10^-4] |
 | `reference` | Original RIPL-3 source/reference key; `None` for RIPL-4-only rows |
+| `estimated_from_D1` | True when RIPL-3 marks s-wave spacing `D0` and its uncertainty as estimated from `D1` |
 | `D_BNL` / `D_BNL_err` | Mughabghab (2018) BNL resonance spacing [eV] |
 | `Gam_BNL` / `Gam_BNL_err` | Mughabghab (2018) BNL radiative width [eV] |
 | `Str_BNL` / `Str_BNL_err` | Mughabghab (2018) BNL strength function [×10^-4] |

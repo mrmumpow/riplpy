@@ -460,6 +460,9 @@ RIPL3_DATA_FILES = {
     'gdr_parameters_recommended_exp_smlo': os.path.join('gamma', 'gdr-parameters-exp-MLO.dat'),
     'gdr_parameters_errors_exp_slo': os.path.join('gamma', 'gdr-parameters-exp-SLO.dat'),
     'gdr_parameters_errors_exp_smlo': os.path.join('gamma', 'gdr-parameters-exp-MLO.dat'),
+    # RIPL-3 stores all isotopes for an element in one zNNN file; the RIPL-4
+    # compatibility path above is one file per nucleus.
+    'gsf_data': os.path.join('gamma', 'gamma-strength-micro', 'z{Z:03d}.dat'),
     'resonances_swave': os.path.join('resonances', 'resonances0.dat'),
     'resonances_pwave': os.path.join('resonances', 'resonances1.dat'),
 }

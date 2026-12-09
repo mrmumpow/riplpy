@@ -106,6 +106,12 @@ def test_resolves_legacy_data_directory(tmp_path, monkeypatch):
     legacy.mkdir(parents=True)
 
     assert config.resolve_data_dir('gamma_gsf', str(tmp_path)) == str(legacy)
+
+    element_file = legacy / 'z026.dat'
+    element_file.touch()
+    assert config.resolve_data_file_path(
+        'gsf_data', str(tmp_path), Z=26, A=56
+    ) == str(element_file)
 def test_ripl3_egsm_reader_accepts_legacy_eleven_column_rows(tmp_path):
     path = tmp_path / 'level-densities-egsm.dat'
     path.write_text(

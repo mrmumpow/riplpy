@@ -130,9 +130,13 @@ def load(directory: str = None, include_paths: bool = False) -> None:
     else:
         db.hfbpath_bskg3 = None
         db.hfbpath_d1m   = None
+        db.hfbpath_hfb2007 = None
         db.rmf_axial     = None
         db.rmf_triaxial  = None
         db.nld_fis       = None
 
     global _deferred
-    _deferred = () if include_paths else ('hfbpath_bskg3', 'hfbpath_d1m', 'rmf_axial', 'rmf_triaxial', 'nld_fis')
+    _deferred = () if include_paths else (
+        'hfbpath_bskg3', 'hfbpath_d1m', 'hfbpath_hfb2007',
+        'rmf_axial', 'rmf_triaxial', 'nld_fis',
+    )

@@ -43,6 +43,19 @@ class TestEmpiricalBarriers:
                 assert 0 < entry.Eb < 40, f"Barrier Eb out of range for {n}"
 
 
+def test_unloaded_legacy_hfb_paths_are_exposed_as_deferred(tmp_path, monkeypatch):
+    from riplpy.db import _DbAccessor
+
+    accessor = _DbAccessor()
+    monkeypatch.setattr(fission, 'db', accessor)
+    monkeypatch.setattr(fission, '_deferred', ())
+
+    fission.load(directory=str(tmp_path), include_paths=False)
+
+    assert accessor.hfbpath_hfb2007 is None
+    assert 'hfbpath_hfb2007' in fission._deferred
+
+
 class TestEmpireBarriers:
     def test_marked_third_barrier_round_trips(self, tmp_path):
         """The optional leading marker must not be mistaken for atomic number."""

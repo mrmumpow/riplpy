@@ -6,6 +6,7 @@ from riplpy.densities import egsm, shell_corr
 from riplpy.fission import empirical, empirical_new, hfbpath, nld_fis
 from riplpy.gamma import exp, gsf, legacy_exp
 from riplpy.resonances import pwave, swave
+from riplpy import masses
 
 
 def test_top_level_load_applies_explicit_layout_to_sections(tmp_path, monkeypatch):
@@ -83,6 +84,25 @@ def test_unknown_tree_has_no_guessed_version(tmp_path, monkeypatch):
     monkeypatch.setattr(config, '_ripl_version_override', None)
     assert config.detect_version(str(tmp_path)) is None
     assert config.get_version(str(tmp_path)) is None
+
+
+def test_mass_loader_uses_only_ripl3_models(monkeypatch, tmp_path):
+    """RIPL-3 requires its legacy tables and skips RIPL-4 mass models."""
+    monkeypatch.setattr(masses, '_get_version', lambda directory: 'ripl3')
+    observed = []
+
+    def fake_safe_load(name, loader, directory, required=True):
+        observed.append((name, required))
+        return loader.keywords['db_obj']()
+
+    monkeypatch.setattr(masses, '_safe_load', fake_safe_load)
+    masses.load_only_masses(str(tmp_path))
+
+    assert observed == [('FRDM1995', True), ('HFB14', True)]
+    assert len(masses.db.frdm1995) == 0
+    assert len(masses.db.hfb14) == 0
+    for name in ('ame20', 'bskg3', 'd1m', 'frdm2012', 'hfb27', 'ws4'):
+        assert len(getattr(masses.db, name)) == 0
 
 
 def test_resolves_legacy_density_and_fission_filenames(tmp_path, monkeypatch):

@@ -352,7 +352,7 @@ class TestConfiguration:
         # Set to the same valid path (we know it exists)
         riplpy.set_path(ripl_path)
 
-        assert riplpy.get_path() == ripl_path
+        assert riplpy.get_path() == os.path.abspath(ripl_path)
 
         # Restore original
         if original:

@@ -190,7 +190,7 @@ def load(directory: str = None, quick: bool = False,
    # A database whose data file is absent is left empty (or None) so the rest
    # of RIPL still loads. Say so with a warning that is shown by default:
    # the per-file logging messages are invisible unless logging is set up.
-   missing = missing_databases()
+   missing = missing_databases(directory=directory)
    if missing:
       from .exceptions import MissingDataWarning as _MissingDataWarning
       _warnings.warn(
@@ -202,11 +202,12 @@ def load(directory: str = None, quick: bool = False,
       )
 
 
-def missing_databases() -> list:
+def missing_databases(directory: str = None) -> list:
    """List the loaded databases that hold no entries, as 'section.name'.
 
-   A database is listed when it is None or has zero entries after loading,
-   which on a RIPL-4 checkout means its data file is not part of the release.
+   A database is listed when it is None or has zero entries after loading.
+   Databases that were introduced after the selected RIPL version are excluded
+   because their absence is expected for that release.
    Databases a section skips on purpose (the heavy per-nucleus tables that
    load() only reads with include_heavy=True or include_paths=True) are not
    listed.
@@ -221,6 +222,9 @@ def missing_databases() -> list:
       ['densities.bsfg', 'densities.ct', ...]
    """
    missing = []
+   version = config.get_version(directory)
+   unavailable = (config.RIPL3_UNAVAILABLE_DATABASES
+                  if version == 'ripl3' else {})
    for section in sections:
       module = globals()[section]
       accessor = getattr(module, 'db', None)
@@ -228,7 +232,7 @@ def missing_databases() -> list:
          continue
       deferred = getattr(module, '_deferred', ())
       for name in accessor():
-         if name in deferred:
+         if name in deferred or name in unavailable.get(section, ()):
             continue
          value = getattr(accessor, name)
          if value is None:

@@ -11,7 +11,7 @@ from riplpy import masses
 
 def test_top_level_load_applies_explicit_layout_to_sections(tmp_path, monkeypatch):
     monkeypatch.setattr(config, '_ripl_version_override', None)
-    monkeypatch.setattr(riplpy, 'missing_databases', lambda: [])
+    monkeypatch.setattr(riplpy, 'missing_databases', lambda directory=None: [])
     observed = []
     for name in riplpy.sections:
         section = getattr(riplpy, name)
@@ -103,6 +103,22 @@ def test_mass_loader_uses_only_ripl3_models(monkeypatch, tmp_path):
     assert len(masses.db.hfb14) == 0
     for name in ('ame20', 'bskg3', 'd1m', 'frdm2012', 'hfb27', 'ws4'):
         assert len(getattr(masses.db, name)) == 0
+
+
+def test_missing_databases_ignores_models_absent_from_ripl3(monkeypatch, tmp_path):
+    from riplpy import densities, fission, gamma
+    from riplpy.db import Database, _DbAccessor
+
+    monkeypatch.setattr(config, '_ripl_version_override', 'ripl3')
+    for module in (densities, fission, gamma, masses):
+        monkeypatch.setattr(module, 'db', _DbAccessor())
+    densities.db.bsk14_comb = Database()
+    densities.db.bsfg = Database()
+    fission.db.empire_barriers = Database()
+    gamma.db.experiment_systematics_smlo = Database()
+    masses.db.ame20 = Database()
+
+    assert riplpy.missing_databases(directory=str(tmp_path)) == ['densities.bsfg']
 
 
 def test_resolves_legacy_density_and_fission_filenames(tmp_path, monkeypatch):

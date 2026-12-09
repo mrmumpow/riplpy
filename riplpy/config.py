@@ -476,6 +476,16 @@ RIPL3_DATA_DIRS = {
     'fission_saddle_densities': (os.path.join('fission', 'leveldensities'),),
 }
 
+# Databases introduced after RIPL-3. Their empty accessors are retained by
+# the API for consistency across releases, but they are not missing files in
+# a complete RIPL-3 installation.
+RIPL3_UNAVAILABLE_DATABASES = {
+    'densities': {'bsk14_comb', 'bskg3_comb', 'qrpabe', 'thfb_comb'},
+    'fission': {'bskg3_barriers', 'd1m_barriers', 'empire_barriers'},
+    'gamma': {'experiment_systematics_slo', 'experiment_systematics_smlo'},
+    'masses': {'ame20', 'bskg3', 'd1m', 'frdm2012', 'hfb27', 'ws4'},
+}
+
 RIPL4_DATA_DIRS = {
     'densities_bsk14_comb': (os.path.join('densities', 'total', 'bsk14-comb'),),
     'densities_bskg3_comb': (os.path.join('densities', 'total', 'bskg3-comb'),),

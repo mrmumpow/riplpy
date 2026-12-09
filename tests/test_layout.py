@@ -3,7 +3,7 @@ import pytest
 import riplpy
 from riplpy import config
 from riplpy.densities import egsm, shell_corr
-from riplpy.fission import empirical, hfbpath, nld_fis
+from riplpy.fission import empirical, empirical_new, hfbpath, nld_fis
 from riplpy.gamma import exp, gsf, legacy_exp
 from riplpy.resonances import pwave, swave
 
@@ -213,6 +213,59 @@ def test_ripl3_empirical_barrier_reader_preserves_legacy_columns(tmp_path):
     row = next(iter(empirical._read_ripl3_file(str(path)).values()))
     assert (row['s'], row['syma'], row['Va']) == ('Hg', 'S', 16.9)
     assert row['hwa'] is None
+
+
+def test_ripl3_empirical_barrier_round_trip_keeps_deltaf(tmp_path):
+    source = tmp_path / 'empirical-barriers.dat'
+    source.write_text(
+        '# RIPL-3 double-humped record\n'
+        ' 90 230 Th S 6.10 0.90 MA 6.80 0.60 0.832\n',
+        encoding='utf-8',
+    )
+
+    db = empirical.load(file_path=str(source))
+    from riplpy.collections import Nuclide
+    entry = db.get(Nuclide(Z=90, A=230))
+    assert (entry.hwa, entry.symb, entry.Vb, entry.hwb, entry.Deltaf) == (
+        0.9, 'MA', 6.8, 0.6, 0.832
+    )
+
+    saved = tmp_path / 'saved' / 'empirical-barriers.dat'
+    saved.parent.mkdir()
+    db.save(str(saved))
+    again = empirical.load(file_path=str(saved))
+    restored = again.get(Nuclide(Z=90, A=230))
+    assert restored.Deltaf == pytest.approx(0.832)
+    assert (restored.hwa, restored.symb, restored.Vb, restored.hwb) == (
+        0.9, 'MA', 6.8, 0.6
+    )
+
+
+def test_ripl3_extended_barriers_keep_three_hump_markers_and_fields(tmp_path):
+    source = tmp_path / 'empirical-barriers-new.dat'
+    source.write_text(
+        '# RIPL-3 extended records\n'
+        '* 90 233 Th S 5.82 .3 1.00 MA 6.35 .1 1.30 6.45 .2 1.30\n'
+        ' 90 230 Th S 6.10 .3 .95 .05 MA 6.80 .2 .70 .10\n',
+        encoding='utf-8',
+    )
+
+    db = empirical_new.load(file_path=str(source))
+    from riplpy.collections import Nuclide
+    three_hump = db.get(Nuclide(Z=90, A=233))
+    assert three_hump.three_humped is True
+    assert (three_hump.Vc, three_hump.dVc, three_hump.hwc) == (6.45, .2, 1.3)
+    two_hump = db.get(Nuclide(Z=90, A=230))
+    assert two_hump.three_humped is False
+    assert (two_hump.dwa, two_hump.dwb) == (.05, .10)
+
+    saved = tmp_path / 'saved' / 'empirical-barriers-new.dat'
+    saved.parent.mkdir()
+    db.save(str(saved))
+    again = empirical_new.load(file_path=str(saved))
+    restored = again.get(Nuclide(Z=90, A=233))
+    assert restored.three_humped is True
+    assert (restored.Vc, restored.dVc, restored.hwc) == (6.45, .2, 1.3)
 
 
 def test_ripl3_gdr_errors_records_keep_all_legacy_fields(tmp_path):

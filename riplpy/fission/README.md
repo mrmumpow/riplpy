@@ -237,13 +237,27 @@ for n, entry in list(low_barrier.data.items())[:10]:
 | Field | Description |
 |-------|-------------|
 | `n` | Nuclide object |
+| `s` | Element symbol |
 | `Ea` | Inner barrier height [MeV] |
+| `dVa` | Inner barrier-height uncertainty [MeV] |
 | `hwa` | Inner barrier curvature [MeV] |
+| `dwa` | Inner curvature uncertainty [MeV] |
 | `syma` | Inner saddle point symmetry |
 | `Eb` | Outer barrier height [MeV] |
+| `dVb` | Outer barrier-height uncertainty [MeV] |
 | `hwb` | Outer barrier curvature [MeV] |
+| `dwb` | Outer curvature uncertainty [MeV] |
 | `symb` | Outer saddle point symmetry |
-| `deltaf` | Fission splitting parameter [MeV] |
+| `Deltaf` | RIPL-3 saddle pairing correlation [MeV] |
+| `Vc` / `dVc` | Third-hump height and uncertainty [MeV] (RIPL-3 extended table) |
+| `hwc` / `dwc` | Third-hump curvature and uncertainty [MeV] (when present) |
+| `three_humped` | True for RIPL-3 extended records marked as three-humped |
+
+In RIPL-3 trees, `db.empirical_barriers` reads `empirical-barriers.dat` and
+retains `Deltaf`; `db.empirical_barriers_new` reads
+`empirical-barriers-new.dat` and retains its uncertainty columns and marked
+third-hump values. RIPL-4 consolidated the standard empirical table and does
+not contain those legacy-only fields.
 
 ### HFB Barrier Entry (RIPL-3 legacy)
 | Field | Description |

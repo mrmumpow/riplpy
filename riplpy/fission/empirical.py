@@ -72,6 +72,8 @@ def read_ascii_file(fpath: str) -> dict:
     # include the RIPL-4 uncertainties, so dispatch explicitly by filename.
     if fpath.replace('\\', '/').endswith('/empirical-barriers.dat'):
         return _read_ripl3_file(fpath)
+    if fpath.replace('\\', '/').endswith('/empirical-barriers-new.dat'):
+        return _read_ripl3_new_file(fpath)
     d = {}
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
         for line in fp:
@@ -133,10 +135,75 @@ def _read_ripl3_file(fpath: str) -> dict:
             symb = tokens[6] if len(tokens) > 6 else None
             Vb = _parse_float(tokens[7]) if len(tokens) > 7 else None
             hwb = _parse_float(tokens[8]) if len(tokens) > 8 else None
+            Deltaf = _parse_float(tokens[9]) if len(tokens) > 9 else None
             n = _c.Nuclide(Z=Z, A=A)
             d[n] = {
                 'n': n, 's': symbol, 'syma': syma, 'Va': Va,
                 'hwa': hwa, 'symb': symb, 'Vb': Vb, 'hwb': hwb,
+                'Deltaf': Deltaf,
+            }
+    return d
+
+
+def _read_ripl3_new_file(fpath: str) -> dict:
+    """Read the second RIPL-3 barrier table, including optional third humps."""
+    d = {}
+    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+        for line in fp:
+            tokens = line.split()
+            if not tokens:
+                continue
+            three_humped = tokens[0] == '*'
+            offset = 1 if three_humped else 0
+            try:
+                Z, A = int(tokens[offset]), int(tokens[offset + 1])
+                symbol, syma = tokens[offset + 2:offset + 4]
+                Va = _parse_float(tokens[offset + 4])
+            except (ValueError, IndexError):
+                continue
+
+            tail = tokens[offset + 5:]
+            numeric_count = 0
+            for token in tail:
+                if token != '-' and _parse_float(token) is None:
+                    break
+                numeric_count += 1
+            inner = [_parse_float(x) for x in tail[:numeric_count]]
+            outer_and_third = tail[numeric_count:]
+            dVa = inner[0] if inner else None
+            hwa = inner[1] if len(inner) > 1 else None
+            dwa = inner[2] if len(inner) > 2 else None
+
+            symb = outer_and_third[0] if outer_and_third else None
+            values = [_parse_float(x) for x in outer_and_third[1:]]
+            Vb = values[0] if len(values) > 0 else None
+            dVb = values[1] if len(values) > 1 else None
+            hwb = values[2] if len(values) > 2 else None
+            # RIPL-3 rows with a third hump may optionally include d(hwb)
+            # before Vc. Presence is determined by the row's remaining width.
+            has_third = three_humped and len(values) >= 6
+            dwb = None
+            if has_third and len(values) == 6:
+                Vc, dVc, hwc = values[3:6]
+                dwc = None
+            elif has_third and len(values) == 7:
+                dwb = values[3]
+                Vc, dVc, hwc = values[4:7]
+                dwc = None
+            elif has_third and len(values) >= 8:
+                dwb = values[3]
+                Vc, dVc, hwc, dwc = values[4:8]
+            else:
+                dwb = values[3] if len(values) > 3 else None
+                Vc = dVc = hwc = dwc = None
+
+            n = _c.Nuclide(Z=Z, A=A)
+            d[n] = {
+                'n': n, 's': symbol, 'syma': syma, 'Va': Va,
+                'dVa': dVa, 'hwa': hwa, 'dwa': dwa,
+                'symb': symb, 'Vb': Vb, 'dVb': dVb, 'hwb': hwb,
+                'dwb': dwb, 'Vc': Vc, 'dVc': dVc, 'hwc': hwc,
+                'dwc': dwc, 'three_humped': three_humped,
             }
     return d
 
@@ -156,6 +223,68 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                 if e.hwb is not None:
                     line += f"{e.hwb:5.2f}{(e.dwb if e.dwb is not None else 0.0):5.2f}"
             fp.write(line + "\n")
+
+
+def write_ripl3_ascii_file(fpath: str, data: dict) -> None:
+    """Write the original whitespace-delimited RIPL-3 barrier records."""
+    with open(fpath, 'w', encoding='utf-8') as fp:
+        fp.write('# RIPL-3 empirical fission barriers\n')
+        for entry in data.values():
+            def token(value):
+                return '-' if value is None else f'{value:.10g}'
+
+            fields = [
+                str(entry.n.Z), str(entry.n.A),
+                entry.s or entry.n.element_symbol, entry.syma or '-',
+                token(entry.Va),
+            ]
+            if any(value is not None for value in
+                   (entry.hwa, entry.symb, entry.Vb, entry.hwb, entry.Deltaf)):
+                fields.append(token(entry.hwa))
+                fields.append(entry.symb or '-')
+                fields.append(token(entry.Vb))
+                fields.append(token(entry.hwb))
+                if entry.Deltaf is not None:
+                    fields.append(token(entry.Deltaf))
+            fp.write(' '.join(fields) + '\n')
+
+
+def write_ripl3_new_ascii_file(fpath: str, data: dict) -> None:
+    """Write the RIPL-3 extended barrier rows, including marked third humps."""
+    with open(fpath, 'w', encoding='utf-8') as fp:
+        fp.write('# RIPL-3 extended empirical fission barriers\n')
+        for entry in data.values():
+            def token(value):
+                return '-' if value is None else f'{value:.10g}'
+
+            fields = (['*'] if entry.three_humped else []) + [
+                str(entry.n.Z), str(entry.n.A),
+                entry.s or entry.n.element_symbol, entry.syma or '-',
+                token(entry.Va),
+            ]
+            if entry.dVa is not None:
+                fields.append(token(entry.dVa))
+            if entry.hwa is not None or entry.dwa is not None:
+                if entry.dVa is None:
+                    fields.append('-')
+                fields.append(token(entry.hwa))
+                if entry.dwa is not None:
+                    fields.append(token(entry.dwa))
+            if any(value is not None for value in
+                   (entry.symb, entry.Vb, entry.dVb, entry.hwb, entry.dwb,
+                    entry.Vc, entry.dVc, entry.hwc, entry.dwc)):
+                fields.append(entry.symb or '-')
+                fields.extend(token(value) for value in
+                              (entry.Vb, entry.dVb, entry.hwb))
+                if entry.dwb is not None:
+                    fields.append(token(entry.dwb))
+                if any(value is not None for value in
+                       (entry.Vc, entry.dVc, entry.hwc, entry.dwc)):
+                    fields.extend(token(value) for value in
+                                  (entry.Vc, entry.dVc, entry.hwc))
+                    if entry.dwc is not None:
+                        fields.append(token(entry.dwc))
+            fp.write(' '.join(fields) + '\n')
 
 
 @_dataclass
@@ -189,6 +318,12 @@ class Entry(_db.NuclideDatabaseEntry):
     dVb : float = None
     hwb : float = None
     dwb : float = None
+    Deltaf: float = None
+    Vc: float = None
+    dVc: float = None
+    hwc: float = None
+    dwc: float = None
+    three_humped: bool = False
 
     # Backwards-compatibility aliases (older API used Ea/Eb).
     @property
@@ -212,19 +347,35 @@ class Entry(_db.NuclideDatabaseEntry):
         'dVb':  'Uncertainty on Vb [MeV]',
         'hwb':  'Outer barrier curvature [MeV]',
         'dwb':  'Uncertainty on hwb [MeV]',
+        'Deltaf': 'RIPL-3 pairing correlation at the fission saddle [MeV]',
+        'Vc': 'Third-hump barrier height [MeV] (RIPL-3 extended table)',
+        'dVc': 'Third-hump barrier-height uncertainty [MeV]',
+        'hwc': 'Third-hump curvature [MeV]',
+        'dwc': 'Third-hump curvature uncertainty [MeV]',
+        'three_humped': 'Whether the RIPL-3 record is marked as three-humped',
     }
 
     @property
     def as_tuple(self) -> tuple:
         return (self.n.Z, self.n.A, self.s or self.n.element_symbol,
                 self.syma, self.Va, self.dVa, self.hwa, self.dwa,
-                self.symb, self.Vb, self.dVb, self.hwb, self.dwb)
+                self.symb, self.Vb, self.dVb, self.hwb, self.dwb,
+                self.Deltaf, self.Vc, self.dVc, self.hwc, self.dwc,
+                self.three_humped)
 
 
 class Database(_db.Database):
     reader: object = read_ascii_file
     entry : object = Entry
     writer: object = write_ascii_file
+
+    def save(self, fpath: str) -> None:
+        if fpath.replace('\\', '/').endswith('/empirical-barriers.dat'):
+            write_ripl3_ascii_file(fpath, self.data)
+        elif fpath.replace('\\', '/').endswith('/empirical-barriers-new.dat'):
+            write_ripl3_new_ascii_file(fpath, self.data)
+        else:
+            type(self).writer(fpath, self.data)
 
     @property
     def heights(self) -> list:

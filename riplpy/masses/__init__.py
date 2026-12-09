@@ -169,8 +169,12 @@ def load(directory: str = None, include_heavy: bool = False) -> None:
     # Natural abundance database
     db.natab = ab.load(directory)
 
-    # Ground state deformations
-    db.deformations = deformations.load(directory)
+    # Ground-state deformations are a separate optional table. Keep the rest
+    # of the mass section usable when a partial tree omits it; an empty
+    # accessor lets missing_databases() report the absent dataset explicitly.
+    db.deformations = _safe_load(
+        'ground-state deformations', deformations.load, directory, required=False
+    )
 
     # Heavy per-Z auxiliary density tables (skip by default).
     if include_heavy:

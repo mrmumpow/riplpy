@@ -122,6 +122,21 @@ def test_mass_loader_keeps_legacy_models_optional_in_ripl4(monkeypatch, tmp_path
                if name not in ('FRDM1995', 'HFB14'))
 
 
+def test_missing_ground_state_deformations_do_not_abort_mass_section(
+        monkeypatch, tmp_path):
+    from riplpy.db import _DbAccessor
+
+    monkeypatch.setattr(masses, 'db', _DbAccessor())
+    monkeypatch.setattr(masses, 'load_only_masses', lambda directory: None)
+    monkeypatch.setattr(masses.ab, 'load', lambda directory: masses.ab.Database())
+
+    masses.load(directory=str(tmp_path))
+
+    assert isinstance(masses.db.deformations, masses.deformations.Database)
+    assert len(masses.db.deformations) == 0
+    assert 'masses.deformations' in riplpy.missing_databases(str(tmp_path))
+
+
 def test_missing_databases_ignores_models_absent_from_ripl3(monkeypatch, tmp_path):
     from riplpy import densities, fission, gamma
     from riplpy.db import Database, _DbAccessor

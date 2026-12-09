@@ -32,6 +32,7 @@ import fortranformat as _ff
 # RIPLpy
 import riplpy.db as _db
 import riplpy.collections as _c
+import riplpy.config as _config
 
 # ========================
 
@@ -193,7 +194,9 @@ def load_ms(directory: str = None, file_path: str = None) -> MS_Database:
     if file_path is not None:
         return _db.load(MS_Database, file_path)
     elif directory is not None:
-        file_path = _os.path.join(directory, db_ms_file_path)
+        file_path = _config.resolve_data_file_path(
+            'densities_shellcor_ms', directory=directory
+        )
         return _db.load(MS_Database, file_path)
 
 
@@ -202,5 +205,7 @@ def load_mk(directory: str = None, file_path: str = None) -> MK_Database:
     if file_path is not None:
         return _db.load(MK_Database, file_path)
     elif directory is not None:
-        file_path = _os.path.join(directory, db_mk_file_path)
+        file_path = _config.resolve_data_file_path(
+            'densities_shellcor_mk', directory=directory
+        )
         return _db.load(MK_Database, file_path)

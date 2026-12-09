@@ -61,7 +61,7 @@ _logger = _logging.getLogger(__name__)
 __all__ = (
     'CONFIG_KEYS', 'parse_header', 'read_ascii_file',
     'Entry', 'Database',
-    'load_element', 'load_bskg3', 'load_d1m', 'load',
+    'load_element', 'load_bskg3', 'load_d1m', 'load_hfb2007', 'load',
 )
 
 # ========================
@@ -267,6 +267,77 @@ class Database(_db.Database):
         data = type(self).reader(fpath)
         for key, payload in data.items():
             self.data[key] = self.entry(**payload)
+
+
+def read_ripl3_hfb2007_file(fpath: str) -> dict:
+    """Read RIPL-3 ``fission/HFB2007/zXXX.tab`` deformation paths.
+
+    Each isotope starts with ``Z A N Egs`` followed by rows containing
+    ``beta20 beta22 beta30 E-Egs``. RIPL-3 does not provide the collective
+    inertia or point classification columns present in RIPL-4 paths.
+    """
+    parsed = {}
+    current = None
+    fields = None
+    with open(fpath, 'r', encoding='utf-8', errors='replace') as stream:
+        for line in stream:
+            tokens = line.split()
+            if len(tokens) < 4:
+                continue
+            try:
+                z, a, n_neutron = map(int, tokens[:3])
+                egs = float(tokens[3])
+            except ValueError:
+                z = a = n_neutron = None
+            if z is not None:
+                if current is not None:
+                    parsed[current] = fields
+                current = _c.Nuclide(Z=z, A=a)
+                fields = {'n': current, 'Z': z, 'A': a, 'sym': current.element_symbol,
+                          'nbeta': 0, 'Egs': egs,
+                          'beta20': [], 'beta22': [], 'beta30': [], 'dE': [],
+                          'MI': [], 'idx': []}
+                continue
+            if current is None:
+                continue
+            try:
+                beta20, beta22, beta30, de = map(float, tokens[:4])
+            except ValueError:
+                continue
+            fields['beta20'].append(beta20)
+            fields['beta22'].append(beta22)
+            fields['beta30'].append(beta30)
+            fields['dE'].append(de)
+            fields['MI'].append(None)
+            fields['idx'].append(None)
+            fields['nbeta'] += 1
+    if current is not None:
+        parsed[current] = fields
+    return parsed
+
+
+def load_hfb2007(directory: str = None, Z: int = None) -> Database:
+    """Load RIPL-3 HFB2007 fission paths (optionally for one element)."""
+    root = _config.resolve_data_dir('fission_hfb_paths', directory)
+    db = Database()
+    if Z is not None:
+        filenames = [f'z{Z:03d}.tab']
+    else:
+        try:
+            filenames = sorted(name for name in _os.listdir(root)
+                               if name.startswith('z') and name.endswith('.tab'))
+        except OSError:
+            filenames = []
+    if not filenames:
+        _logger.warning(f"RIPL-3 HFB2007 directory not found or empty: {root}")
+    for filename in filenames:
+        path = _os.path.join(root, filename)
+        if not _os.path.isfile(path):
+            _logger.warning(f"RIPL-3 HFB2007 file not found: {path}")
+            continue
+        for n, payload in read_ripl3_hfb2007_file(path).items():
+            db.data[n] = Entry(**payload)
+    return db
 
 
 # ========================

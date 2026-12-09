@@ -143,8 +143,9 @@ def load(directory: str = None, file_path: str = None) -> Database:
         # a configured-but-missing legacy file still yields an empty database
         # with a warning (handled below).
         directory = _resolve_directory(directory)
-        rel = _config.DATA_FILES.get(FILE_PATH_KEY)
-        db_path = _os.path.join(directory, rel) if rel else None
+        db_path = _config.resolve_data_file_path(
+            FILE_PATH_KEY, directory=directory
+        )
 
     if db_path is None or not _os.path.exists(db_path):
         _logger.warning(

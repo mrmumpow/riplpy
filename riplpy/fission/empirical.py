@@ -67,6 +67,11 @@ def read_ascii_file(fpath: str) -> dict:
     The file may include records with only inner-barrier information, or with
     both inner and outer barrier data. Trailing fields are treated as optional.
     """
+    # The RIPL-3 table is a separate compact format (Z A symbol saddle
+    # height [curvature saddle height curvature delta]). Its fields do not
+    # include the RIPL-4 uncertainties, so dispatch explicitly by filename.
+    if fpath.replace('\\', '/').endswith('/empirical-barriers.dat'):
+        return _read_ripl3_file(fpath)
     d = {}
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
         for line in fp:
@@ -103,6 +108,35 @@ def read_ascii_file(fpath: str) -> dict:
                 'n': n, 's': s,
                 'syma': syma, 'Va': Va, 'dVa': dVa, 'hwa': hwa, 'dwa': dwa,
                 'symb': symb, 'Vb': Vb, 'dVb': dVb, 'hwb': hwb, 'dwb': dwb,
+            }
+    return d
+
+
+def _read_ripl3_file(fpath: str) -> dict:
+    """Read the original RIPL-3 empirical fission barrier table."""
+    d = {}
+    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+        for line in fp:
+            tokens = line.split()
+            if len(tokens) < 5:
+                continue
+            try:
+                Z, A = int(tokens[0]), int(tokens[1])
+                float(tokens[4])
+            except ValueError:
+                continue
+            symbol = tokens[2]
+            # Common single-humped RIPL-3 row: Z A El saddle Va.
+            syma = tokens[3]
+            Va = _parse_float(tokens[4])
+            hwa = _parse_float(tokens[5]) if len(tokens) > 5 else None
+            symb = tokens[6] if len(tokens) > 6 else None
+            Vb = _parse_float(tokens[7]) if len(tokens) > 7 else None
+            hwb = _parse_float(tokens[8]) if len(tokens) > 8 else None
+            n = _c.Nuclide(Z=Z, A=A)
+            d[n] = {
+                'n': n, 's': symbol, 'syma': syma, 'Va': Va,
+                'hwa': hwa, 'symb': symb, 'Vb': Vb, 'hwb': hwb,
             }
     return d
 

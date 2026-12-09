@@ -89,6 +89,7 @@ def load(directory: str = None, include_paths: bool = False) -> None:
 
        * ``db.hfbpath_bskg3`` -- BSkG3 fission paths (heavy)
        * ``db.hfbpath_d1m``   -- D1M fission paths (heavy)
+       * ``db.hfbpath_hfb2007`` -- RIPL-3 HFB2007 fission paths (heavy)
        * ``db.rmf_axial``     -- axial RMF fission paths (heavy)
        * ``db.rmf_triaxial``  -- triaxial RMF fission paths (heavy)
        * ``db.nld_fis``       -- BSkG3 inner-saddle (Max1) level densities (heavy)
@@ -117,6 +118,9 @@ def load(directory: str = None, include_paths: bool = False) -> None:
     if include_paths:
         db.hfbpath_bskg3 = _safe_load(hfbpath.load_bskg3,   'hfbpath_bskg3', directory, hfbpath.Database)
         db.hfbpath_d1m   = _safe_load(hfbpath.load_d1m,     'hfbpath_d1m',   directory, hfbpath.Database)
+        db.hfbpath_hfb2007 = _safe_load(
+            hfbpath.load_hfb2007, 'hfbpath_hfb2007', directory, hfbpath.Database
+        )
         db.rmf_axial     = _safe_load(rmf.load_axial,       'rmf_axial',     directory, rmf.Database)
         db.rmf_triaxial  = _safe_load(rmf.load_triaxial,    'rmf_triaxial',  directory, rmf.Database)
         db.nld_fis       = _safe_load(

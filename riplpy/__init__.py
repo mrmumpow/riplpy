@@ -36,7 +36,7 @@ __all__ = [
     'densities', 'fission', 'gamma', 'levels', 'masses', 'optical',
     'resonances', 'config', 'sections',
     # Configuration
-    'set_path', 'get_path', 'load', 'missing_databases',
+    'set_path', 'get_path', 'get_version', 'load', 'missing_databases',
     # Discovery / introspection
     'in_ripl', 'in_sections', 'in_dbs', 'list_sections', 'list_databases',
     'list_nuclei', 'get_database', 'database_info',
@@ -54,14 +54,16 @@ __all__ = [
 ]
 
 
-def set_path(path: str) -> None:
+def set_path(path: str, version: str | int | None = 'auto') -> None:
     """Set the RIPL database path.
 
     This is the recommended way to configure RIPLpy if the RIPL_LOCATION
     environment variable is not set.
 
     Args:
-        path: Absolute path to the RIPL database directory
+        path: Path to the RIPL database directory
+        version: ``'auto'`` (default), ``'ripl3'``, or ``'ripl4'``. An explicit
+            version is useful when a partial tree lacks detection markers.
 
     Raises:
         ValueError: If the path does not exist or is not a directory
@@ -71,7 +73,7 @@ def set_path(path: str) -> None:
         >>> riplpy.set_path('/path/to/RIPL-4')
         >>> riplpy.load()
     """
-    config.set_path(path)
+    config.set_path(path, version=version)
 
 
 def get_path() -> str:
@@ -86,6 +88,11 @@ def get_path() -> str:
         '/usr/local/share/RIPL-4'
     """
     return config.get_path()
+
+
+def get_version(directory: str = None) -> str | None:
+    """Return the selected or detected RIPL version (``'ripl3'``/``'ripl4'``)."""
+    return config.get_version(directory)
 
 
 def _parallel_load(section: str, directory: str = None) -> None:
@@ -106,7 +113,8 @@ def _parallel_load(section: str, directory: str = None) -> None:
          )
 
 
-def load(directory: str = None, quick: bool = False) -> None:
+def load(directory: str = None, quick: bool = False,
+         version: str | int | None = None) -> None:
    """Load the entire RIPL database from a specified directory on the local machine.
 
    Args:
@@ -116,6 +124,8 @@ def load(directory: str = None, quick: bool = False) -> None:
        quick: If True, load the sections concurrently with a thread pool.
               The readers are I/O-bound, so this overlaps their file parsing
               while still populating the databases in this process.
+       version: Optional explicit ``'ripl3'`` or ``'ripl4'`` selection. If
+                omitted, the directory's contents determine the layout.
 
    Raises:
        ValueError: If no directory is provided and no path is configured.
@@ -134,6 +144,13 @@ def load(directory: str = None, quick: bool = False) -> None:
        a partial install) is skipped with a warning rather than aborting the
        whole load, so the databases that *are* available still populate.
    """
+   if version is not None:
+      config.set_version(version)
+   elif directory is not None:
+      # An explicit directory is the authority for this load call. Clear a
+      # previous set_path(..., version=...) selection and detect its layout.
+      config.set_version('auto')
+
    if directory is None:
       directory = config.get_path()
       if not directory:

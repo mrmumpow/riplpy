@@ -1,0 +1,190 @@
+from pathlib import Path
+
+import pytest
+
+from riplpy import config
+
+
+def test_detects_ripl3_from_legacy_markers(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, '_ripl_version_override', None)
+    legacy = tmp_path / 'resonances' / 'resonances0.dat'
+    legacy.parent.mkdir()
+    legacy.touch()
+
+    assert config.detect_version(str(tmp_path)) == 'ripl3'
+    assert config.resolve_data_file_path(
+        'resonances_swave', directory=str(tmp_path)
+    ) == str(legacy)
+
+
+def test_detects_ripl4_and_prefers_ripl4_candidate(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, '_ripl_version_override', None)
+    current = tmp_path / 'masses' / 'mass-ame20.dat'
+    current.parent.mkdir()
+    current.touch()
+    legacy = tmp_path / 'resonances' / 'resonances0.dat'
+    legacy.parent.mkdir()
+    legacy.touch()
+    modern = tmp_path / 'resonances' / 'resonances_L0.dat'
+    modern.touch()
+
+    assert config.detect_version(str(tmp_path)) == 'ripl4'
+    assert config.resolve_data_file_path(
+        'resonances_swave', directory=str(tmp_path)
+    ) == str(modern)
+
+
+def test_explicit_ripl3_selection_prefers_legacy_candidate(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, '_ripl_version_override', 'ripl3')
+    current = tmp_path / 'masses' / 'mass-ame20.dat'
+    current.parent.mkdir()
+    current.touch()
+    legacy = tmp_path / 'resonances' / 'resonances0.dat'
+    legacy.parent.mkdir()
+    legacy.touch()
+    modern = tmp_path / 'resonances' / 'resonances_L0.dat'
+    modern.touch()
+
+    assert config.get_version(str(tmp_path)) == 'ripl3'
+    assert config.resolve_data_file_path(
+        'resonances_swave', directory=str(tmp_path)
+    ) == str(legacy)
+
+
+@pytest.mark.parametrize(('version', 'expected'), [
+    (3, 'ripl3'), ('RIPL-3', 'ripl3'), ('ripl4', 'ripl4'), ('auto', None),
+])
+def test_normalizes_version_selection(version, expected):
+    assert config._normalize_version(version) == expected
+
+
+def test_unknown_tree_has_no_guessed_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, '_ripl_version_override', None)
+    assert config.detect_version(str(tmp_path)) is None
+    assert config.get_version(str(tmp_path)) is None
+
+
+def test_resolves_legacy_density_and_fission_filenames(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, '_ripl_version_override', 'ripl3')
+    density = tmp_path / 'densities' / 'level-densities-egsm.dat'
+    barrier = tmp_path / 'fission' / 'empirical-barriers.dat'
+    density.parent.mkdir()
+    barrier.parent.mkdir()
+    density.touch()
+    barrier.touch()
+
+    assert config.resolve_data_file_path('densities_egsm', str(tmp_path)) == str(density)
+    assert config.resolve_data_file_path(
+        'fission_barriers_empirical', str(tmp_path)
+    ) == str(barrier)
+
+
+def test_resolves_legacy_data_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, '_ripl_version_override', 'ripl3')
+    legacy = tmp_path / 'gamma' / 'gamma-strength-micro'
+    legacy.mkdir(parents=True)
+
+    assert config.resolve_data_dir('gamma_gsf', str(tmp_path)) == str(legacy)
+import pytest
+
+from riplpy.resonances import pwave
+from riplpy.fission import empirical
+from riplpy.gamma import exp
+from riplpy.fission import hfbpath
+
+
+def test_ripl3_resonance_reader_converts_units(tmp_path):
+    path = tmp_path / 'resonances0.dat'
+    path.write_text(
+        '# legacy resonance data\n'
+        ' 11 Na  23  1.5   6.960  1.00E+02  2.00E+01   0.25  0.15  1600.  400.  07I\n',
+        encoding='utf-8',
+    )
+    row = next(iter(pwave.read_ascii_file(str(path)).values()))
+    assert (row['L'], row['Io'], row['Bn']) == (0, 1.5, 6.96)
+    assert (row['D'], row['Derr']) == (100000.0, 20000.0)
+    assert (row['Str'], row['Serr']) == (0.25, 0.15)
+    assert (row['Gam'], row['Gerr']) == (1.6, 0.4)
+
+
+def test_ripl3_empirical_barrier_reader_preserves_legacy_columns(tmp_path):
+    path = tmp_path / 'empirical-barriers.dat'
+    path.write_text(
+        '# RIPL-3\n  80 196 Hg    S    16.9\n', encoding='utf-8'
+    )
+    row = next(iter(empirical._read_ripl3_file(str(path)).values()))
+    assert (row['s'], row['syma'], row['Va']) == ('Hg', 'S', 16.9)
+    assert row['hwa'] is None
+
+
+def test_ripl3_gdr_errors_records_keep_all_legacy_fields(tmp_path):
+    path = tmp_path / 'gdr-parameters-exp-SLO.dat'
+    values = (21.72, 9.08, 0.441, None, None, None, 0.441)
+    errors = (0.10, 0.16, 0.008, None, None, None, 0.008)
+    fmt = lambda x: f'{x:8.3f}' if x is not None else ' ' * 8
+    first = f'{5:4d}{10:4d} B  5a  ' + ''.join(fmt(x) for x in values) + '  8.5 - 24.9  1987AHS'
+    second = ' ' * 16 + ''.join(fmt(x) for x in errors)
+    path.write_text(
+        '# FORMAT(2I4,1X,A2,A3,2X,7F8.3,A22,/,16X,7F8.3)\n'
+        + first + '\n' + second + '\n', encoding='utf-8'
+    )
+    records = exp.read_errors_records(str(path))
+    assert len(records) == 1
+    assert records[0]['n'].Z == 5 and records[0]['n'].A == 10
+    assert (records[0]['Er1'], records[0]['Wr1'], records[0]['Sr1']) == (21.72, 9.08, .441)
+    assert records[0]['CSp1'] is None
+    assert records[0]['dSr'] == .008
+
+
+def test_ripl3_gdr_public_loader_finds_legacy_filename(tmp_path):
+    root = tmp_path / 'ripl3'
+    gamma = root / 'gamma'
+    gamma.mkdir(parents=True)
+    path = gamma / 'gdr-parameters-exp-SLO.dat'
+    fmt = lambda x: f'{x:8.3f}' if x is not None else ' ' * 8
+    values = (21.72, 9.08, .441, None, None, None, .441)
+    errors = (.10, .16, .008, None, None, None, .008)
+    first = f'{5:4d}{10:4d} B  5a  ' + ''.join(fmt(x) for x in values) + '  8.5 - 24.9  1987AHS'
+    second = ' ' * 16 + ''.join(fmt(x) for x in errors)
+    path.write_text(
+        '# FORMAT(2I4,1X,A2,A3,2X,7F8.3,A22,/,16X,7F8.3)\n'
+        + first + '\n' + second + '\n', encoding='utf-8'
+    )
+    db = exp.load_slo(directory=str(root))
+    entry = next(iter(db.data.values()))
+    assert db.errors_layout
+    assert entry.Er1 == 21.72 and entry.dEr1 == .10
+
+
+def test_explicit_load_directory_clears_previous_version_override(tmp_path):
+    r3 = tmp_path / 'r3'
+    r4 = tmp_path / 'r4'
+    (r3 / 'resonances').mkdir(parents=True)
+    (r4 / 'resonances').mkdir(parents=True)
+    (r3 / 'resonances' / 'resonances0.dat').write_text('', encoding='utf-8')
+    (r4 / 'resonances' / 'resonances_L0.dat').write_text('', encoding='utf-8')
+    from riplpy import config
+    config.set_version('ripl3')
+    config.set_version('auto')
+    assert config.get_version(str(r3)) == 'ripl3'
+    assert config.get_version(str(r4)) == 'ripl4'
+
+
+def test_ripl3_hfb2007_paths_load_without_ripl4_columns(tmp_path):
+    root = tmp_path / 'ripl3'
+    table = root / 'fission' / 'HFB2007' / 'z090.tab'
+    table.parent.mkdir(parents=True)
+    table.write_text(
+        ' 90 221  98   -1693.805\n'
+        '     0.136     0.000     0.084     0.000\n'
+        '     0.161     0.000     0.108     0.452\n',
+        encoding='utf-8',
+    )
+    db = hfbpath.load_hfb2007(directory=str(root), Z=90)
+    entry = db.data[next(iter(db.data))]
+    assert entry.n.A == 221 and entry.Egs == -1693.805
+    assert entry.nbeta == 2
+    assert entry.beta20 == [.136, .161]
+    assert entry.dE == [0.0, .452]
+    assert entry.MI == [None, None] and entry.idx == [None, None]
+

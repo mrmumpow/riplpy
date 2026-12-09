@@ -4,6 +4,10 @@
 # Dataclass
 from dataclasses import dataclass as _dataclass
 
+# OS
+import os as _os
+import re as _re
+
 # Typing
 from typing import ClassVar as _ClassVar
 
@@ -99,6 +103,12 @@ def read_ascii_file(fpath: str) -> dict:
 
         (3i4, 2x, a2, 2x, i2, f5.1, 1x, a1, f10.3, 1p, 12e12.3)
     """
+    # RIPL-3 used one whitespace-delimited record per isotope. Dispatch from
+    # the selected legacy filename; do not infer this from individual rows,
+    # since both formats can contain sparse numeric fields.
+    if _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat'):
+        return _read_ripl3_file(fpath)
+
     # Placeholder dictionary
     d = {}
 
@@ -152,6 +162,49 @@ def read_ascii_file(fpath: str) -> dict:
                 'Str_BNL_err':dS_BNL,
             }
             d[n] = package
+    return d
+
+
+def _read_ripl3_file(fpath: str) -> dict:
+    """Read the RIPL-3 whitespace format and convert units to the API units."""
+    L = 0 if _os.path.basename(fpath).lower() == 'resonances0.dat' else 1
+    d = {}
+    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+        for line in fp:
+            stripped = line.strip()
+            if not stripped or stripped.startswith('#') or stripped.startswith('*'):
+                continue
+            try:
+                # Fixed columns are required: several RIPL-3 rows leave one
+                # or more measurements blank, and split() would shift later
+                # values into the wrong API fields.
+                Z, sym, A = int(line[0:4]), line[4:6].strip(), int(line[8:11])
+                Io, Bn = float(line[12:16]), float(line[17:24])
+            except ValueError:
+                continue
+            nums = [None] * 6
+            starts = (25, 35, 45, 52, 59, 66)
+            for match in _re.finditer(r'\S+', line[25:]):
+                token = match.group()
+                try:
+                    value = float(token)
+                except ValueError:  # reference/comment at end of row
+                    continue
+                column = match.start() + 25
+                nearest = min(range(6), key=lambda i: abs(starts[i] - column))
+                if abs(starts[nearest] - column) <= 2:
+                    nums[nearest] = value
+            D, Derr, Str, Serr, Gam, Gerr = nums
+            # RIPL-3 D values are keV; radiative widths are meV.
+            n = _c.Nuclide(Z=Z, A=A)
+            d[n] = {
+                'n': n, 'sym': sym, 'L': L, 'Io': Io, 'parity': None,
+                'Bn': Bn, 'D': D * 1000 if D is not None else None,
+                'Derr': Derr * 1000 if Derr is not None else None,
+                'Str': Str, 'Serr': Serr,
+                'Gam': Gam / 1000 if Gam is not None else None,
+                'Gerr': Gerr / 1000 if Gerr is not None else None,
+            }
     return d
 
 

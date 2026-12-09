@@ -40,6 +40,7 @@ import logging as _logging
 
 # RIPLpy
 import riplpy.collections as _c
+import riplpy.config as _config
 import riplpy.db as _db
 
 # Module logger
@@ -365,7 +366,7 @@ class Database(_db.NuclideDatabase):
 
     def load_all(self, directory: str) -> None:
         """Load HFB level densities from all element files."""
-        db_loc = _os.path.join(directory, local_data_dir)
+        db_loc = _config.resolve_data_dir('densities_hfb', directory)
         if not _os.path.exists(db_loc):
             _logger.warning(f"HFB level density directory not found: {db_loc}")
             return
@@ -377,7 +378,10 @@ class Database(_db.NuclideDatabase):
 
     def load_element(self, Z: int, directory: str) -> None:
         """Load HFB level densities for a specific element."""
-        fpath = _os.path.join(directory, local_data_dir, f"z{Z:03d}.tab")
+        fpath = _os.path.join(
+            _config.resolve_data_dir('densities_hfb', directory),
+            f"z{Z:03d}.tab",
+        )
         if _os.path.exists(fpath):
             self.load(fpath)
         else:

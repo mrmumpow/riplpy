@@ -1476,23 +1476,25 @@ def loader(directory: str = None, file_path: str = None, config: object = None, 
     if file_path:
         db_path = file_path
     else:
-        # Resolve the directory consistently with riplpy.load() and the
-        # section loaders (set_path / RIPL_LOCATION / ~/.riplpyrc / auto).
-        # ``DATA_FILES`` holds the RIPL-relative path; join it with the
-        # resolved directory. (Note: config.get_data_file_path() pre-joins
-        # the import-time RIPL_PATH and is therefore unsuitable here — it
-        # would silently ignore an explicit ``directory`` argument.)
+        # Resolve the file through the shared layout catalog. This honors an
+        # explicit directory, detects RIPL-3/RIPL-4 filenames, and keeps the
+        # version-specific path rules out of individual readers.
         try:
             resolved = config.resolve_directory(directory)
+            resolver = getattr(config, 'resolve_data_file_path', None)
+            if resolver is not None:
+                db_path = resolver(file_path_key, directory=resolved)
         except (ValueError, ImportError):
             resolved = None
-        rel = None
-        try:
-            rel = config.DATA_FILES.get(file_path_key)
-        except (AttributeError, KeyError):
+            resolver = None
+        if resolver is None and resolved is not None:
             rel = None
-        if resolved and rel:
-            db_path = _os.path.join(resolved, rel)
+            try:
+                rel = config.DATA_FILES.get(file_path_key)
+            except (AttributeError, KeyError):
+                rel = None
+            if resolved and rel:
+                db_path = _os.path.join(resolved, rel)
 
     if db_path and _os.path.exists(db_path):
         try:

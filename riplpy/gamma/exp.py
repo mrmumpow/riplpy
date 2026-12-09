@@ -84,6 +84,16 @@ _SMLO_CANDIDATES        = _candidates('gdr_parameters_recommended_exp_smlo.dat')
 _MLO_CANDIDATES         = _SMLO_CANDIDATES
 _SLO_ERRORS_CANDIDATES  = _candidates('gdr_parameters&errors_exp_slo.dat')
 _SMLO_ERRORS_CANDIDATES = _candidates('gdr_parameters&errors_exp_smlo.dat')
+# RIPL-3 distributes experimental SLO/MLO fits as two-line tables. The old
+# MLO table is the SMLO counterpart in the current API (same parameter family
+# name retained for backward compatibility).
+_SLO_CANDIDATES = _SLO_CANDIDATES + (
+    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_slo'],)
+_SMLO_CANDIDATES = _SMLO_CANDIDATES + (
+    _config.RIPL3_DATA_FILES['gdr_parameters_recommended_exp_smlo'],)
+_MLO_CANDIDATES = _SMLO_CANDIDATES
+_SLO_ERRORS_CANDIDATES += (_config.RIPL3_DATA_FILES['gdr_parameters_errors_exp_slo'],)
+_SMLO_ERRORS_CANDIDATES += (_config.RIPL3_DATA_FILES['gdr_parameters_errors_exp_smlo'],)
 
 # ========================
 
@@ -275,23 +285,62 @@ def read_errors_records(fpath: str) -> list:
     records = []
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
         # Pre-filter: drop blank and comment lines, keep order
-        lines = [ln.rstrip('\n') for ln in fp if ln.strip() and not ln.lstrip().startswith('#')]
+        all_lines = fp.readlines()
+    legacy = any('7F8.3' in ln.replace(' ', '') for ln in all_lines if ln.lstrip().startswith('#'))
+    lines = [ln.rstrip('\n') for ln in all_lines if ln.strip() and not ln.lstrip().startswith('#')]
     i = 0
     while i < len(lines):
         try:
-            packet = _parse_errors_first_line(lines[i])
+            packet = (_parse_ripl3_errors_first_line(lines[i]) if legacy
+                      else _parse_errors_first_line(lines[i]))
         except (ValueError, IndexError) as exc:
             _logger.debug(f"Skipping malformed values line in {fpath}: {exc}")
             i += 1
             continue
         if i + 1 < len(lines):
             try:
-                packet.update(_parse_errors_second_line(lines[i + 1]))
+                packet.update(_parse_ripl3_errors_second_line(lines[i + 1]) if legacy
+                              else _parse_errors_second_line(lines[i + 1]))
             except (ValueError, IndexError) as exc:
                 _logger.debug(f"Skipping malformed errors line in {fpath}: {exc}")
         records.append(packet)
         i += 2
     return records
+
+
+def _parse_ripl3_errors_first_line(line: str) -> dict:
+    """Parse RIPL-3's (2I4,1X,A2,A3,2X,7F8.3,A22) value line."""
+    Z, A = int(line[0:4]), int(line[4:8])
+    Id = line[11:14].strip() or None
+    vals = [_safe_float(line[16 + 8*i:24 + 8*i]) for i in range(7)]
+    Er1, Wr1, Sr1, Er2, Wr2, Sr2, Sr = vals
+    tail = line[72:].split()
+    Emin = Emax = None
+    reference = None
+    if tail:
+        try: Emin = float(tail[0])
+        except ValueError: pass
+        if len(tail) >= 3:
+            try: Emax = float(tail[2])
+            except ValueError: pass
+        reference = tail[3] if len(tail) > 3 else (tail[-1] if len(tail) > 1 else None)
+    return {
+        'n': _c.Nuclide(Z=Z, A=A), 'Id': Id,
+        'Er1': Er1, 'Wr1': Wr1, 'Sr1': Sr1, 'CSp1': None,
+        'Er2': Er2, 'Wr2': Wr2, 'Sr2': Sr2, 'CSp2': None, 'Sr': Sr,
+        'Emin': Emin, 'Emax': Emax, 'reference': reference,
+    }
+
+
+def _parse_ripl3_errors_second_line(line: str) -> dict:
+    """Parse RIPL-3's (16X,7F8.3) uncertainty line."""
+    vals = [_safe_float(line[16 + 8*i:24 + 8*i]) for i in range(7)]
+    dEr1, dWr1, dSr1, dEr2, dWr2, dSr2, dSr = vals
+    return {
+        'dEr1': dEr1, 'dWr1': dWr1, 'dSr1': dSr1, 'dCSp1': None,
+        'dEr2': dEr2, 'dWr2': dWr2, 'dSr2': dSr2, 'dCSp2': None,
+        'dSr': dSr,
+    }
 
 
 def read_errors_file(fpath: str) -> dict:
@@ -460,7 +509,8 @@ class SLO_Database(_db.NuclideDatabase):
         # Try the errors format first if the file has the 'dEr1' marker
         with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
             head = fp.read(2048)
-        if '/' in head and 'F8.3' in head and ',/,' in head.replace(' ', ''):
+        if ('7F8.3' in head.replace(' ', '') or
+                ('/' in head and 'F8.3' in head and ',/,' in head.replace(' ', ''))):
             self.errors_layout = True
         elif 'errors' in head.lower() and 'second line' in head.lower():
             self.errors_layout = True
@@ -494,6 +544,9 @@ def _load_db(db_cls, directory: str = None, file_path: str = None,
         directory = _resolve_directory(directory)
         if rel_path is not None:
             candidates = (rel_path,) if isinstance(rel_path, str) else rel_path
+            if _config.get_version(directory) == 'ripl3':
+                legacy = tuple(p for p in candidates if 'gdr-parameters-exp-' in p)
+                candidates = legacy + tuple(p for p in candidates if p not in legacy)
             db_path = (_layout.resolve_data_file(directory, *candidates)
                        or _os.path.join(directory, candidates[0]))
     if db_path is None or not _os.path.exists(db_path):

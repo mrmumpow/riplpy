@@ -12,6 +12,19 @@ import riplpy.levels as levels
 from riplpy.collections import Nuclide
 
 
+def test_level_fit_writer_preserves_chi_precision(tmp_path):
+    source = tmp_path / 'levels-param.data'
+    source.write_text(
+        '   4   9 Be   8.22532   5.87877  -8.53831  15.70097  33  31   7   5'
+        ' 22.40000  3.04900  1.115E-02 *     0             2.121\n'
+    )
+    db = levels.ct.load(file_path=str(source))
+    assert db.get(Nuclide(Z=4, A=9)).Chi == .01115
+    output = tmp_path / 'saved.dat'
+    db.save(str(output))
+    assert levels.ct.load(file_path=str(output)).data == db.data
+
+
 class TestLevelsCT:
     """Tests for the Constant Temperature fit parameters database."""
 

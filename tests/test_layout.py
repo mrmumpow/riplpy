@@ -281,6 +281,16 @@ def test_ripl3_resonance_reader_converts_units(tmp_path):
     assert row['estimated_from_D1'] is True
 
 
+def test_ripl3_pwave_reads_decimal_comma_in_strength(tmp_path):
+    path = tmp_path / 'resonances1.dat'
+    path.write_text(
+        ' 50 Sn 117   .5   9.327  3.10E-02  3.00E-03   2,9   0.3    136     7  06M\n',
+        encoding='utf-8',
+    )
+    entry = next(iter(pwave.load(file_path=str(path)).data.values()))
+    assert (entry.n.Z, entry.n.A, entry.Str, entry.Serr) == (50, 117, 2.9, .3)
+
+
 def test_ripl3_swave_save_uses_legacy_format_and_keeps_reference(tmp_path):
     root = tmp_path / 'ripl3'
     path = root / 'resonances' / 'resonances0.dat'

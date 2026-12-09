@@ -166,7 +166,10 @@ def _read_ripl3_records(fpath: str) -> list:
             if not stripped or stripped.startswith('#') or stripped.startswith('*'):
                 continue
             try:
-                values = _db.read_fortran_record(_RIPL3_READER, line.rstrip('\n'))
+                # The published Sn-117 p-wave row uses a decimal comma
+                # in its strength field. Keep the fixed column positions.
+                normalized = line[:46] + line[46:56].replace(',', '.') + line[56:]
+                values = _db.read_fortran_record(_RIPL3_READER, normalized.rstrip('\n'))
                 Z, sym, A, Io, Bn = values[:5]
                 D, Derr, Str, Serr = values[5:9]
                 # Some release records overflow the documented F4.1 gamma

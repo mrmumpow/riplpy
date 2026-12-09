@@ -326,7 +326,7 @@ def write_ripl3_ascii_file(fpath: str, data: dict) -> None:
                     '  ', field(entry.Bn, 6, '6.3f'), '  ',
                     field(None if entry.D is None else entry.D / 1000, 8, '8.2E'),
                     '  ', field(None if entry.Derr is None else entry.Derr / 1000, 8, '8.2E'),
-                    ' ', field(entry.Str, 4, '4.2f'), '  ',
+                    '   ', field(entry.Str, 4, '4.2f'), '  ',
                     field(entry.Serr, 4, '4.2f'), '  ',
                 ]
                 prefix = ''.join(parts)

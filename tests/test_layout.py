@@ -311,8 +311,22 @@ def test_ripl3_swave_save_uses_legacy_format_and_keeps_reference(tmp_path):
     assert entry.estimated_from_D1 is True
     assert entry.D == pytest.approx(100000)
     assert entry.Gam == pytest.approx(1.6)
+    assert again.data == db.data
     written = saved.read_text().splitlines()[1]
     assert pwave._RIPL3_READER.read(written)[9] == 1600.0
+
+
+def test_ripl3_swave_save_preserves_strength_above_one(tmp_path):
+    path = tmp_path / 'resonances0.dat'
+    path.write_text(
+        ' 13 Al  27  2.5   7.725  5.50E+01  6.00E+00   2.30  1.30  1600  400  07I\n',
+        encoding='utf-8',
+    )
+    db = swave.load(file_path=str(path))
+    output = tmp_path / 'saved' / path.name
+    output.parent.mkdir()
+    db.save(str(output))
+    assert swave.load(file_path=str(output)).data == db.data
 
 
 def test_ripl3_pwave_database_retains_duplicate_nuclide_rows(tmp_path):

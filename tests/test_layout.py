@@ -95,6 +95,25 @@ from riplpy.fission import nld_fis
 from riplpy.gamma import gsf
 from riplpy.gamma import legacy_exp
 from riplpy.densities import shell_corr
+from riplpy.densities import egsm
+
+
+def test_ripl3_egsm_reader_accepts_legacy_eleven_column_rows(tmp_path):
+    path = tmp_path / 'level-densities-egsm.dat'
+    path.write_text(
+        '# Legacy RIPL-3 EGSM row\n'
+        '   9  20 F   0.5  6.601   0.16000E+03   0.40000E+02 '
+        '  0.14940E+01  0.1279  1.8513  0.0956\n',
+        encoding='utf-8',
+    )
+
+    row = next(iter(egsm.read_ascii_file(str(path)).values()))
+    assert (row['Io'], row['Bn'], row['Do'], row['Derr']) == (
+        0.5, 6.601, 160.0, 40.0
+    )
+    assert (row['Def'], row['Dcalc'], row['a_sys'], row['a_ratio']) == (
+        None, None, None, None
+    )
 
 
 def test_ripl3_resonance_reader_converts_units(tmp_path):

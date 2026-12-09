@@ -74,8 +74,9 @@ writer = None
 def _parse_line(line: str) -> dict:
     """Parse a single EGSM data line into a field dict."""
     tokens = line.split()
-    # Expected 15 columns in the RIPL-4 github release format
-    if len(tokens) < 13:
+    # Legacy RIPL-3 rows have 11 columns. RIPL-4 adds deformation,
+    # calculated spacing, and systematics columns.
+    if len(tokens) < 11:
         raise ValueError(f"Unexpected EGSM record: {line!r}")
     Z = int(tokens[0])
     A = int(tokens[1])

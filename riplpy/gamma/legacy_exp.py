@@ -160,4 +160,3 @@ def load(directory: str = None, file_path: str = None) -> Database:
         return db
     db.load(path)
     return db
-

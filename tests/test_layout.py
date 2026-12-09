@@ -442,4 +442,3 @@ def test_ripl3_original_experimental_gdr_keeps_repeated_fits(tmp_path, monkeypat
     again = legacy_exp.load(file_path=str(out))
     assert len(again.get_fits(v51)) == 2
     assert again.get_fits(v51)[1].E2 == pytest.approx(21.22)
-

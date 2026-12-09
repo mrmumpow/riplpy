@@ -454,7 +454,7 @@ def test_ripl3_extended_barriers_keep_three_hump_markers_and_fields(tmp_path):
     assert two_hump.three_humped is False
     assert (two_hump.dwa, two_hump.dwb) == (.05, .10)
 
-    saved = tmp_path / 'saved' / 'empirical-barriers-new.dat'
+    saved = tmp_path / 'saved' / 'custom-barriers.dat'
     saved.parent.mkdir()
     db.save(str(saved))
     again = empirical_new.load(file_path=str(saved))

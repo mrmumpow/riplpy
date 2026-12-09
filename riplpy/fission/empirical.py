@@ -403,10 +403,32 @@ class Database(_db.Database):
     entry : object = Entry
     writer: object = write_ascii_file
 
+    _legacy_format = None
+
+    def load(self, fpath: str) -> None:
+        legacy_format = _ripl3_format(fpath)
+        super().load(fpath)
+        self._legacy_format = legacy_format
+
+    def filter(self, predicate=None, **kwargs):
+        result = super().filter(predicate, **kwargs)
+        result._legacy_format = self._legacy_format
+        return result
+
+    def filter_by_range(self, attr, min_val=None, max_val=None):
+        result = super().filter_by_range(attr, min_val, max_val)
+        result._legacy_format = self._legacy_format
+        return result
+
     def save(self, fpath: str) -> None:
-        if fpath.replace('\\', '/').endswith('/empirical-barriers.dat'):
+        basename = fpath.replace('\\', '/').rsplit('/', 1)[-1].lower()
+        layout = {
+            'empirical-barriers.dat': 'original',
+            'empirical-barriers-new.dat': 'extended',
+        }.get(basename, self._legacy_format)
+        if layout == 'original':
             write_ripl3_ascii_file(fpath, self.data)
-        elif fpath.replace('\\', '/').endswith('/empirical-barriers-new.dat'):
+        elif layout == 'extended':
             write_ripl3_new_ascii_file(fpath, self.data)
         else:
             type(self).writer(fpath, self.data)

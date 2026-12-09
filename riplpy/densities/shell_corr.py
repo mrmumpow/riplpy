@@ -71,11 +71,17 @@ def read_mk_ascii_file(fpath: str) -> dict:
             # Skip the header line(s)
             if "#" in line[0]:
                 continue
-            data  = _db.read_fortran_record(reader_mk, line)
-            Z       = data[0]
-            A       = data[1]
+            # Z and A occupy fixed columns in both source variants.
+            Z = int(line[9:12])
+            A = int(line[21:24])
             n       = _c.Nuclide(Z=Z, A=A)
-            package = {'n': n, 'shell': float(data[2])}
+            # The published value extends past F8.3. Keep the fixed-width
+            # interpretation for older integer fields with implied decimals.
+            value = line[25:].strip().upper()
+            shell = (float(value.replace('D', 'E'))
+                     if any(marker in value for marker in '.ED')
+                     else float(_db.read_fortran_record(reader_mk, line)[2]))
+            package = {'n': n, 'shell': shell}
             d[n] = package
     return d
 
@@ -121,11 +127,10 @@ def write_mk_ascii_file(fpath: str, data: dict) -> None:
     with open(fpath, 'w', encoding='utf-8') as fp:
         # Write header line (empty for MK format)
         fp.write(FILE_MK_HEADER)
-        # Loop over data - use format matching the reader: (9x,i3,9x,i3,1x,f8.3)
+        # Keep the fixed positions of Z and A and preserve the full value.
         for n in data.keys():
             entry = data[n]
-            # Format: 9 spaces, Z (3 chars), 9 spaces, A (3 chars), 1 space, shell (8.3 float)
-            line = f"         {entry.n.Z:3d}         {entry.n.A:3d} {entry.shell:8.3f}"
+            line = f"         {entry.n.Z:3d}         {entry.n.A:3d} {float(entry.shell)!r:>8}"
             fp.write(line+"\n")
 
 

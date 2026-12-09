@@ -13,6 +13,17 @@ from riplpy.collections import Nuclide
 from riplpy.exceptions import RiplFileNotFoundError
 
 
+def test_mk_shell_corrections_keep_published_precision(tmp_path):
+    source = tmp_path / 'source.dat'
+    source.write_text('           8           8  -5.25318000000000\n')
+    db = densities.shell_corr.load_mk(file_path=str(source))
+    assert db.get(Nuclide(Z=8, A=8)).shell == -5.25318
+
+    saved = tmp_path / 'saved.dat'
+    db.save(str(saved))
+    assert densities.shell_corr.load_mk(file_path=str(saved)).data == db.data
+
+
 def _bsfg_available(ripl_path):
     return os.path.exists(os.path.join(ripl_path, 'densities', 'level-densities-bfmeff.dat'))
 

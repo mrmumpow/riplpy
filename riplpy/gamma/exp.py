@@ -614,13 +614,14 @@ def _load_db(db_cls, directory: str = None, file_path: str = None,
 
 def load_slo(directory: str = None, file_path: str = None,
              errors: bool = False) -> SLO_Database:
-    """Load the RIPL-4 SLO experimental GDR parameter database.
+    """Load the experimental SLO GDR database from RIPL-3 or RIPL-4.
 
     Args:
         directory: Path to the RIPL root directory.
         file_path: Direct path to an SLO data file (overrides ``directory``).
         errors:    If True, load the two-line file with 1-sigma uncertainties.
-                   Defaults to the single-line recommended file.
+                   RIPL-3 distributes this two-line layout as its source file;
+                   RIPL-4 has separate recommended and errors files.
     """
     rel = _SLO_ERRORS_CANDIDATES if errors else _SLO_CANDIDATES
     return _load_db(SLO_Database, directory=directory, file_path=file_path,
@@ -629,7 +630,7 @@ def load_slo(directory: str = None, file_path: str = None,
 
 def load_smlo(directory: str = None, file_path: str = None,
               errors: bool = False) -> SMLO_Database:
-    """Load the RIPL-4 SMLO experimental GDR parameter database."""
+    """Load experimental SMLO fits, using the RIPL-3 MLO table when present."""
     rel = _SMLO_ERRORS_CANDIDATES if errors else _SMLO_CANDIDATES
     return _load_db(SMLO_Database, directory=directory, file_path=file_path,
                     rel_path=rel)
@@ -637,9 +638,10 @@ def load_smlo(directory: str = None, file_path: str = None,
 
 def load_mlo(directory: str = None, file_path: str = None,
              errors: bool = False) -> SMLO_Database:
-    """Backwards-compatible alias for :func:`load_smlo`.
+    """Load legacy MLO fits or the RIPL-4 SMLO compatibility alias.
 
-    RIPL-4 no longer distributes MLO-only fits; the modern compilation uses
-    the Simplified Modified Lorentzian (SMLO) approach instead.
+    RIPL-3 distributes MLO-only fits, which this loader reads directly.
+    RIPL-4 no longer distributes MLO-only fits; there this loader returns the
+    Simplified Modified Lorentzian (SMLO) data.
     """
     return load_smlo(directory=directory, file_path=file_path, errors=errors)

@@ -49,15 +49,15 @@ print(f"  fit range {e.Emin}-{e.Emax} MeV, ref {e.reference}")
 ## Available Databases
 
 After `gamma.load(directory)` the following `gamma.db.*` databases are
-populated. The Availability column indicates whether the underlying file is
-part of the RIPL-4 GitHub release.
+populated. Availability lists the RIPL generations that provide source data;
+the RIPL-3 MLO table is exposed through the current SMLO API name.
 
 | Database | Attribute | Description | Availability |
 |----------|-----------|-------------|--------------|
-| Recommended SLO | `experiment_slo` | Recommended Single-Lorentzian experimental fits | RIPL-4 |
-| Recommended SMLO | `experiment_smlo` | Recommended Simplified-Modified-Lorentzian fits | RIPL-4 |
-| SLO + errors | `experiment_slo_errors` | SLO fits with 1-sigma uncertainties | RIPL-4 |
-| SMLO + errors | `experiment_smlo_errors` | SMLO fits with 1-sigma uncertainties | RIPL-4 |
+| Recommended SLO | `experiment_slo` | Recommended Single-Lorentzian experimental fits | RIPL-3 (two-line errors source); RIPL-4 |
+| Recommended SMLO | `experiment_smlo` | Recommended Simplified-Modified-Lorentzian fits; RIPL-3 MLO source | RIPL-3; RIPL-4 |
+| SLO + errors | `experiment_slo_errors` | SLO fits with 1-sigma uncertainties | RIPL-3; RIPL-4 |
+| SMLO + errors | `experiment_smlo_errors` | SMLO/MLO fits with 1-sigma uncertainties | RIPL-3; RIPL-4 |
 | Exp.+syst. SLO | `experiment_systematics_slo` | ~8980 isotopes, experiment (`In=1`) + systematics (`In=0`), SLO | RIPL-4 |
 | Exp.+syst. SMLO | `experiment_systematics_smlo` | Same as above for SMLO | RIPL-4 |
 | Exp. MLO (alias) | `experiment_mlo` | Backwards-compat alias of `experiment_smlo` | RIPL-3 legacy |
@@ -285,6 +285,10 @@ in the RIPL-4 GitHub release. On the GitHub layout they load as empty databases
   dropped them in favour of SMLO, so `experiment_mlo` is now a backwards-compat
   **alias of `experiment_smlo`** (`gamma.db.experiment_mlo is
   gamma.db.experiment_smlo`).
+- **`experiment_slo_errors` / `experiment_smlo_errors`** - the RIPL-3 SLO and
+  MLO files are two-line records with seven values and their uncertainties.
+  RIPLpy reads these through the SLO and SMLO error databases and writes the
+  original seven-field layout back when saving those loaded databases.
 
 ```python
 import riplpy

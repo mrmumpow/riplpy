@@ -12,6 +12,17 @@ import riplpy.gamma as gamma
 from riplpy.collections import Nuclide
 
 
+def test_legacy_strength_writer_preserves_source_significant_digits(tmp_path):
+    source = tmp_path / 'source.dat'
+    source.write_text(' Z=   8 A=  17 O\n  U[MeV]  fE1[mb/MeV]\n    0.200   1.484E-05\n')
+    db = gamma.gsf.Database()
+    db.load(str(source))
+
+    saved = tmp_path / 'saved.dat'
+    db.save(str(saved))
+    assert gamma.gsf.read_ascii_file(str(saved)) == gamma.gsf.read_ascii_file(str(source))
+
+
 class TestGDRTheoretical:
     """Tests for the theoretical Giant Dipole Resonance parameters.
 

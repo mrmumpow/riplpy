@@ -139,14 +139,15 @@ def write_ascii_file(fpath: str, data: dict, n: _c.Nuclide = None) -> None:
             # Write column header
             fp.write(FILE_HEADER)
             # Write data
-            if hasattr(entry, 'U'):
-                # Entry object
-                for u, fE1 in zip(entry.U, entry.fE1):
-                    fp.write(_db.write_fortran_record(writer, (u, fE1)) + "\n")
-            else:
-                # Dict from reader
-                for u, fE1 in zip(entry['U'], entry['fE1']):
-                    fp.write(_db.write_fortran_record(writer, (u, fE1)) + "\n")
+            energies, strengths = (entry.U, entry.fE1) if hasattr(entry, 'U') else (
+                entry['U'], entry['fE1']
+            )
+            for u, fE1 in zip(energies, strengths):
+                # Use a normalized mantissa as in the source (1.484E-05).
+                # Fortran E output starts with 0 and keeps one fewer digit.
+                energy_field = ' ' * 9 if u is None else f'{u:9.3f}'
+                strength_field = ' ' * 12 if fE1 is None else f'{fE1:12.3E}'
+                fp.write(energy_field + strength_field + '\n')
 
 
 class Entry(_core.GammaStrengthFunction, _db.NuclideDatabaseEntry):

@@ -308,7 +308,7 @@ DATA_FILES = {
     # Level densities
     'densities': os.path.join('densities', 'data', 'densities.dat'),
     'densities_shellcor_ms': os.path.join('densities', 'shellcor-ms.dat'),
-    'densities_shellcor_mk': os.path.join('densities', 'shellmengoninakaja.dat'),
+    'densities_shellcor_mk': os.path.join('densities', 'shellmengoninakajima.dat'),
     # Note: BSFG (level-densities-bfmeff.dat) and CT (level-densities-ctmeff.dat)
     # are not present in the public RIPL-4 github release. The keys are retained
     # so users with the older full release can still load these databases.

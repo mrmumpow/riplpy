@@ -93,6 +93,7 @@ from riplpy.gamma import exp
 from riplpy.fission import hfbpath
 from riplpy.fission import nld_fis
 from riplpy.gamma import gsf
+from riplpy.densities import shell_corr
 
 
 def test_ripl3_resonance_reader_converts_units(tmp_path):
@@ -233,4 +234,18 @@ def test_ripl3_gamma_strength_loader_selects_isotope_from_element_file(tmp_path)
     assert list(db.data) == [requested]
     assert db.data[requested]['U'] == [.2]
     assert db.data[requested]['fE1'] == [2e-5]
+
+
+def test_shell_correction_mk_path_matches_release_filename(tmp_path):
+    root = tmp_path / 'ripl3'
+    densities = root / 'densities'
+    densities.mkdir(parents=True)
+    (densities / 'shellmengoninakajima.dat').write_text(
+        ' ' * 9 + f'{8:3d}' + ' ' * 9 + f'{8:3d}' + ' ' + f'{-5.253:8.3f}' + '\n',
+        encoding='utf-8',
+    )
+    db = shell_corr.load_mk(directory=str(root))
+    assert len(db.data) == 1
+    entry = next(iter(db.data.values()))
+    assert (entry.n.Z, entry.n.A) == (8, 8)
 

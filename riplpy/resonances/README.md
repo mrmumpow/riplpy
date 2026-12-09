@@ -34,7 +34,7 @@ print(f"Neutron strength function: {swave.Str:.4f} × 10^-4")
 | Database | Attribute | Description |
 |----------|-----------|-------------|
 | S-wave | `swave` | S-wave (l=0) resonance parameters (~300 nuclei) |
-| P-wave | `pwave` | P-wave (l=1) resonance parameters (~119 nuclei) |
+| P-wave | `pwave` | P-wave (l=1) resonance parameters (118 nuclides, 119 source records) |
 
 ## Examples
 
@@ -295,6 +295,11 @@ them (0 = s, 1 = p). RIPL-3 values are the primary set; the BNL/Mughabghab
 | `D_BNL` / `D_BNL_err` | Mughabghab (2018) BNL resonance spacing [eV] |
 | `Gam_BNL` / `Gam_BNL_err` | Mughabghab (2018) BNL radiative width [eV] |
 | `Str_BNL` / `Str_BNL_err` | Mughabghab (2018) BNL strength function [×10^-4] |
+
+The RIPL-3 p-wave source contains two records for Ca-40. The usual
+`db.pwave.get(nuclide)` lookup returns the last row for compatibility with the
+single-entry database API. Use `db.pwave.get_fits(nuclide)` to retrieve every
+source record in file order, including its original `reference` key.
 
 ## Writing & Exporting
 

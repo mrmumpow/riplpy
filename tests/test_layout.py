@@ -215,6 +215,21 @@ def test_ripl3_empirical_barrier_reader_preserves_legacy_columns(tmp_path):
     assert row['hwa'] is None
 
 
+def test_ripl3_empirical_reader_detects_legacy_header_with_custom_name(tmp_path):
+    path = tmp_path / 'barriers-copy.dat'
+    path.write_text(
+        '# Z A s Syma Ea hwa Symb Eb hwb Deltaf [MeV]\n'
+        ' 90 230 Th S 6.10 0.90 MA 6.80 0.60 0.832\n',
+        encoding='utf-8',
+    )
+
+    row = next(iter(empirical.read_ascii_file(str(path)).values()))
+    assert row['Deltaf'] == pytest.approx(0.832)
+    assert (row['hwa'], row['symb'], row['Vb'], row['hwb']) == (
+        0.9, 'MA', 6.8, 0.6
+    )
+
+
 def test_ripl3_empirical_barrier_round_trip_keeps_deltaf(tmp_path):
     source = tmp_path / 'empirical-barriers.dat'
     source.write_text(
@@ -266,6 +281,19 @@ def test_ripl3_extended_barriers_keep_three_hump_markers_and_fields(tmp_path):
     restored = again.get(Nuclide(Z=90, A=233))
     assert restored.three_humped is True
     assert (restored.Vc, restored.dVc, restored.hwc) == (6.45, .2, 1.3)
+
+
+def test_ripl3_extended_reader_detects_custom_filename(tmp_path):
+    path = tmp_path / 'barriers-extended-copy.dat'
+    path.write_text(
+        '# The tabulation is given for fissioning nuclei (those marked * are 3H)\n'
+        '* 90 233 Th S 5.82 .3 1.00 MA 6.35 .1 1.30 6.45 .2 1.30\n',
+        encoding='utf-8',
+    )
+
+    row = next(iter(empirical.read_ascii_file(str(path)).values()))
+    assert row['three_humped'] is True
+    assert (row['Vc'], row['dVc'], row['hwc']) == (6.45, .2, 1.3)
 
 
 def test_ripl3_gdr_errors_records_keep_all_legacy_fields(tmp_path):

@@ -69,10 +69,11 @@ def read_ascii_file(fpath: str) -> dict:
     """
     # The RIPL-3 table is a separate compact format (Z A symbol saddle
     # height [curvature saddle height curvature delta]). Its fields do not
-    # include the RIPL-4 uncertainties, so dispatch explicitly by filename.
-    if fpath.replace('\\', '/').endswith('/empirical-barriers.dat'):
+    # include the RIPL-4 uncertainties, so dispatch by its name or header.
+    legacy_format = _ripl3_format(fpath)
+    if legacy_format == 'original':
         return _read_ripl3_file(fpath)
-    if fpath.replace('\\', '/').endswith('/empirical-barriers-new.dat'):
+    if legacy_format == 'extended':
         return _read_ripl3_new_file(fpath)
     d = {}
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
@@ -112,6 +113,39 @@ def read_ascii_file(fpath: str) -> dict:
                 'symb': symb, 'Vb': Vb, 'dVb': dVb, 'hwb': hwb, 'dwb': dwb,
             }
     return d
+
+
+def _ripl3_format(fpath: str) -> str | None:
+    """Identify the legacy empirical table from its name or header.
+
+    The two RIPL-3 tables have well-known filenames, but callers may pass an
+    explicitly selected or copied file under another name. Their headers
+    carry enough schema information to retain the original fields in that
+    case. An unmarked file keeps the RIPL-4 default because the short rows
+    overlap between the generations.
+    """
+    basename = fpath.replace('\\', '/').rsplit('/', 1)[-1].lower()
+    if basename == 'empirical-barriers.dat':
+        return 'original'
+    if basename == 'empirical-barriers-new.dat':
+        return 'extended'
+
+    header = []
+    try:
+        with open(fpath, 'r', encoding='utf-8', errors='replace') as stream:
+            for line in stream:
+                if line.lstrip().startswith('#'):
+                    header.append(line.lower())
+                elif line.strip():
+                    break
+    except OSError:
+        return None
+    text = ' '.join(header)
+    if 'those marked * are 3h' in text or 'ripl-3 extended' in text:
+        return 'extended'
+    if 'deltaf' in text or 'ripl-3' in text:
+        return 'original'
+    return None
 
 
 def _read_ripl3_file(fpath: str) -> dict:

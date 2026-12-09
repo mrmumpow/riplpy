@@ -179,6 +179,7 @@ def test_ripl3_optical_paths_resolve_native_flat_filenames(tmp_path, monkeypatch
         'index': 'omp-index-RIPL-ID.txt',
         'index_by_z': 'omp-index-ordered-by-Z.txt',
         'deformations': 'om-deformations.dat',
+        'references': 'references-RIPL-ID.txt',
     }
     for name in expected.values():
         (optical / name).touch()
@@ -228,6 +229,18 @@ def test_resolves_legacy_data_directory(tmp_path, monkeypatch):
     assert config.resolve_data_file_path(
         'gsf_data', str(tmp_path), Z=26, A=56
     ) == str(element_file)
+
+
+def test_ripl3_hfb_resolves_official_density_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, '_ripl_version_override', 'ripl3')
+    native = tmp_path / 'densities' / 'level-densities-hfb'
+    working_copy = tmp_path / 'densities' / 'total' / native.name
+    working_copy.mkdir(parents=True)
+    assert config.resolve_data_dir('densities_hfb', tmp_path) == str(working_copy)
+    native.mkdir()
+    assert config.resolve_data_dir('densities_hfb', tmp_path) == str(native)
+
+
 def test_ripl3_egsm_reader_accepts_legacy_eleven_column_rows(tmp_path):
     path = tmp_path / 'level-densities-egsm.dat'
     path.write_text(

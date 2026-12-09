@@ -480,12 +480,16 @@ RIPL3_DATA_FILES = {
     'om_parameter_u': os.path.join('optical', 'om-parameter-u.dat'),
     'om_index': os.path.join('optical', 'omp-index-RIPL-ID.txt'),
     'om_index_by_z': os.path.join('optical', 'omp-index-ordered-by-Z.txt'),
+    'om_references': os.path.join('optical', 'references-RIPL-ID.txt'),
 }
 
 # Directories that moved between the legacy and current trees. The values are
 # relative to the RIPL root and are checked in version-preference order.
 RIPL3_DATA_DIRS = {
-    'densities_hfb': (os.path.join('densities', 'total', 'level-densities-hfb'),),
+    'densities_hfb': (
+        os.path.join('densities', 'level-densities-hfb'),
+        os.path.join('densities', 'total', 'level-densities-hfb'),
+    ),
     'gamma_gsf': (os.path.join('gamma', 'gamma-strength-micro'),),
     'fission_hfb_paths': (os.path.join('fission', 'HFB2007'),),
     'fission_saddle_densities': (os.path.join('fission', 'leveldensities'),),

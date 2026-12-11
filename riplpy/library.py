@@ -17,6 +17,9 @@ from .exceptions import RIPLPyError
 from . import densities, fission, gamma, levels, masses, optical, resonances
 
 
+QUERY_SCHEMA_VERSION = '1.0'
+
+
 class QueryError(RIPLPyError):
     """A query failure with a machine-readable code."""
 
@@ -253,7 +256,10 @@ class RiplLibrary:
         root = Path(path).expanduser().absolute()
         if not root.is_dir():
             raise QueryError('invalid_installation', f'RIPL directory does not exist: {root}')
-        release = config._normalize_version(version) or config.detect_version(root)
+        try:
+            release = config._normalize_version(version) or config.detect_version(root)
+        except ValueError as exc:
+            raise QueryError('unknown_release', str(exc)) from exc
         if release is None:
             raise QueryError('unknown_release', 'Cannot detect the release. Specify ripl3 or ripl4.')
         return cls(root, release)
@@ -288,15 +294,8 @@ class RiplLibrary:
         if not matches and self.release == 'ripl4' and spec.archive4:
             matches = (self.path / spec.archive4).is_file()
         status = 'available' if matches else 'missing_file' if patterns else 'not_in_release'
-        schema = _schema(spec)
-        return {
-            'dataset': dataset, 'release': self.release, 'status': status,
-            'releases': [r for r in ('ripl3', 'ripl4') if spec.paths(r)],
-            'key': spec.key, 'partitioned_by': partitioned,
-            'supports_energy_slice': 'positive_parity' in schema or 'U' in schema,
-            'supports_spin_slice': 'positive_parity' in schema,
-            'fields': schema,
-        }
+        return {**_describe(dataset, spec), 'release': self.release,
+                'status': status, 'partitioned_by': partitioned}
 
     def query(self, dataset, *, Z=None, A=None, identifier=None, fields=None,
               all_fits=True, offset=0, limit=50, energy=None, parity=None,
@@ -324,6 +323,7 @@ class RiplLibrary:
                 or (A is not None and spec.key == 'element')):
             raise QueryError('invalid_query', 'The lookup key does not match this dataset.')
         schema = _schema(spec)
+        spin_label = spin
         if energy is not None or parity is not None or spin is not None:
             if 'positive_parity' not in schema and (spin is not None or parity is not None or 'U' not in schema):
                 raise QueryError('invalid_query', 'This dataset does not support the requested slice.')
@@ -389,19 +389,63 @@ class RiplLibrary:
 
         page = list(islice(matches(), offset, offset + limit + 1))
         model = spec.model3 if self.release == 'ripl3' else spec.model4
+        source = {
+            'dataset': dataset, 'release': self.release, 'riplpy_version': __version__,
+            'model': model or dataset.split('.', 1)[1],
+            'file': path.relative_to(self.path).as_posix(), 'sha256': digest,
+            **({'member': member} if member is not None else {}),
+        }
         return {
-            'schema_version': '0.9-preview',
+            'schema_version': QUERY_SCHEMA_VERSION,
             'records': [_serialize(db, key, entry, fields, energy, parity, spin)
                         for key, entry in page[:limit]],
             'next_offset': offset + limit if len(page) > limit else None,
             'units': {name: field['unit'] for name, field in schema.items()
                       if field['unit'] and (fields is None or name in fields)},
-            'source': {
-                'dataset': dataset, 'release': self.release, 'riplpy_version': __version__,
-                'model': model or dataset.split('.', 1)[1],
-                'file': path.relative_to(self.path).as_posix(), 'sha256': digest,
-                **({'member': member} if member is not None else {}),
+            'source': source,
+            'manifest': {
+                'schema_version': QUERY_SCHEMA_VERSION,
+                'source': dict(source),
+                'query': {'dataset': dataset, 'Z': Z, 'A': A, 'identifier': identifier,
+                          'fields': list(fields) if fields is not None else None,
+                          'all_fits': all_fits, 'offset': offset, 'limit': limit,
+                          'energy': list(energy) if energy is not None else None,
+                          'parity': parity, 'spin': spin_label},
             },
+        }
+
+    def replay(self, manifest):
+        """Re-run a page query against the exact release and source member."""
+        if not isinstance(manifest, dict) or manifest.get('schema_version') != QUERY_SCHEMA_VERSION:
+            raise QueryError('invalid_manifest', 'Unsupported or missing manifest schema version.')
+        source, query = manifest.get('source'), manifest.get('query')
+        allowed = {'dataset', 'Z', 'A', 'identifier', 'fields', 'all_fits', 'offset',
+                   'limit', 'energy', 'parity', 'spin'}
+        if (not isinstance(source, dict) or not isinstance(query, dict)
+                or query.keys() - allowed or not isinstance(query.get('dataset'), str)
+                or query['dataset'] != source.get('dataset')
+                or not isinstance(source.get('sha256'), str)
+                or re.fullmatch('[0-9a-f]{64}', source['sha256']) is None):
+            raise QueryError('invalid_manifest', 'Manifest must identify a dataset, query and source checksum.')
+        if source.get('release') != self.release:
+            raise QueryError('source_changed', 'Manifest belongs to a different RIPL release.')
+        page = self.query(**query, expected_sha256=source['sha256'])
+        if any(page['source'].get(key) != source.get(key) for key in ('file', 'member', 'model')):
+            raise QueryError('source_changed', 'Manifest points to a different source file, member or model.')
+        return page
+
+    def compare_records(self, dataset, other_dataset, *, Z, A, other=None,
+                        fields=None, other_fields=None, limit=50):
+        """Return two independent nuclide queries with their own provenance."""
+        other = self if other is None else other
+        if not isinstance(other, RiplLibrary):
+            raise QueryError('invalid_query', 'The comparison must use a configured RiplLibrary.')
+        if (type(Z) is not int or type(A) is not int or
+                self._spec(dataset).key != 'nuclide' or other._spec(other_dataset).key != 'nuclide'):
+            raise QueryError('invalid_query', 'Compare two nuclide datasets using integer Z and A.')
+        return {
+            'left': self.query(dataset, Z=Z, A=A, fields=fields, limit=limit),
+            'right': other.query(other_dataset, Z=Z, A=A, fields=other_fields, limit=limit),
         }
 
     def iter_pages(self, dataset, **query):
@@ -431,3 +475,22 @@ class RiplLibrary:
             except QueryError as exc:
                 items.append({'nuclide': nucleus, 'error': {'code': exc.code, 'message': str(exc)}})
         return items
+
+
+def _describe(name, spec):
+    schema = _schema(spec)
+    return {
+        'dataset': name, 'key': spec.key,
+        'releases': [release for release in ('ripl3', 'ripl4') if spec.paths(release)],
+        'supports_energy_slice': 'positive_parity' in schema or 'U' in schema,
+        'supports_spin_slice': 'positive_parity' in schema,
+        'fields': schema,
+    }
+
+
+def dataset_catalog():
+    """Return the static, release-aware catalog without opening an installation."""
+    return {
+        'schema_version': QUERY_SCHEMA_VERSION,
+        'datasets': [_describe(name, _DATASETS[name]) for name in sorted(_DATASETS)],
+    }

@@ -23,7 +23,7 @@ from . import levels
 from . import masses
 from . import optical
 from . import resonances
-from .library import RiplLibrary, QueryError
+from .library import RiplLibrary, QueryError, dataset_catalog
 
 
 # Supported RIPL sections
@@ -33,7 +33,7 @@ sections = ('densities', 'fission', 'gamma', 'levels', 'masses', 'optical', 'res
 __all__ = [
     # Core types
     'Nuclide', 'Nucleus', 'Element', 'Elements', 'Models',
-    'RiplLibrary', 'QueryError',
+    'RiplLibrary', 'QueryError', 'dataset_catalog',
     # Sections (submodules)
     'densities', 'fission', 'gamma', 'levels', 'masses', 'optical',
     'resonances', 'config', 'sections',

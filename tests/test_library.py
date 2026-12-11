@@ -94,9 +94,13 @@ def test_compact_slo_query_keeps_duplicates_and_detects_source_changes(tmp_path)
     assert second['records'][0]['reference'] == '03Var'
     assert second['records'][0]['dCSp1'] == .8
     assert second['next_offset'] is None
+    assert library.replay(second['manifest']) == second
     source.write_text(source.read_text().replace('19.9', '20.0'))
     with pytest.raises(QueryError) as failure:
         library.query(dataset, Z=6, A=12, expected_sha256=digest)
+    assert failure.value.code == 'source_changed'
+    with pytest.raises(QueryError) as failure:
+        library.replay(second['manifest'])
     assert failure.value.code == 'source_changed'
 
 

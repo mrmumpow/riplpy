@@ -35,6 +35,55 @@ riplpy.load()
 riplpy.load('/path/to/RIPL-3', version='ripl3')
 ```
 
+## Release-scoped queries (0.9 preview)
+
+Open each installation independently. Discovery reads the catalog and checks
+for local files. Queries load the selected table or element file on demand.
+
+```python
+from riplpy import RiplLibrary
+
+r3 = RiplLibrary.open('/path/to/RIPL-3')
+r4 = RiplLibrary.open('/path/to/RIPL-4')
+
+print(r4.describe_dataset('masses.ame20')['fields']['Mexp'])
+page = r3.query('gamma.experiment_slo_errors', Z=6, A=12)
+print(page['records'], page['source']['sha256'])
+
+# Limit the excitation energy range and return one parity from a density table.
+slice_ = r4.query('densities.bsk14_comb', Z=26, A=56,
+                  energy=[0.0, 2.0], parity='positive')
+```
+
+Use the canonical dataset IDs returned by `list_datasets()`. Partitioned
+datasets require `Z` to select the source file. Queries return source-relative
+paths, checksums, model and release identifiers, and units where available.
+The `next_offset` and `expected_sha256` options let you page against a
+known source. The discovery states are `available`, `missing_file`, and
+`not_in_release`. A failed exact lookup raises a `QueryError` with code
+`record_not_found`. Missing values reported by a source reader remain null.
+The preview covers selected datasets in all seven sections. Continue to use
+the section loaders for datasets outside this catalog.
+
+```sh
+riplpy --path /path/to/RIPL-4 doctor
+riplpy --path /path/to/RIPL-4 catalog --section masses
+riplpy --path /path/to/RIPL-4 query masses.ame20 --z 82 --a 208 --field Mexp
+riplpy tool-schemas
+```
+
+For direct function calling, instantiate `riplpy.agent_tools.RiplTools(r4)`,
+pass `definitions()` to your agent framework, and dispatch a response's
+tool name and arguments with `call(name, arguments)`. The tool layer uses
+the same queries as Python and the CLI. It returns a structured result or
+an error and limits oversized responses.
+
+For MCP over stdio, install the local checkout with `pip install '.[mcp]'`
+and configure the client to run `riplpy-mcp --path /path/to/RIPL-4`. The
+preview provides `list_datasets`, `describe_dataset`, `get_records`, and
+`query_records` against the configured installation. The Python, CLI,
+and agent contracts in this section are experimental until stabilized.
+
 ## Installation
 
 To install RIPLpy please perform the following actions:

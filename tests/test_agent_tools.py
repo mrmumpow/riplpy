@@ -58,3 +58,17 @@ def test_mcp_stdio_matches_python_query(libraries):
                 assert missing.structuredContent['error']['code'] == 'record_not_found'
 
     asyncio.run(asyncio.wait_for(request(), timeout=15))
+
+
+def test_cli_jsonl_streams_records_and_provenance(libraries, capsys):
+    old, _ = libraries
+    file = old.path / 'resonances/resonances0.dat'
+    with file.open('a') as source:
+        source.write(
+            ' 15 P   31  0.5   7.937  5.00E+01  1.20E+01   0.42  0.20  2000  400  08M\n'
+        )
+    assert main(['--path', str(old.path), 'query', 'resonances.swave',
+                 '--jsonl', '--limit', '1']) == 0
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [line['record']['n']['A'] for line in lines] == [27, 31]
+    assert lines[0]['source'] == lines[1]['source']

@@ -98,3 +98,42 @@ def test_compact_slo_query_keeps_duplicates_and_detects_source_changes(tmp_path)
     with pytest.raises(QueryError) as failure:
         library.query(dataset, Z=6, A=12, expected_sha256=digest)
     assert failure.value.code == 'source_changed'
+
+
+def test_archive_query_matches_loose_member_and_reports_checksum(libraries):
+    from zipfile import ZipFile
+
+    _, library = libraries
+    archive = library.path / 'gamma/d1m.zip'
+    archive.parent.mkdir()
+    member = 'd1m/z026_m1'
+    payload = b' Z= 26 A= 56\n U[MeV] T=0\n 1.0 2.0E-8\n 2.0 3.0E-8\n'
+    with ZipFile(archive, 'w') as bundle:
+        bundle.writestr(member, payload)
+        bundle.writestr('../unrelated', b'not extracted')
+    assert library.describe_dataset('gamma.d1m_m1')['status'] == 'available'
+    page = library.query('gamma.d1m_m1', Z=26, A=56, energy=(1.5, 2.5))
+    assert page['records'][0]['U'] == [2.0]
+    assert page['records'][0]['fM1'] == [3e-8]
+    assert page['source']['member'] == member
+    assert page['source']['sha256'] == hashlib.sha256(payload).hexdigest()
+    assert not (archive.parent / 'unrelated').exists()
+    with pytest.raises(QueryError) as failure:
+        library.query('gamma.d1m_m1', Z=27, A=59)
+    assert failure.value.code == 'missing_file'
+
+
+def test_hfb_spin_slice_uses_source_labels(libraries):
+    old, _ = libraries
+    folder = old.path / 'densities/level-densities-hfb'
+    folder.mkdir(parents=True)
+    (folder / 'z008.tab').write_text(
+        '*  Z=  8 A= 17: Positive-Parity Spin-dependent Level Density *\n'
+        ' U[MeV] T[MeV] NCUMUL RHOOBS RHOTOT J=01/2 J=03/2\n'
+        ' 0.25 0.112 6.0 49.3 669.0 2.5 3.5\n'
+    )
+    page = old.query('densities.hfb', Z=8, A=17, parity='positive', spin='3/2')
+    block = page['records'][0]['positive_parity']
+    assert block['rho_J'] == [[3.5]]
+    assert block['spin_labels'] == ['03/2']
+    assert block['rho_tot'] == [669.0]

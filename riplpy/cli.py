@@ -28,6 +28,8 @@ def main(argv=None):
     query.add_argument('--field', action='append', dest='fields')
     query.add_argument('--energy', type=float, nargs=2, metavar=('MIN', 'MAX'))
     query.add_argument('--parity', choices=('positive', 'negative'))
+    query.add_argument('--spin', help='Source spin label, for example 2 or 3/2')
+    query.add_argument('--jsonl', action='store_true', help='Stream one record with provenance per line')
     query.add_argument('--limit', type=int, default=50)
     query.add_argument('--offset', type=int, default=0)
     query.add_argument('--expected-sha256')
@@ -53,6 +55,14 @@ def main(argv=None):
                 result = library.list_datasets(**args)
             elif command == 'describe':
                 result = library.describe_dataset(**args)
+            elif args.pop('jsonl'):
+                for page in library.iter_pages(**args):
+                    for record in page['records']:
+                        print(json.dumps({
+                            'schema_version': page['schema_version'],
+                            'record': record, 'source': page['source'], 'units': page['units'],
+                        }, allow_nan=False))
+                return 0
             else:
                 result = library.query(**args)
         print(json.dumps(result, allow_nan=False))

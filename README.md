@@ -51,8 +51,8 @@ page = r3.query('gamma.experiment_slo_errors', Z=6, A=12)
 print(page['records'], page['source']['sha256'])
 
 # Limit the excitation energy range and return one parity from a density table.
-slice_ = r4.query('densities.bsk14_comb', Z=26, A=56,
-                  energy=[0.0, 2.0], parity='positive')
+slice_ = r4.query('densities.bsk14_comb', Z=26, A=57,
+                  energy=[0.0, 2.0], parity='positive', spin='3/2')
 ```
 
 Use the canonical dataset IDs returned by `list_datasets()`. Partitioned
@@ -64,11 +64,15 @@ known source. The discovery states are `available`, `missing_file`, and
 `record_not_found`. Missing values reported by a source reader remain null.
 The preview covers selected datasets in all seven sections. Continue to use
 the section loaders for datasets outside this catalog.
+For D1M and SMLO ZIP distributions, the query loads only the requested
+archive member and reports the member name and checksum. Use
+`gamma.d1m_e1` and `gamma.d1m_m1` to select multipolarity explicitly.
 
 ```sh
 riplpy --path /path/to/RIPL-4 doctor
 riplpy --path /path/to/RIPL-4 catalog --section masses
 riplpy --path /path/to/RIPL-4 query masses.ame20 --z 82 --a 208 --field Mexp
+riplpy --path /path/to/RIPL-4 query masses.ame20 --z 82 --limit 25 --jsonl
 riplpy tool-schemas
 ```
 

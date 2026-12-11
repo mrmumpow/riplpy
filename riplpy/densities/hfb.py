@@ -27,6 +27,7 @@ Examples:
 
 # OS
 import os as _os
+import re as _re
 
 # Dataclasses
 from dataclasses import dataclass as _dataclass
@@ -125,7 +126,8 @@ def read_ascii_file(fpath: str) -> dict:
                     'Ncumul': [],  # Cumulative level count
                     'rho_obs': [], # Observed level density
                     'rho_tot': [], # Total level density
-                    'rho_J': []    # Spin-dependent densities (list of lists)
+                    'rho_J': [],   # Spin-dependent densities (list of lists)
+                    'spin_labels': [],
                 }
                 in_data_section = False
                 continue
@@ -134,6 +136,8 @@ def read_ascii_file(fpath: str) -> dict:
             if line_stripped.startswith('*'):
                 continue
             if 'U[MeV]' in line_stripped or 'RHOTOT' in line_stripped:
+                if current_data is not None:
+                    current_data['spin_labels'] = _re.findall(r'\bJ=\s*(\d+(?:/2)?)', line)
                 in_data_section = True
                 continue
 
@@ -195,6 +199,7 @@ class ParityData:
     rho_obs: list = _field(default_factory=list)
     rho_tot: list = _field(default_factory=list)
     rho_J: list = _field(default_factory=list)
+    spin_labels: list = _field(default_factory=list)
 
     # Field descriptions for help/info display
     _field_info: _ClassVar[dict] = {
@@ -204,6 +209,7 @@ class ParityData:
         'rho_obs': 'Observed level density [MeV^-1]',
         'rho_tot': 'Total level density [MeV^-1]',
         'rho_J': 'Spin-dependent level densities [MeV^-1]',
+        'spin_labels': 'Spin labels as printed in the source columns',
     }
 
     @classmethod
@@ -217,7 +223,8 @@ class ParityData:
             Ncumul=data.get('Ncumul', []),
             rho_obs=data.get('rho_obs', []),
             rho_tot=data.get('rho_tot', []),
-            rho_J=data.get('rho_J', [])
+            rho_J=data.get('rho_J', []),
+            spin_labels=data.get('spin_labels', []),
         )
 
     def get_density_at_energy(self, energy: float) -> dict:
@@ -326,8 +333,9 @@ def _write_parity_block(fp, Z: int, A: int, symbol: str, parity_data: "ParityDat
 
     # Write column header
     header_cols = " U[MeV]  T[MeV]  NCUMUL   RHOOBS   RHOTOT"
-    for j in range(MAX_SPIN):
-        header_cols += f"     J={j:02d}"
+    labels = parity_data.spin_labels or [f'{j:02d}' for j in range(MAX_SPIN)]
+    for label in labels:
+        header_cols += f"     J={label}"
     fp.write(header_cols + "\n")
 
     # Write data lines
@@ -340,10 +348,10 @@ def _write_parity_block(fp, Z: int, A: int, symbol: str, parity_data: "ParityDat
             for rho in parity_data.rho_J[i]:
                 line += f"{rho:10.2E}"
             # Pad with zeros if needed
-            for _ in range(MAX_SPIN - len(parity_data.rho_J[i])):
+            for _ in range(len(labels) - len(parity_data.rho_J[i])):
                 line += f"{0.0:10.2E}"
         else:
-            for _ in range(MAX_SPIN):
+            for _ in labels:
                 line += f"{0.0:10.2E}"
 
         fp.write(line + "\n")

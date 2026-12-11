@@ -19,6 +19,8 @@ _QUERY = {
     'energy': {'type': 'array', 'items': {'type': 'number'}, 'minItems': 2, 'maxItems': 2,
                'description': 'Inclusive excitation energy bounds in MeV for supported tables.'},
     'parity': {'type': 'string', 'enum': ['positive', 'negative']},
+    'spin': {'type': 'string', 'pattern': r'^\d+(?:/2)?$',
+             'description': 'A tabulated spin, e.g. 2 or 3/2.'},
     'expected_sha256': {'type': 'string', 'pattern': '^[0-9a-f]{64}$',
                         'description': 'Require the source checksum from an earlier result.'},
 }

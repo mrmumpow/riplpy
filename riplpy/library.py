@@ -1,11 +1,14 @@
 """Release-scoped discovery and queries over existing RIPL readers."""
 
 from dataclasses import dataclass, fields
+from fractions import Fraction
 from functools import lru_cache
 from hashlib import sha256
 from itertools import islice
 from math import isfinite
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import BadZipFile, ZipFile
 import re
 
 from . import config
@@ -30,6 +33,8 @@ class _Dataset:
     key: str = 'nuclide'
     model3: str | None = None
     model4: str | None = None
+    archive4: str | None = None
+    member4: str | None = None
 
     def paths(self, release: str) -> tuple[str, ...]:
         return self.paths3 if release == 'ripl3' else self.paths4
@@ -40,6 +45,13 @@ def _table(parser, key, *, ripl3=True, ripl4=True, flat=False, record_key='nucli
     legacy = config.RIPL3_DATA_FILES.get(key, modern)
     modern_paths = (str(Path(modern).parent.parent / Path(modern).name), modern) if flat else (modern,)
     return _Dataset(parser, (legacy,) if ripl3 else (), modern_paths if ripl4 else (), record_key)
+
+
+def _gamma_archive(parser, directory, filename):
+    return _Dataset(
+        parser, (), (f'gamma/{directory}/{filename}',),
+        archive4=f'gamma/{directory}.zip', member4=f'{directory}/{filename}',
+    )
 
 
 _DATASETS = {
@@ -97,6 +109,14 @@ _DATASETS = {
     'gamma.experiment_smlo': _table(gamma.exp.SMLO_Database, 'gdr_parameters_recommended_exp_smlo', ripl3=False, flat=True),
     'gamma.experiment_systematics_slo': _table(gamma.systematics.Database, 'gdr_parameters_systematics_slo', ripl3=False, flat=True),
     'gamma.experiment_systematics_smlo': _table(gamma.systematics.Database, 'gdr_parameters_systematics_smlo', ripl3=False, flat=True),
+    'gamma.gsf': _Dataset(gamma.gsf.Database, (config.RIPL3_DATA_FILES['gsf_data'],), ()),
+    'gamma.d1m_e1': _gamma_archive(gamma.d1m.Database, 'd1m', 'z{Z:03d}_e1'),
+    'gamma.d1m_m1': _gamma_archive(gamma.d1m.Database, 'd1m', 'z{Z:03d}_m1'),
+    'gamma.smlo_e1': _gamma_archive(
+        gamma.smlo_e1.Database, 'smlo_E1', 'fe1_the_{Z:03d}_{A:03d}_photoabs_h_SMLO.dat'
+    ),
+    'gamma.smlo_m1': _gamma_archive(gamma.smlo_m1.Database, 'smlo_M1', 'z{Z:03d}_m1'),
+    'gamma.tlo': _Dataset(gamma.tlo.Database, (), ('gamma/tlo/FE1_z{Z:03d}.dat',)),
     'optical.index': _table(optical.index.read_index, 'om_index', record_key='integer'),
     'optical.deformations': _table(optical.deformations.read_deformations, 'om_deformations', record_key='compound'),
     'optical.references': _table(optical.references.read_references, 'om_references', record_key='integer'),
@@ -107,6 +127,7 @@ _DATASETS = {
 # Optical readers construct their databases in a function. Keep their schema
 # declarations here so discovery never has to load an example record.
 _ENTRY_TYPES = {
+    gamma.gsf.Database: gamma.gsf.PacketEntry,
     optical.index.read_index: optical.index.IndexEntry,
     optical.deformations.read_deformations: optical.deformations.DeformationEntry,
     optical.references.read_references: optical.references.Reference,
@@ -117,11 +138,15 @@ def _schema(spec):
     entry = _ENTRY_TYPES.get(spec.parser) or getattr(spec.parser, 'entry', None)
     descriptions = getattr(entry, '_field_info', {})
     result = {}
-    for field in fields(entry):
-        description = descriptions.get(field.name, '')
+    field_types = (
+        {field.name: getattr(field.type, '__name__', str(field.type)) for field in fields(entry)}
+        if hasattr(entry, '__dataclass_fields__') else dict.fromkeys(descriptions, 'packet')
+    )
+    for name, field_type in field_types.items():
+        description = descriptions.get(name, '')
         unit = re.search(r'\[([^\[\]]+)\]$', description)
-        result[field.name] = {
-            'type': getattr(field.type, '__name__', str(field.type)),
+        result[name] = {
+            'type': field_type,
             'description': description,
             'unit': unit.group(1) if unit else None,
         }
@@ -129,19 +154,44 @@ def _schema(spec):
 
 
 @lru_cache(maxsize=32)
-def _load_file(parser, path, signature):
+def _load_file(parser, path, signature, member=None):
+    if member is None:
+        db, digest = _parse_file(parser, path)
+    else:
+        # Use the member's basename because several readers determine the
+        # format and multipolarity from it. No archive paths are extracted.
+        with ZipFile(path) as archive, TemporaryDirectory() as directory:
+            try:
+                info = archive.getinfo(member)
+            except KeyError as exc:
+                raise QueryError('missing_file', f'Archive member {member} is missing.') from exc
+            if info.file_size > 64 * 1024 * 1024:
+                raise QueryError('source_too_large', f'Archive member {member} exceeds 64 MiB.')
+            payload = archive.read(info)
+            staged = Path(directory) / Path(member).name
+            staged.write_bytes(payload)
+            db = _parse_database(parser, staged)
+            digest = sha256(payload).hexdigest()
+    if _signature(path) != signature:
+        raise QueryError('source_changed', f'Source changed while loading {path.name}.')
+    return db, digest
+
+
+def _parse_database(parser, path):
     if isinstance(parser, type):
         db = parser()
         db.load(str(path))
-    else:
-        db = parser(str(path))
+        return db
+    return parser(str(path))
+
+
+def _parse_file(parser, path):
+    db = _parse_database(parser, path)
     with path.open('rb') as source:
         checksum = sha256()
         for chunk in iter(lambda: source.read(1024 * 1024), b''):
             checksum.update(chunk)
         digest = checksum.hexdigest()
-    if _signature(path) != signature:
-        raise QueryError('source_changed', f'Source changed while loading {path.name}.')
     return db, digest
 
 
@@ -150,21 +200,38 @@ def _signature(path):
     return stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
-def _serialize(db, key, entry, selected, energy, parity):
+def _serialize(db, key, entry, selected, energy, parity, spin):
     record = db._export_mapping(key, entry)
-    if energy is not None or parity is not None:
+    if 'U' in record and energy is not None:
+        lo, hi = energy
+        indices = [i for i, u in enumerate(record['U']) if lo <= u <= hi]
+        for name in ('U', 'fE1', 'fE1_T', 'fM1', 'fM1_T'):
+            if name in record:
+                record[name] = [record[name][i] for i in indices]
+    if energy is not None or parity is not None or spin is not None:
         for name in ('positive_parity', 'negative_parity'):
             block = record.get(name)
             if parity is not None and name != f'{parity}_parity':
                 record.pop(name, None)
-            elif block is not None and energy is not None:
-                block = db._entry_as_mapping(block)
-                lo, hi = energy
-                indices = [i for i, u in enumerate(block['U']) if lo <= u <= hi]
-                record[name] = {
-                    field: [values[i] for i in indices] if values else []
-                    for field, values in block.items()
-                }
+            elif block is not None:
+                block = dict(db._entry_as_mapping(block))
+                if energy is not None:
+                    lo, hi = energy
+                    indices = [i for i, u in enumerate(block['U']) if lo <= u <= hi]
+                    for field in ('U', 'T', 'Ncumul', 'rho_obs', 'rho_tot', 'rho_J'):
+                        values = block[field]
+                        block[field] = [values[i] for i in indices] if values else []
+                if spin is not None:
+                    labels = block['spin_labels']
+                    if not labels:
+                        raise QueryError('spin_labels_missing', 'Source does not identify its spin columns.')
+                    positions = [i for i, label in enumerate(labels) if Fraction(label) == spin]
+                    if not positions:
+                        raise QueryError('record_not_found', 'Requested spin is not tabulated.')
+                    block['spin_labels'] = [labels[i] for i in positions]
+                    block['rho_J'] = [[row[i] if i < len(row) else None for i in positions]
+                                      for row in block['rho_J']]
+                record[name] = block
     if selected is not None:
         record = {name: value for name, value in record.items()
                   if name in selected or name in ('n', 'element', 'reference')}
@@ -212,22 +279,28 @@ class RiplLibrary:
         """Return fields, release coverage and local availability."""
         spec = self._spec(dataset)
         patterns = spec.paths(self.release)
-        partitioned = any('{Z:' in p for p in patterns)
-        matches = any(any(f.is_file() for f in self.path.glob(p.replace('{Z:03d}', '[0-9][0-9][0-9]')))
-                      if partitioned else (self.path / p).is_file() for p in patterns)
+        partitioned = 'A' if any('{A:' in p for p in patterns) else 'Z' if any('{Z:' in p for p in patterns) else None
+        matches = any(
+            any(f.is_file() for f in self.path.glob(re.sub(r'\{[ZA]:03d\}', '[0-9][0-9][0-9]', p)))
+            if partitioned else (self.path / p).is_file()
+            for p in patterns
+        )
+        if not matches and self.release == 'ripl4' and spec.archive4:
+            matches = (self.path / spec.archive4).is_file()
         status = 'available' if matches else 'missing_file' if patterns else 'not_in_release'
         schema = _schema(spec)
         return {
             'dataset': dataset, 'release': self.release, 'status': status,
             'releases': [r for r in ('ripl3', 'ripl4') if spec.paths(r)],
-            'key': spec.key, 'partitioned_by': 'Z' if partitioned else None,
-            'supports_energy_slice': 'positive_parity' in schema,
+            'key': spec.key, 'partitioned_by': partitioned,
+            'supports_energy_slice': 'positive_parity' in schema or 'U' in schema,
+            'supports_spin_slice': 'positive_parity' in schema,
             'fields': schema,
         }
 
     def query(self, dataset, *, Z=None, A=None, identifier=None, fields=None,
               all_fits=True, offset=0, limit=50, energy=None, parity=None,
-              expected_sha256=None):
+              expected_sha256=None, spin=None):
         """Return a page of records and a checksum of the selected source file."""
         from . import __version__
 
@@ -251,11 +324,15 @@ class RiplLibrary:
                 or (A is not None and spec.key == 'element')):
             raise QueryError('invalid_query', 'The lookup key does not match this dataset.')
         schema = _schema(spec)
-        if energy is not None or parity is not None:
-            if 'positive_parity' not in schema:
-                raise QueryError('invalid_query', 'This dataset does not support energy or parity slices.')
+        if energy is not None or parity is not None or spin is not None:
+            if 'positive_parity' not in schema and (spin is not None or parity is not None or 'U' not in schema):
+                raise QueryError('invalid_query', 'This dataset does not support the requested slice.')
             if parity not in (None, 'positive', 'negative'):
                 raise QueryError('invalid_query', 'Use positive or negative parity.')
+            if spin is not None:
+                if not isinstance(spin, str) or not re.fullmatch(r'\d+(?:/2)?', spin):
+                    raise QueryError('invalid_query', 'Specify spin as a string such as "2" or "3/2".')
+                spin = Fraction(spin)
             if energy is not None and (
                     not isinstance(energy, (list, tuple)) or len(energy) != 2
                     or any(type(v) not in (int, float) or not isfinite(v) for v in energy)
@@ -267,17 +344,25 @@ class RiplLibrary:
             raise QueryError('invalid_query', 'Select fields listed by describe_dataset().')
         if any('{Z:' in p for p in patterns) and Z is None:
             raise QueryError('invalid_query', 'This dataset requires Z to select an element file.')
+        if any('{A:' in p for p in patterns) and A is None:
+            raise QueryError('invalid_query', 'This dataset also requires A to select a nuclide file.')
 
-        paths = [self.path / pattern.format(Z=Z) for pattern in patterns]
+        paths = [self.path / pattern.format(Z=Z, A=A) for pattern in patterns]
         path = next((p for p in paths if p.is_file()), None)
+        member = None
+        if path is None and self.release == 'ripl4' and spec.archive4:
+            archive = self.path / spec.archive4
+            if archive.is_file():
+                path = archive
+                member = spec.member4.format(Z=Z, A=A)
         if path is None:
             raise QueryError('missing_file', f'No source file for {dataset} in this installation.')
 
         try:
-            db, digest = _load_file(spec.parser, path, _signature(path))
+            db, digest = _load_file(spec.parser, path, _signature(path), member)
         except FileNotFoundError as exc:
             raise QueryError('missing_file', f'Source file for {dataset} is missing.') from exc
-        except (OSError, ValueError, TypeError, IndexError) as exc:
+        except (OSError, ValueError, TypeError, IndexError, BadZipFile) as exc:
             raise QueryError('source_unreadable', f'Could not read source file for {dataset}.') from exc
         if expected_sha256 is not None and digest != expected_sha256:
             raise QueryError('source_changed', f'Source checksum for {dataset} does not match.')
@@ -306,7 +391,7 @@ class RiplLibrary:
         model = spec.model3 if self.release == 'ripl3' else spec.model4
         return {
             'schema_version': '0.9-preview',
-            'records': [_serialize(db, key, entry, fields, energy, parity)
+            'records': [_serialize(db, key, entry, fields, energy, parity, spin)
                         for key, entry in page[:limit]],
             'next_offset': offset + limit if len(page) > limit else None,
             'units': {name: field['unit'] for name, field in schema.items()
@@ -315,8 +400,19 @@ class RiplLibrary:
                 'dataset': dataset, 'release': self.release, 'riplpy_version': __version__,
                 'model': model or dataset.split('.', 1)[1],
                 'file': path.relative_to(self.path).as_posix(), 'sha256': digest,
+                **({'member': member} if member is not None else {}),
             },
         }
+
+    def iter_pages(self, dataset, **query):
+        """Yield query pages and keep the selected source fixed throughout."""
+        while True:
+            page = self.query(dataset, **query)
+            yield page
+            if page['next_offset'] is None:
+                return
+            query['offset'] = page['next_offset']
+            query['expected_sha256'] = page['source']['sha256']
 
     def get_records(self, dataset, nuclides, *, fields=None, all_fits=True, limit=50):
         """Look up a bounded batch, keeping successes and per-nuclide errors."""

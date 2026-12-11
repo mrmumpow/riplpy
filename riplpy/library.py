@@ -1,0 +1,337 @@
+"""Release-scoped discovery and queries over existing RIPL readers."""
+
+from dataclasses import dataclass, fields
+from functools import lru_cache
+from hashlib import sha256
+from itertools import islice
+from math import isfinite
+from pathlib import Path
+import re
+
+from . import config
+from .collections import Nuclide
+from .exceptions import RIPLPyError
+from . import densities, fission, gamma, levels, masses, optical, resonances
+
+
+class QueryError(RIPLPyError):
+    """A query failure with a machine-readable code."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class _Dataset:
+    parser: object
+    paths3: tuple[str, ...]
+    paths4: tuple[str, ...]
+    key: str = 'nuclide'
+    model3: str | None = None
+    model4: str | None = None
+
+    def paths(self, release: str) -> tuple[str, ...]:
+        return self.paths3 if release == 'ripl3' else self.paths4
+
+
+def _table(parser, key, *, ripl3=True, ripl4=True, flat=False, record_key='nuclide'):
+    modern = config.DATA_FILES[key]
+    legacy = config.RIPL3_DATA_FILES.get(key, modern)
+    modern_paths = (str(Path(modern).parent.parent / Path(modern).name), modern) if flat else (modern,)
+    return _Dataset(parser, (legacy,) if ripl3 else (), modern_paths if ripl4 else (), record_key)
+
+
+_DATASETS = {
+    'masses.ame20': _table(masses.ame20.Database, 'mass_ame20', ripl3=False),
+    'masses.frdm1995': _table(masses.frdm95.Database, 'mass_frdm95', ripl4=False),
+    'masses.frdm2012': _table(masses.frdm12.Database, 'mass_frdm12', ripl3=False),
+    'masses.hfb14': _table(masses.hfb14.Database, 'mass_hfb14', ripl4=False),
+    'masses.hfb27': _table(masses.hfb27.Database, 'mass_hfb27', ripl3=False),
+    'masses.bskg3': _table(masses.bskg3.Database, 'mass_bskg3', ripl3=False),
+    'masses.d1m': _table(masses.d1m.Database, 'mass_d1m', ripl3=False),
+    'masses.ws4': _table(masses.ws4.Database, 'mass_ws4', ripl3=False),
+    'masses.natab': _table(masses.ab.Database, 'abundances'),
+    'masses.deformations': _table(masses.deformations.Database, 'deformations_gs_exp', ripl3=False),
+    'levels.constant_temperature': _table(levels.ct.Database, 'levels_param'),
+    'levels.discrete_levels': _table(levels.discrete.Database, 'discrete_levels'),
+    'resonances.swave': _table(resonances.swave.Database, 'resonances_swave'),
+    'resonances.pwave': _table(resonances.pwave.Database, 'resonances_pwave'),
+    'densities.bsfg': _table(densities.bsfg.Database, 'densities_bsfg', ripl4=False),
+    'densities.ct': _table(densities.ct.Database, 'densities_ct', ripl4=False),
+    'densities.egsm': _table(densities.egsm.Database, 'densities_egsm'),
+    'densities.egsm_norm': _table(densities.egsm_norm.Database, 'densities_egsm_norm', record_key='element'),
+    'densities.shellcorr_ms': _table(densities.shell_corr.MS_Database, 'densities_shellcor_ms'),
+    'densities.shellcorr_mk': _table(densities.shell_corr.MK_Database, 'densities_shellcor_mk', ripl4=False),
+    'densities.hfb': _Dataset(densities.hfb.Database, tuple(
+        path + '/z{Z:03d}.tab' for path in config.RIPL3_DATA_DIRS['densities_hfb']
+    ), ()),
+    **{
+        f'densities.{name}': _Dataset(
+            getattr(densities, name).Database, (),
+            tuple(path + '/z{Z:03d}.tab' for path in config.RIPL4_DATA_DIRS[f'densities_{name}']),
+        )
+        for name in ('bsk14_comb', 'bskg3_comb', 'qrpabe', 'thfb_comb')
+    },
+    'fission.empirical_barriers': _table(fission.empirical.Database, 'fission_barriers_empirical'),
+    'fission.empirical_barriers_new': _table(fission.empirical.Database, 'fission_barriers_empirical_new', ripl4=False),
+    'fission.hfb_barriers': _table(fission.hfb.Database, 'fission_barriers_hfb', ripl4=False),
+    'fission.bskg3_barriers': _table(fission.bskg3.Database, 'fission_barriers_bskg3', ripl3=False),
+    'fission.d1m_barriers': _table(fission.d1m.Database, 'fission_barriers_d1m', ripl3=False),
+    'fission.empire_barriers': _table(fission.empire.Database, 'fission_barriers_empire', ripl3=False),
+    'gamma.theory_gdr': _table(gamma.gdr.Database, 'gdr_parameters_theor', ripl4=False),
+    'gamma.legacy_experimental_gdr': _table(gamma.legacy_exp.Database, 'gdr_parameters_exp', ripl4=False),
+    'gamma.experiment_slo_errors': _Dataset(gamma.exp.SLO_Database, tuple(
+        config.RIPL3_DATA_FILES[key] for key in (
+            'gdr_parameters_errors_exp_slo', 'gdr_parameters_recommended_exp_slo_plain'
+        )), _table(gamma.exp.SLO_Database, 'gdr_parameters_errors_exp_slo', flat=True).paths4,
+        model3='SLO', model4='SLO'),
+    'gamma.experiment_mlo_errors': _Dataset(gamma.exp.SMLO_Database, tuple(
+        config.RIPL3_DATA_FILES[key] for key in (
+            'gdr_parameters_errors_exp_smlo', 'gdr_parameters_recommended_exp_smlo_plain'
+        )), (), model3='MLO'),
+    'gamma.experiment_smlo_errors': _Dataset(gamma.exp.SMLO_Database, (),
+        _table(gamma.exp.SMLO_Database, 'gdr_parameters_errors_exp_smlo', flat=True).paths4,
+        model4='SMLO'),
+    'gamma.experiment_slo': _table(gamma.exp.SLO_Database, 'gdr_parameters_recommended_exp_slo', ripl3=False, flat=True),
+    'gamma.experiment_smlo': _table(gamma.exp.SMLO_Database, 'gdr_parameters_recommended_exp_smlo', ripl3=False, flat=True),
+    'gamma.experiment_systematics_slo': _table(gamma.systematics.Database, 'gdr_parameters_systematics_slo', ripl3=False, flat=True),
+    'gamma.experiment_systematics_smlo': _table(gamma.systematics.Database, 'gdr_parameters_systematics_smlo', ripl3=False, flat=True),
+    'optical.index': _table(optical.index.read_index, 'om_index', record_key='integer'),
+    'optical.deformations': _table(optical.deformations.read_deformations, 'om_deformations', record_key='compound'),
+    'optical.references': _table(optical.references.read_references, 'om_references', record_key='integer'),
+    'optical.potentials': _table(optical.omp.OMPDatabase, 'om_parameter_u', record_key='integer'),
+}
+
+
+# Optical readers construct their databases in a function. Keep their schema
+# declarations here so discovery never has to load an example record.
+_ENTRY_TYPES = {
+    optical.index.read_index: optical.index.IndexEntry,
+    optical.deformations.read_deformations: optical.deformations.DeformationEntry,
+    optical.references.read_references: optical.references.Reference,
+}
+
+
+def _schema(spec):
+    entry = _ENTRY_TYPES.get(spec.parser) or getattr(spec.parser, 'entry', None)
+    descriptions = getattr(entry, '_field_info', {})
+    result = {}
+    for field in fields(entry):
+        description = descriptions.get(field.name, '')
+        unit = re.search(r'\[([^\[\]]+)\]$', description)
+        result[field.name] = {
+            'type': getattr(field.type, '__name__', str(field.type)),
+            'description': description,
+            'unit': unit.group(1) if unit else None,
+        }
+    return result
+
+
+@lru_cache(maxsize=32)
+def _load_file(parser, path, signature):
+    if isinstance(parser, type):
+        db = parser()
+        db.load(str(path))
+    else:
+        db = parser(str(path))
+    with path.open('rb') as source:
+        checksum = sha256()
+        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+            checksum.update(chunk)
+        digest = checksum.hexdigest()
+    if _signature(path) != signature:
+        raise QueryError('source_changed', f'Source changed while loading {path.name}.')
+    return db, digest
+
+
+def _signature(path):
+    stat = path.stat()
+    return stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def _serialize(db, key, entry, selected, energy, parity):
+    record = db._export_mapping(key, entry)
+    if energy is not None or parity is not None:
+        for name in ('positive_parity', 'negative_parity'):
+            block = record.get(name)
+            if parity is not None and name != f'{parity}_parity':
+                record.pop(name, None)
+            elif block is not None and energy is not None:
+                block = db._entry_as_mapping(block)
+                lo, hi = energy
+                indices = [i for i, u in enumerate(block['U']) if lo <= u <= hi]
+                record[name] = {
+                    field: [values[i] for i in indices] if values else []
+                    for field, values in block.items()
+                }
+    if selected is not None:
+        record = {name: value for name, value in record.items()
+                  if name in selected or name in ('n', 'element', 'reference')}
+    if isinstance(key, (int, tuple)):
+        record = {'key': key, **record}
+    return db._serialize_value(record)
+
+
+@dataclass(frozen=True)
+class RiplLibrary:
+    """An independent view of a RIPL installation, queried on demand."""
+
+    path: Path
+    release: str
+
+    @classmethod
+    def open(cls, path, version='auto'):
+        """Open a directory without loading data or changing global settings."""
+        root = Path(path).expanduser().absolute()
+        if not root.is_dir():
+            raise QueryError('invalid_installation', f'RIPL directory does not exist: {root}')
+        release = config._normalize_version(version) or config.detect_version(root)
+        if release is None:
+            raise QueryError('unknown_release', 'Cannot detect the release. Specify ripl3 or ripl4.')
+        return cls(root, release)
+
+    def _spec(self, dataset):
+        if not isinstance(dataset, str):
+            raise QueryError('invalid_query', 'Dataset ID must be a string.')
+        try:
+            return _DATASETS[dataset]
+        except KeyError:
+            raise QueryError('unknown_dataset', f'Unknown dataset: {dataset}') from None
+
+    def list_datasets(self, section=None):
+        """List catalog entries and local availability without parsing files."""
+        if section is not None and (
+                not isinstance(section, str)
+                or not any(name.startswith(section + '.') for name in _DATASETS)):
+            raise QueryError('unknown_section', f'Unknown section: {section}')
+        return [self.describe_dataset(name) for name in sorted(_DATASETS)
+                if section is None or name.startswith(section + '.')]
+
+    def describe_dataset(self, dataset):
+        """Return fields, release coverage and local availability."""
+        spec = self._spec(dataset)
+        patterns = spec.paths(self.release)
+        partitioned = any('{Z:' in p for p in patterns)
+        matches = any(any(f.is_file() for f in self.path.glob(p.replace('{Z:03d}', '[0-9][0-9][0-9]')))
+                      if partitioned else (self.path / p).is_file() for p in patterns)
+        status = 'available' if matches else 'missing_file' if patterns else 'not_in_release'
+        schema = _schema(spec)
+        return {
+            'dataset': dataset, 'release': self.release, 'status': status,
+            'releases': [r for r in ('ripl3', 'ripl4') if spec.paths(r)],
+            'key': spec.key, 'partitioned_by': 'Z' if partitioned else None,
+            'supports_energy_slice': 'positive_parity' in schema,
+            'fields': schema,
+        }
+
+    def query(self, dataset, *, Z=None, A=None, identifier=None, fields=None,
+              all_fits=True, offset=0, limit=50, energy=None, parity=None,
+              expected_sha256=None):
+        """Return a page of records and a checksum of the selected source file."""
+        from . import __version__
+
+        spec = self._spec(dataset)
+        patterns = spec.paths(self.release)
+        if not patterns:
+            raise QueryError('not_in_release', f'{dataset} is unavailable in {self.release}.')
+        if (type(offset) is not int or offset < 0 or
+                type(limit) is not int or not 1 <= limit <= 500):
+            raise QueryError('invalid_query', 'Use offset >= 0 and 1 <= limit <= 500.')
+        if type(all_fits) is not bool:
+            raise QueryError('invalid_query', 'all_fits must be a boolean.')
+        if expected_sha256 is not None and (
+                not isinstance(expected_sha256, str)
+                or re.fullmatch(r'[0-9a-f]{64}', expected_sha256) is None):
+            raise QueryError('invalid_query', 'Use a lowercase SHA-256 checksum.')
+        if (Z is not None and (type(Z) is not int or not 0 <= Z <= 118)
+                or A is not None and (type(A) is not int or Z is None or A < 0 or 0 < A < Z)
+                or identifier is not None and (type(identifier) is not int or spec.key != 'integer')
+                or (Z is not None and spec.key == 'integer')
+                or (A is not None and spec.key == 'element')):
+            raise QueryError('invalid_query', 'The lookup key does not match this dataset.')
+        schema = _schema(spec)
+        if energy is not None or parity is not None:
+            if 'positive_parity' not in schema:
+                raise QueryError('invalid_query', 'This dataset does not support energy or parity slices.')
+            if parity not in (None, 'positive', 'negative'):
+                raise QueryError('invalid_query', 'Use positive or negative parity.')
+            if energy is not None and (
+                    not isinstance(energy, (list, tuple)) or len(energy) != 2
+                    or any(type(v) not in (int, float) or not isfinite(v) for v in energy)
+                    or energy[0] > energy[1]):
+                raise QueryError('invalid_query', 'Energy must be an increasing pair in MeV.')
+        if fields is not None and (
+                not isinstance(fields, (list, tuple)) or
+                any(not isinstance(name, str) or name not in schema for name in fields)):
+            raise QueryError('invalid_query', 'Select fields listed by describe_dataset().')
+        if any('{Z:' in p for p in patterns) and Z is None:
+            raise QueryError('invalid_query', 'This dataset requires Z to select an element file.')
+
+        paths = [self.path / pattern.format(Z=Z) for pattern in patterns]
+        path = next((p for p in paths if p.is_file()), None)
+        if path is None:
+            raise QueryError('missing_file', f'No source file for {dataset} in this installation.')
+
+        try:
+            db, digest = _load_file(spec.parser, path, _signature(path))
+        except FileNotFoundError as exc:
+            raise QueryError('missing_file', f'Source file for {dataset} is missing.') from exc
+        except (OSError, ValueError, TypeError, IndexError) as exc:
+            raise QueryError('source_unreadable', f'Could not read source file for {dataset}.') from exc
+        if expected_sha256 is not None and digest != expected_sha256:
+            raise QueryError('source_changed', f'Source checksum for {dataset} does not match.')
+        if identifier is not None:
+            keys = [identifier] if identifier in db.data else []
+        elif A is not None and spec.key == 'nuclide':
+            nucleus = Nuclide(Z=Z, A=A)
+            keys = [nucleus] if nucleus in db.data else []
+        else:
+            keys = [key for key in db.data if
+                    (Z is None or getattr(key, 'Z', key[0] if isinstance(key, tuple) else None) == Z)
+                    and (A is None or (isinstance(key, tuple) and key[1] == A))]
+            keys.sort(key=lambda k: (k.Z, getattr(k, 'A', 0)) if hasattr(k, 'Z') else k)
+        if not keys and (A is not None or identifier is not None):
+            raise QueryError('record_not_found', f'No matching record in {dataset}.')
+
+        def matches():
+            for key in keys:
+                if all_fits and hasattr(db, 'get_fits'):
+                    yield from ((key, fit) for fit in db.get_fits(key))
+                else:
+                    value = db.data[key]
+                    yield from ((key, entry) for entry in value) if isinstance(value, list) else ((key, value),)
+
+        page = list(islice(matches(), offset, offset + limit + 1))
+        model = spec.model3 if self.release == 'ripl3' else spec.model4
+        return {
+            'schema_version': '0.9-preview',
+            'records': [_serialize(db, key, entry, fields, energy, parity)
+                        for key, entry in page[:limit]],
+            'next_offset': offset + limit if len(page) > limit else None,
+            'units': {name: field['unit'] for name, field in schema.items()
+                      if field['unit'] and (fields is None or name in fields)},
+            'source': {
+                'dataset': dataset, 'release': self.release, 'riplpy_version': __version__,
+                'model': model or dataset.split('.', 1)[1],
+                'file': path.relative_to(self.path).as_posix(), 'sha256': digest,
+            },
+        }
+
+    def get_records(self, dataset, nuclides, *, fields=None, all_fits=True, limit=50):
+        """Look up a bounded batch, keeping successes and per-nuclide errors."""
+        if not isinstance(nuclides, (list, tuple)) or not 1 <= len(nuclides) <= 50:
+            raise QueryError('invalid_query', 'Provide between 1 and 50 nuclides.')
+        if self._spec(dataset).key != 'nuclide':
+            raise QueryError('invalid_query', 'This dataset does not use nuclide keys.')
+        items = []
+        for nucleus in nuclides:
+            if (not isinstance(nucleus, dict) or set(nucleus) != {'Z', 'A'}
+                    or any(type(value) is not int for value in nucleus.values())):
+                raise QueryError('invalid_query', 'Each nuclide must specify Z and A.')
+            try:
+                page = self.query(dataset, **nucleus, fields=fields, all_fits=all_fits, limit=limit)
+                items.append({'nuclide': nucleus, 'result': page})
+            except QueryError as exc:
+                items.append({'nuclide': nucleus, 'error': {'code': exc.code, 'message': str(exc)}})
+        return items

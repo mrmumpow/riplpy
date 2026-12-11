@@ -1,0 +1,100 @@
+"""Regression tests for release-scoped queries and their agent interfaces."""
+
+import hashlib
+
+import pytest
+
+from riplpy import QueryError, RiplLibrary, config
+
+
+@pytest.fixture
+def libraries(tmp_path):
+    old = tmp_path / 'old'
+    new = tmp_path / 'new'
+    for root in (old, new):
+        (root / 'resonances').mkdir(parents=True)
+    (old / 'resonances/resonances0.dat').write_text(
+        ' 13 Al  27  2.5   7.725  5.50E+01  6.00E+00   2.30  1.30  1600  400  07I\n'
+    )
+    (new / 'resonances/resonances_L0.dat').touch()
+    return RiplLibrary.open(old), RiplLibrary.open(new)
+
+
+def test_library_discovery_is_independent_of_global_release(libraries, monkeypatch):
+    old, new = libraries
+    monkeypatch.setattr(config, '_ripl_version_override', 'ripl4')
+    assert old.release == 'ripl3'
+    assert new.release == 'ripl4'
+    assert old.describe_dataset('masses.ame20')['status'] == 'not_in_release'
+    info = new.describe_dataset('masses.ame20')
+    assert info['status'] == 'missing_file'
+    assert info['fields']['Mexp']['unit'] == 'MeV'
+    assert new.describe_dataset('resonances.swave')['status'] == 'available'
+    assert config.get_version() == 'ripl4'
+
+
+def test_library_query_preserves_fields_provenance_and_lookup_failures(libraries):
+    old, new = libraries
+    page = old.query('resonances.swave', Z=13, A=27, fields=['D', 'Str'])
+    assert page['records'][0]['D'] == pytest.approx(55_000)
+    assert page['records'][0]['Str'] == pytest.approx(2.3)
+    assert page['records'][0]['n']['A'] == 27
+    assert page['units']['D'] == 'eV'
+    source = page['source']
+    assert source['release'] == 'ripl3'
+    assert source['file'] == 'resonances/resonances0.dat'
+    assert source['sha256'] == hashlib.sha256((old.path / source['file']).read_bytes()).hexdigest()
+    assert not new.query('resonances.swave')['records']
+    assert old.query('resonances.swave', Z=13, A=27)['records'][0]['Str'] == 2.3
+    for lib, dataset, code in (
+        (old, 'resonances.swave', 'record_not_found'),
+        (old, 'masses.ame20', 'not_in_release'),
+        (new, 'masses.ame20', 'missing_file'),
+    ):
+        with pytest.raises(QueryError) as failure:
+            lib.query(dataset, Z=13, A=28)
+        assert failure.value.code == code
+
+
+def test_lazy_hfb_query_reads_only_requested_file(libraries):
+    old, _ = libraries
+    folder = old.path / 'densities/level-densities-hfb'
+    folder.mkdir(parents=True)
+    row = '   0.25  0.112  6.00E+00 4.93E+01 6.69E+02 0.00E+00\n'
+    (folder / 'z008.tab').write_text(
+        '*  Z=  8 A= 16: Positive-Parity Spin-dependent Level Density *\n'
+        ' U[MeV] T[MeV] NCUMUL RHOOBS RHOTOT J=0\n'
+        + row + row.replace('0.25', '0.50')
+    )
+    (folder / 'z009.tab').write_text('deliberately unreadable')
+    page = old.query('densities.hfb', Z=8, A=16, energy=[.3, .6], parity='positive')
+    entry = page['records'][0]
+    assert entry['positive_parity']['U'] == [.5]
+    assert 'negative_parity' not in entry
+    assert page['source']['file'].endswith('z008.tab')
+
+
+def test_compact_slo_query_keeps_duplicates_and_detects_source_changes(tmp_path):
+    directory = tmp_path / 'gamma'
+    directory.mkdir()
+    source = directory / 'gdr-parameters&errors-exp-SLO.dat'
+    source.write_text(
+        '# Z A El Reac E1 CS1 W1 E2 CS2 W2 E_{min}-E_{max} Ref\n'
+        ' 6 12 C 0 22.79 15.7 3.62 13.0 - 25.0 63Bur\n'
+        '          0.07 0.7 0.28\n'
+        ' 6 12 C 2 22.64 19.9 3.39 20.1 - 25.0 03Var\n'
+        '          0.09 0.8 0.42\n'
+    )
+    library = RiplLibrary.open(tmp_path)
+    dataset = 'gamma.experiment_slo_errors'
+    first = library.query(dataset, Z=6, A=12, limit=1)
+    digest = first['source']['sha256']
+    assert first['next_offset'] == 1
+    second = library.query(dataset, Z=6, A=12, offset=1, expected_sha256=digest)
+    assert second['records'][0]['reference'] == '03Var'
+    assert second['records'][0]['dCSp1'] == .8
+    assert second['next_offset'] is None
+    source.write_text(source.read_text().replace('19.9', '20.0'))
+    with pytest.raises(QueryError) as failure:
+        library.query(dataset, Z=6, A=12, expected_sha256=digest)
+    assert failure.value.code == 'source_changed'

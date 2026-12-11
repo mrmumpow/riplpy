@@ -153,6 +153,8 @@ def detect_version(path: str) -> str | None:
         os.path.join('gamma', 'gdr-parameters-exp.dat'),
         os.path.join('gamma', 'gdr-parameters-exp-SLO.dat'),
         os.path.join('gamma', 'gdr-parameters-exp-MLO.dat'),
+        os.path.join('gamma', 'gdr-parameters&errors-exp-SLO.dat'),
+        os.path.join('gamma', 'gdr-parameters&errors-exp-MLO.dat'),
     )
     if any(os.path.isfile(os.path.join(path, marker)) for marker in ripl3_markers):
         return 'ripl3'

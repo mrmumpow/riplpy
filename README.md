@@ -35,7 +35,7 @@ riplpy.load()
 riplpy.load('/path/to/RIPL-3', version='ripl3')
 ```
 
-## Release-scoped queries (0.9 preview)
+## Release-scoped queries
 
 Open each installation independently. Discovery reads the catalog and checks
 for local files. Queries load the selected table or element file on demand.
@@ -56,13 +56,13 @@ slice_ = r4.query('densities.bsk14_comb', Z=26, A=57,
 ```
 
 Use the canonical dataset IDs returned by `list_datasets()`. Partitioned
-datasets require `Z` to select the source file. Queries return source-relative
+datasets require `Z` or `Z` and `A` to select the source file. Queries return source-relative
 paths, checksums, model and release identifiers, and units where available.
 The `next_offset` and `expected_sha256` options let you page against a
 known source. The discovery states are `available`, `missing_file`, and
 `not_in_release`. A failed exact lookup raises a `QueryError` with code
 `record_not_found`. Missing values reported by a source reader remain null.
-The preview covers selected datasets in all seven sections. Continue to use
+The catalog covers selected datasets in all seven sections. Continue to use
 the section loaders for datasets outside this catalog.
 For D1M and SMLO ZIP distributions, the query loads only the requested
 archive member and reports the member name and checksum. Use
@@ -73,20 +73,73 @@ riplpy --path /path/to/RIPL-4 doctor
 riplpy --path /path/to/RIPL-4 catalog --section masses
 riplpy --path /path/to/RIPL-4 query masses.ame20 --z 82 --a 208 --field Mexp
 riplpy --path /path/to/RIPL-4 query masses.ame20 --z 82 --limit 25 --jsonl
+riplpy --path /path/to/RIPL-4 compare masses.ame20 masses.frdm2012 --z 82 --a 208
+riplpy schema
 riplpy tool-schemas
 ```
 
-For direct function calling, instantiate `riplpy.agent_tools.RiplTools(r4)`,
-pass `definitions()` to your agent framework, and dispatch a response's
-tool name and arguments with `call(name, arguments)`. The tool layer uses
-the same queries as Python and the CLI. It returns a structured result or
-an error and limits oversized responses.
+Each query page contains a manifest with the parameters and source
+identity. Save the `manifest` object as JSON and pass it to
+`riplpy --path /path/to/RIPL replay manifest.json` or to
+`RiplLibrary.replay(manifest)`. Replay checks the release, source path,
+archive member if present, and source checksum. A changed source fails with
+`source_changed`. Results record the RIPLpy version so you can also pin
+the reader version when reproducing a result.
 
-For MCP over stdio, install the local checkout with `pip install '.[mcp]'`
-and configure the client to run `riplpy-mcp --path /path/to/RIPL-4`. The
-preview provides `list_datasets`, `describe_dataset`, `get_records`, and
-`query_records` against the configured installation. The Python, CLI,
-and agent contracts in this section are experimental until stabilized.
+## Agent integrations
+
+For direct function calling, instantiate `riplpy.agent_tools.RiplTools(r4)`,
+pass `definitions()` to your agent framework, and dispatch a response's tool
+name and decoded arguments with `call(name, arguments)`. For OpenAI Responses
+or Anthropic Messages tool declarations, request `definitions('openai')` or
+`definitions('anthropic')`. These schemas are also available through
+`riplpy tool-schemas --format openai` and `--format anthropic`. The RIPLpy
+tool dispatcher runs locally and has no model provider dependency.
+
+```python
+from riplpy.agent_tools import RiplTools
+
+tools = RiplTools(r4, additional_libraries={'legacy': r3})
+result = tools.call('compare_records', {
+    'dataset': 'masses.frdm2012',
+    'other_dataset': 'masses.frdm1995',
+    'other_library': 'legacy',
+    'Z': 82, 'A': 208,
+    'fields': ['Mth'], 'other_fields': ['Mth'],
+})
+```
+
+For local MCP over stdio, install `riplpy[mcp]` or use
+`pip install '.[mcp]'` from a checkout. Register the server with an absolute
+data path. For example:
+
+```sh
+codex mcp add riplpy -- riplpy-mcp --path /path/to/RIPL-4
+claude mcp add riplpy -- riplpy-mcp --path /path/to/RIPL-4
+```
+
+Use an absolute executable path if the client cannot find `riplpy-mcp`.
+Add `--library legacy=/path/to/RIPL-3` to the server command to enable
+cross-release comparisons. The server exposes the five shared tools and
+resources for the offline catalog, local availability, and configured
+library names. Tool calls only read configured installations.
+
+For agents that can run shell commands, use the
+[portable RIPL research skill](riplpy/skills/ripl-research/SKILL.md).
+`riplpy skill` prints the same instructions from an installed wheel.
+For retrieval or indexing, `riplpy schema` emits the offline catalog without
+requiring a RIPL installation. Use query tools for values and citations.
+
+### Compatibility contract
+
+Within the 1.x series, existing public library methods, CLI commands, and
+tool names stay available. The query result and replay manifest use their
+own `schema_version`. Future 1.x releases may add fields, tools, and datasets.
+Consumers should tolerate extra fields and check `schema_version` before
+replaying a manifest. RIPLpy preserves existing readers and writers through
+the section APIs. A tool call returns either `result` or an `error` object
+with a stable code. CLI data errors use JSON on stderr and exit with status
+1. Command syntax errors use argparse diagnostics and exit with status 2.
 
 ## Installation
 

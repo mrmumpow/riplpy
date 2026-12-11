@@ -1,12 +1,21 @@
 """Command-line entry points for library discovery and queries."""
 
 import argparse
+from importlib.resources import files
 import json
+from pathlib import Path
 import sys
 
 from . import __version__, config
 from .agent_tools import RiplTools
-from .library import QueryError, RiplLibrary
+from .library import QueryError, RiplLibrary, dataset_catalog
+
+
+def _json_result(result):
+    try:
+        return json.dumps(result, allow_nan=False)
+    except ValueError as exc:
+        raise QueryError('invalid_source_value', 'Source contains a value that cannot be represented in JSON.') from exc
 
 
 def main(argv=None):
@@ -34,12 +43,32 @@ def main(argv=None):
     query.add_argument('--offset', type=int, default=0)
     query.add_argument('--expected-sha256')
     query.add_argument('--primary-fit', dest='all_fits', action='store_false')
-    commands.add_parser('tool-schemas', help='Emit function-calling schemas without opening data')
+    compare = commands.add_parser('compare', help='Look up one nuclide in two datasets')
+    compare.add_argument('dataset')
+    compare.add_argument('other_dataset')
+    compare.add_argument('--z', type=int, dest='Z', required=True)
+    compare.add_argument('--a', type=int, dest='A', required=True)
+    compare.add_argument('--field', action='append', dest='fields')
+    compare.add_argument('--other-field', action='append', dest='other_fields')
+    compare.add_argument('--other-path')
+    compare.add_argument('--other-release', choices=('auto', 'ripl3', 'ripl4'), default='auto')
+    replay = commands.add_parser('replay', help='Run a saved query manifest against its original source')
+    replay.add_argument('manifest', type=Path)
+    commands.add_parser('schema', help='Emit the static dataset schema without opening data')
+    commands.add_parser('skill', help='Print the portable Agent Skill')
+    schemas = commands.add_parser('tool-schemas', help='Emit function-calling schemas without opening data')
+    schemas.add_argument('--format', choices=('portable', 'openai', 'anthropic'), default='portable')
     args = vars(parser.parse_args(argv))
     command, path, release = (args.pop(name) for name in ('command', 'path', 'release'))
     try:
         if command == 'tool-schemas':
-            result = RiplTools.definitions()
+            result = RiplTools.definitions(args['format'])
+        elif command == 'schema':
+            result = dataset_catalog()
+        elif command == 'skill':
+            print(files('riplpy').joinpath('skills/ripl-research/SKILL.md').read_text(encoding='utf-8'),
+                  end='')
+            return 0
         else:
             path = path or config.get_path()
             if not path:
@@ -55,17 +84,28 @@ def main(argv=None):
                 result = library.list_datasets(**args)
             elif command == 'describe':
                 result = library.describe_dataset(**args)
+            elif command == 'compare':
+                other_path = args.pop('other_path')
+                other_release = args.pop('other_release')
+                other = RiplLibrary.open(other_path, other_release) if other_path else None
+                result = library.compare_records(other=other, **args)
+            elif command == 'replay':
+                try:
+                    manifest = json.loads(args['manifest'].read_text(encoding='utf-8'))
+                except (OSError, ValueError) as exc:
+                    raise QueryError('invalid_manifest', 'Could not read the query manifest.') from exc
+                result = library.replay(manifest)
             elif args.pop('jsonl'):
                 for page in library.iter_pages(**args):
                     for record in page['records']:
-                        print(json.dumps({
+                        print(_json_result({
                             'schema_version': page['schema_version'],
                             'record': record, 'source': page['source'], 'units': page['units'],
-                        }, allow_nan=False))
+                        }))
                 return 0
             else:
                 result = library.query(**args)
-        print(json.dumps(result, allow_nan=False))
+        print(_json_result(result))
         return 0
     except QueryError as exc:
         print(json.dumps({'error': {'code': exc.code, 'message': str(exc)}}), file=sys.stderr)

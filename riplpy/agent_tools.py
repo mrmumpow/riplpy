@@ -1,4 +1,4 @@
-"""Provider-neutral tool definitions for the experimental RIPLpy query API."""
+"""Provider-neutral tool definitions for the RIPLpy query API."""
 
 from copy import deepcopy
 from inspect import signature
@@ -29,17 +29,35 @@ _QUERY = {
 class RiplTools:
     """Read-only agent tools bound to a library selected by the application."""
 
-    def __init__(self, library: RiplLibrary):
+    def __init__(self, library: RiplLibrary, *, additional_libraries=None):
         self.library = library
+        self._libraries = {'default': library, **(additional_libraries or {})}
+        if self._libraries['default'] is not library or not all(
+            isinstance(name, str) and name and isinstance(value, RiplLibrary)
+            for name, value in self._libraries.items()
+        ):
+            raise ValueError('Use named RiplLibrary instances. The default name is reserved.')
         self._handlers = {
             'list_datasets': library.list_datasets,
             'describe_dataset': library.describe_dataset,
             'get_records': library.get_records,
             'query_records': library.query,
+            'compare_records': self.compare_records,
         }
 
+    def compare_records(self, dataset, other_dataset, *, Z, A, other_library='default',
+                        fields=None, other_fields=None, limit=50):
+        """Compare against a library configured by the application."""
+        library = self._libraries.get(other_library) if isinstance(other_library, str) else None
+        if library is None:
+            raise QueryError('unknown_library', f'Unknown configured library: {other_library}')
+        return self.library.compare_records(
+            dataset, other_dataset, Z=Z, A=A, other=library, fields=fields,
+            other_fields=other_fields, limit=limit,
+        )
+
     @staticmethod
-    def definitions():
+    def definitions(provider='portable'):
         """Return portable tool names, descriptions and JSON parameter schemas."""
         tools = (
             ('list_datasets', 'Discover datasets and their availability for the configured release.',
@@ -55,14 +73,28 @@ class RiplTools:
               }}}, ['dataset', 'nuclides']),
             ('query_records', 'Query a page of RIPL records with provenance.',
              {'dataset': _DATASET, **_QUERY}, ['dataset']),
+            ('compare_records', 'Retrieve independently cited records from two datasets.',
+             {'dataset': _DATASET, 'other_dataset': _DATASET, 'Z': _Z, 'A': _A,
+              'fields': _FIELDS, 'other_fields': _FIELDS, 'limit': _LIMIT,
+              'other_library': {'type': 'string', 'description': 'A configured library name.'}},
+             ['dataset', 'other_dataset', 'Z', 'A']),
         )
-        return deepcopy([
+        definitions = deepcopy([
             {'name': name, 'description': description, 'parameters': {
                 'type': 'object', 'properties': properties, 'required': required,
                 'additionalProperties': False,
             }}
             for name, description, properties, required in tools
         ])
+        if provider == 'portable':
+            return definitions
+        if provider == 'openai':
+            return [{'type': 'function', **definition, 'strict': False}
+                    for definition in definitions]
+        if provider == 'anthropic':
+            return [{'name': item['name'], 'description': item['description'],
+                     'input_schema': item['parameters']} for item in definitions]
+        raise QueryError('invalid_arguments', 'Use portable, openai, or anthropic tool schemas.')
 
     def call(self, name: str, arguments: dict):
         """Dispatch a tool call and return an object containing a result or error."""

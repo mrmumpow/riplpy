@@ -51,3 +51,6 @@ version = { attr = "riplpy.__version__" }
 # auto-discovery.
 [tool.setuptools.packages.find]
 include = ["riplpy*"]
+
+[tool.setuptools.package-data]
+riplpy = ["skills/*/SKILL.md"]

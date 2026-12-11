@@ -60,11 +60,14 @@ jobs:
             exit 1
           fi
 
-      - name: Install the built wheel in a clean venv and import it
+      - name: Smoke test the installed wheel and agent assets
         run: |
           python -m venv /tmp/smoke
           /tmp/smoke/bin/pip install dist/*.whl
           /tmp/smoke/bin/python -c "import riplpy; print('imported', riplpy.__version__)"
+          /tmp/smoke/bin/riplpy schema > /tmp/riplpy-schema.json
+          /tmp/smoke/bin/riplpy tool-schemas --format contract > /tmp/riplpy-tools.json
+          /tmp/smoke/bin/riplpy skill > /tmp/riplpy-research-skill.md
 
       - uses: actions/upload-artifact@v4
         with:

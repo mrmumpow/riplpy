@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from . import __version__, config
-from .agent_tools import RiplTools
+from .agent_tools import RiplTools, TOOL_SCHEMA_FORMATS
 from .library import QueryError, RiplLibrary, dataset_catalog
 
 
@@ -59,12 +59,15 @@ def main(argv=None):
     commands.add_parser('schema', help='Emit the static dataset schema without opening data')
     commands.add_parser('skill', help='Print the portable Agent Skill')
     schemas = commands.add_parser('tool-schemas', help='Emit function-calling schemas without opening data')
-    schemas.add_argument('--format', choices=('portable', 'openai', 'anthropic'), default='portable')
+    schemas.add_argument('--format', choices=(*TOOL_SCHEMA_FORMATS, 'contract'), default='portable')
+    schemas.add_argument('--legacy-tool-names', action='store_true',
+                         help='Emit the original names instead of the qualified ripl_ names')
     args = vars(parser.parse_args(argv))
     command, path, release = (args.pop(name) for name in ('command', 'path', 'release'))
     try:
         if command == 'tool-schemas':
-            result = RiplTools.definitions(args['format'])
+            result = (RiplTools.contract() if args['format'] == 'contract' else
+                      RiplTools.definitions(args['format'], legacy_names=args['legacy_tool_names']))
         elif command == 'schema':
             result = dataset_catalog()
         elif command == 'skill':
@@ -99,10 +102,13 @@ def main(argv=None):
                 result = library.replay(manifest)
             elif args.pop('jsonl'):
                 for page in library.iter_pages(**args):
-                    for record in page['records']:
+                    citation = page['citation']
+                    locator = citation['locator']
+                    for record, record_locator in zip(page['records'], locator['records'], strict=True):
                         print(_json_result({
                             'schema_version': page['schema_version'],
                             'record': record, 'source': page['source'], 'units': page['units'],
+                            'citation': {**citation, 'locator': {**locator, 'records': [record_locator]}},
                         }))
                 return 0
             else:

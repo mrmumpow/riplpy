@@ -1,13 +1,21 @@
 """Provider-neutral tool definitions for the RIPLpy query API."""
 
 from copy import deepcopy
+from dataclasses import dataclass
 from inspect import signature
 import json
+from typing import Callable
 
 from .library import QueryError, RiplLibrary
 
 
-_DATASET = {'type': 'string', 'description': 'Canonical dataset ID from list_datasets.'}
+TOOL_CONTRACT_VERSION = '1.0'
+TOOL_SCHEMA_FORMATS = (
+    'portable', 'mcp', 'openai-responses', 'openai-chat-completions', 'anthropic', 'openai',
+)
+_MAX_RESULT_BYTES = 262144
+
+_DATASET = {'type': 'string', 'description': 'Canonical dataset ID from the dataset listing.'}
 _Z = {'type': 'integer', 'minimum': 0, 'maximum': 118}
 _A = {'type': 'integer', 'minimum': 0, 'description': 'Mass number. Use 0 for natural composition.'}
 _N = {'type': 'integer', 'minimum': 0, 'description': 'Neutron number.'}
@@ -43,6 +51,95 @@ _QUERY = {
 }
 
 
+def _object_schema(properties, required):
+    return {
+        'type': 'object', 'properties': properties, 'required': required,
+        'additionalProperties': False,
+    }
+
+
+_ERROR = _object_schema({'code': {'type': 'string'}, 'message': {'type': 'string'}},
+                        ['code', 'message'])
+_PAGE_PROPERTIES = {
+    'schema_version': {'type': 'string'},
+    'records': {'type': 'array', 'items': {'type': 'object'}},
+    'next_offset': {'type': ['integer', 'null'], 'minimum': 0},
+    'units': {'type': 'object', 'additionalProperties': {'type': 'string'}},
+    'source': {'type': 'object'},
+    'citation': {'type': 'object'},
+    'manifest': {'type': 'object'},
+}
+_PAGE = {'type': 'object', 'properties': _PAGE_PROPERTIES, 'required': list(_PAGE_PROPERTIES)}
+_DATASET_DESCRIPTION = {
+    'type': 'object', 'required': ['dataset', 'release', 'status'],
+    'properties': {
+        'dataset': {'type': 'string'}, 'release': {'type': 'string'}, 'status': {'type': 'string'},
+    },
+}
+
+
+@dataclass(frozen=True)
+class _Tool:
+    alias: str
+    handler: Callable
+    description: str
+    input_schema: dict
+    result_schema: dict
+
+    @property
+    def name(self):
+        return f'ripl_{self.alias}'
+
+    def output_schema(self):
+        return _object_schema({'result': self.result_schema}, ['result'])
+
+
+_TOOLS = (
+    _Tool('list_datasets', lambda tools: tools.library.list_datasets,
+          'Discover datasets and their availability for the configured release.',
+          _object_schema({'section': {'type': 'string'}}, []),
+          {'type': 'array', 'items': _DATASET_DESCRIPTION}),
+    _Tool('describe_dataset', lambda tools: tools.library.describe_dataset,
+          'Inspect a dataset schema, units and source availability.',
+          _object_schema({'dataset': _DATASET}, ['dataset']),
+          _DATASET_DESCRIPTION),
+    _Tool('get_records', lambda tools: tools.library.get_records,
+          'Look up a batch of nuclides and report failures per nuclide.',
+          _object_schema({
+              'dataset': _DATASET, 'fields': _FIELDS, 'limit': _LIMIT,
+              'all_fits': {'type': 'boolean'},
+              'nuclides': {'type': 'array', 'minItems': 1, 'maxItems': 50, 'items': _NUCLIDE},
+          }, ['dataset', 'nuclides']),
+          {'type': 'array', 'items': {
+              'type': 'object',
+              'properties': {'nuclide': {'type': 'object'}, 'result': _PAGE, 'error': _ERROR},
+              'required': ['nuclide'],
+              'oneOf': [{'required': ['result']}, {'required': ['error']}],
+          }}),
+    _Tool('query_records', lambda tools: tools.library.query,
+          'Query a page of RIPL records with provenance.',
+          _object_schema({'dataset': _DATASET, **_QUERY}, ['dataset']),
+          _PAGE),
+    _Tool('compare_records', lambda tools: tools.compare_records,
+          'Retrieve independently cited records using nuclide or Z and A.',
+          {
+              **_object_schema({
+                  'dataset': _DATASET, 'other_dataset': _DATASET, 'Z': _Z, 'A': _A,
+                  'nuclide': _NUCLIDE, 'fields': _FIELDS, 'other_fields': _FIELDS, 'limit': _LIMIT,
+                  'other_library': {'type': 'string', 'description': 'A configured library name.'},
+              }, ['dataset', 'other_dataset']),
+              'oneOf': [
+                  {'required': ['nuclide'], 'not': {'anyOf': [{'required': ['Z']},
+                                                             {'required': ['A']}]}},
+                  {'required': ['Z', 'A'], 'not': {'required': ['nuclide']}},
+              ],
+          },
+          {'type': 'object', 'required': ['left', 'right'], 'properties': {
+              'left': _PAGE, 'right': _PAGE,
+          }}),
+)
+
+
 class RiplTools:
     """Read-only agent tools bound to a library selected by the application."""
 
@@ -54,13 +151,10 @@ class RiplTools:
             for name, value in self._libraries.items()
         ):
             raise ValueError('Use named RiplLibrary instances. The default name is reserved.')
-        self._handlers = {
-            'list_datasets': library.list_datasets,
-            'describe_dataset': library.describe_dataset,
-            'get_records': library.get_records,
-            'query_records': library.query,
-            'compare_records': self.compare_records,
-        }
+        self._handlers = {}
+        for tool in _TOOLS:
+            handler = tool.handler(self)
+            self._handlers[tool.name] = self._handlers[tool.alias] = handler
 
     def compare_records(self, dataset, other_dataset, *, Z=None, A=None, nuclide=None,
                         other_library='default',
@@ -75,42 +169,43 @@ class RiplTools:
         )
 
     @staticmethod
-    def definitions(provider='portable'):
-        """Return portable tool names, descriptions and JSON parameter schemas."""
-        tools = (
-            ('list_datasets', 'Discover datasets and their availability for the configured release.',
-             {'section': {'type': 'string'}}, []),
-            ('describe_dataset', 'Inspect a dataset schema, units and source availability.',
-             {'dataset': _DATASET}, ['dataset']),
-            ('get_records', 'Look up a batch of nuclides and report failures per nuclide.',
-             {'dataset': _DATASET, 'fields': _FIELDS, 'limit': _LIMIT,
-              'all_fits': {'type': 'boolean'},
-              'nuclides': {'type': 'array', 'minItems': 1, 'maxItems': 50,
-                           'items': _NUCLIDE}}, ['dataset', 'nuclides']),
-            ('query_records', 'Query a page of RIPL records with provenance.',
-             {'dataset': _DATASET, **_QUERY}, ['dataset']),
-            ('compare_records', 'Retrieve independently cited records using nuclide or Z and A.',
-             {'dataset': _DATASET, 'other_dataset': _DATASET, 'Z': _Z, 'A': _A, 'nuclide': _NUCLIDE,
-              'fields': _FIELDS, 'other_fields': _FIELDS, 'limit': _LIMIT,
-              'other_library': {'type': 'string', 'description': 'A configured library name.'}},
-             ['dataset', 'other_dataset']),
-        )
-        definitions = deepcopy([
-            {'name': name, 'description': description, 'parameters': {
-                'type': 'object', 'properties': properties, 'required': required,
-                'additionalProperties': False,
-            }}
-            for name, description, properties, required in tools
-        ])
-        if provider == 'portable':
-            return definitions
-        if provider == 'openai':
-            return [{'type': 'function', **definition, 'strict': False}
-                    for definition in definitions]
-        if provider == 'anthropic':
-            return [{'name': item['name'], 'description': item['description'],
-                     'input_schema': item['parameters']} for item in definitions]
-        raise QueryError('invalid_arguments', 'Use portable, openai, or anthropic tool schemas.')
+    def contract():
+        """Return the versioned, provider-neutral tool contract."""
+        return deepcopy({
+            'schema_version': TOOL_CONTRACT_VERSION,
+            'max_result_bytes': _MAX_RESULT_BYTES,
+            'error_schema': _object_schema({'error': _ERROR}, ['error']),
+            'tools': [
+                {'name': tool.name, 'aliases': [tool.alias], 'description': tool.description,
+                 'input_schema': tool.input_schema, 'output_schema': tool.output_schema()}
+                for tool in _TOOLS
+            ],
+        })
+
+    @staticmethod
+    def definitions(provider='portable', *, legacy_names=False):
+        """Return schemas for a provider using qualified names by default."""
+        if provider not in TOOL_SCHEMA_FORMATS:
+            raise QueryError('invalid_arguments',
+                             f'Choose a tool schema format from {", ".join(TOOL_SCHEMA_FORMATS)}.')
+        definitions = []
+        for tool in _TOOLS:
+            base = {'name': tool.alias if legacy_names else tool.name, 'description': tool.description}
+            portable = {**base, 'parameters': tool.input_schema}
+            if provider in ('openai-responses', 'openai'):
+                definition = {'type': 'function', **portable, 'strict': False}
+            elif provider == 'openai-chat-completions':
+                definition = {'type': 'function', 'function': {**portable, 'strict': False}}
+            elif provider == 'anthropic':
+                definition = {**base, 'input_schema': tool.input_schema}
+            elif provider == 'mcp':
+                definition = {**base, 'inputSchema': tool.input_schema,
+                              'outputSchema': tool.output_schema(),
+                              'annotations': {'readOnlyHint': True, 'openWorldHint': False}}
+            else:
+                definition = portable
+            definitions.append(definition)
+        return deepcopy(definitions)
 
     def call(self, name: str, arguments: dict):
         """Dispatch a tool call and return an object containing a result or error."""
@@ -127,10 +222,10 @@ class RiplTools:
             return {'error': {'code': exc.code, 'message': str(exc)}}
         try:
             size = len(json.dumps(result, allow_nan=False).encode('utf-8'))
-        except ValueError:
+        except (TypeError, ValueError):
             return {'error': {'code': 'invalid_source_value',
                               'message': 'Source contains a value that cannot be represented in JSON.'}}
-        if size > 262144:
+        if size > _MAX_RESULT_BYTES:
             return {'error': {'code': 'result_too_large',
                               'message': 'Request fewer records, fields, or a narrower energy slice.'}}
         return result

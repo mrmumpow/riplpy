@@ -87,29 +87,35 @@ riplpy schema
 riplpy tool-schemas
 ```
 
-Each query page contains a manifest with the parameters and source
-identity. Save the `manifest` object as JSON and pass it to
-`riplpy --path /path/to/RIPL replay manifest.json` or to
-`RiplLibrary.replay(manifest)`. Replay checks the release, source path,
-archive member if present, and source checksum. A changed source fails with
-`source_changed`. Results record the RIPLpy version so you can also pin
-the reader version when reproducing a result.
+Each query page contains a versioned `citation` with the RIPL release,
+dataset, model, source-relative filename, checksum, and native record keys.
+The checksum covers the source file or the named archive member. Repeated
+fits for one nuclide have zero-based occurrence numbers in source order.
+Comparisons include a citation for each side, and JSONL results cite
+each record individually.
+
+Save the `manifest` object as JSON and pass it to
+`riplpy --path /path/to/RIPL replay manifest.json` or
+`RiplLibrary.replay(manifest)`. It records the operation, normalized
+arguments, reader version, and citation. Replay verifies the cited source
+and record selection. Use the recorded reader version when you need to
+reproduce results with the same parser.
 
 ## Agent integrations
 
 For direct function calling, instantiate `riplpy.agent_tools.RiplTools(r4)`,
-pass `definitions()` to your agent framework, and dispatch a response's tool
-name and decoded arguments with `call(name, arguments)`. For OpenAI Responses
-or Anthropic Messages tool declarations, request `definitions('openai')` or
-`definitions('anthropic')`. These schemas are also available through
-`riplpy tool-schemas --format openai` and `--format anthropic`. The RIPLpy
-tool dispatcher runs locally and has no model provider dependency.
+pass `definitions()` to a framework that accepts portable tool declarations,
+and dispatch a response's tool name and decoded arguments with
+`call(name, arguments)`. Choose `openai-responses`, `openai-chat-completions`,
+or `anthropic` for provider-specific declarations. The same formats are
+available through `riplpy tool-schemas --format FORMAT`. The shorthand
+`openai` selects OpenAI Responses. The dispatcher runs locally.
 
 ```python
 from riplpy.agent_tools import RiplTools
 
 tools = RiplTools(r4, additional_libraries={'legacy': r3})
-result = tools.call('compare_records', {
+result = tools.call('ripl_compare_records', {
     'dataset': 'masses.frdm2012',
     'other_dataset': 'masses.frdm1995',
     'other_library': 'legacy',
@@ -129,9 +135,13 @@ claude mcp add riplpy -- riplpy-mcp --path /path/to/RIPL-4
 
 Use an absolute executable path if the client cannot find `riplpy-mcp`.
 Add `--library legacy=/path/to/RIPL-3` to the server command to enable
-cross-release comparisons. The server exposes the five shared tools and
-resources for the offline catalog, local availability, and configured
-library names. Tool calls only read configured installations.
+cross-release comparisons. MCP and the direct dispatcher use the same
+five tool definitions. The canonical names use the `ripl_` prefix, and
+previous names such as `query_records` still dispatch. Use
+`riplpy-mcp --legacy-tool-names` or `definitions(legacy_names=True)` if your
+client discovers tools by their previous names. Inspect the versioned
+contract with `riplpy tool-schemas --format contract` or the
+`riplpy://tools/contract` MCP resource.
 
 For agents that can run shell commands, use the
 [portable RIPL research skill](riplpy/skills/ripl-research/SKILL.md).

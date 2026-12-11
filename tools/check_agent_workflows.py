@@ -28,7 +28,7 @@ async def check(args):
     tools = RiplTools(new, additional_libraries={'legacy': old})
     cases = (
         (
-            'compare_records',
+            'ripl_compare_records',
             {'dataset': 'masses.frdm2012', 'other_dataset': 'masses.frdm1995',
              'other_library': 'legacy', 'Z': 82, 'A': 208,
              'fields': ['Mth'], 'other_fields': ['Mth']},
@@ -38,13 +38,13 @@ async def check(args):
                                 other=old, fields=['Mth'], other_fields=['Mth']),
         ),
         (
-            'query_records',
+            'ripl_query_records',
             {'dataset': 'gamma.experiment_slo_errors', 'Z': 82, 'A': 208},
             ['query', 'gamma.experiment_slo_errors', '--z', '82', '--a', '208'],
             new.query('gamma.experiment_slo_errors', Z=82, A=208),
         ),
         (
-            'query_records',
+            'ripl_query_records',
             {'dataset': 'densities.bsk14_comb', 'Z': 26, 'A': 57, 'parity': 'positive',
              'spin': '3/2', 'energy': [0.0, 2.0]},
             ['query', 'densities.bsk14_comb', '--z', '26', '--a', '57',
@@ -63,16 +63,27 @@ async def check(args):
     async with stdio_client(server) as (reader, writer):
         async with ClientSession(reader, writer) as client:
             await client.initialize()
+            discovered = {tool.name for tool in (await client.list_tools()).tools}
+            assert discovered == {tool['name'] for tool in tools.definitions()}
             for name, arguments, command, expected in cases:
                 assert python_cli(new.path, command) == expected
                 assert tools.call(name, arguments) == {'result': expected}
+                assert tools.call(name.removeprefix('ripl_'), arguments) == {'result': expected}
                 reply = await client.call_tool(name, arguments)
                 assert not reply.isError and reply.structuredContent == {'result': expected}
-                if name == 'compare_records':
+                if name == 'ripl_compare_records':
                     assert new.replay(expected['left']['manifest']) == expected['left']
                     assert old.replay(expected['right']['manifest']) == expected['right']
+                    pages = [expected['left'], expected['right']]
                 else:
                     assert new.replay(expected['manifest']) == expected
+                    pages = [expected]
+                for page in pages:
+                    citation = page['citation']
+                    assert citation == page['manifest']['citation']
+                    assert citation['source']['dataset'] == page['source']['dataset']
+                    assert citation['checksum']['digest'] == page['source']['sha256']
+                    assert len(citation['locator']['records']) == len(page['records'])
                 print(f"{name} {arguments['dataset']}: Python, CLI, function tools, MCP and replay agree")
 
     comparison, fits, density = [case[3] for case in cases]

@@ -9,16 +9,17 @@ from .agent_tools import RiplTools
 from .library import QueryError, RiplLibrary, dataset_catalog
 
 
-def create_server(library: RiplLibrary, *, additional_libraries=None):
+def create_server(library: RiplLibrary, *, additional_libraries=None, legacy_names=False):
     """Create a read-only server for one explicitly configured library."""
     from mcp.server import Server
-    from mcp.types import CallToolResult, Resource, TextContent, Tool, ToolAnnotations
+    from mcp.types import CallToolResult, Resource, TextContent, Tool
 
     tools = RiplTools(library, additional_libraries=additional_libraries)
     server = Server('riplpy', version=__version__)
 
     resources = {
         'riplpy://catalog/schema': ('Dataset schemas and release coverage', dataset_catalog),
+        'riplpy://tools/contract': ('Versioned RIPLpy tool contract', tools.contract),
         'riplpy://catalog/installation': (
             'Dataset availability in this installation',
             lambda: {'release': library.release, 'datasets': library.list_datasets()},
@@ -46,14 +47,7 @@ def create_server(library: RiplLibrary, *, additional_libraries=None):
 
     @server.list_tools()
     async def list_tools():
-        return [
-            Tool(name=tool['name'], description=tool['description'],
-                 inputSchema=tool['parameters'],
-                 outputSchema={'type': 'object', 'required': ['result'],
-                               'properties': {'result': {}}, 'additionalProperties': False},
-                 annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
-            for tool in tools.definitions()
-        ]
+        return [Tool(**tool) for tool in tools.definitions('mcp', legacy_names=legacy_names)]
 
     @server.call_tool(validate_input=False)
     async def call_tool(name, arguments):
@@ -67,10 +61,10 @@ def create_server(library: RiplLibrary, *, additional_libraries=None):
     return server
 
 
-async def _serve(library, additional_libraries):
+async def _serve(library, additional_libraries, *, legacy_names=False):
     from mcp.server.stdio import stdio_server
 
-    server = create_server(library, additional_libraries=additional_libraries)
+    server = create_server(library, additional_libraries=additional_libraries, legacy_names=legacy_names)
     async with stdio_server() as (reader, writer):
         await server.run(reader, writer, server.create_initialization_options())
 
@@ -81,6 +75,8 @@ def main(argv=None):
     parser.add_argument('--release', choices=('auto', 'ripl3', 'ripl4'), default='auto')
     parser.add_argument('--library', action='append', default=[], metavar='NAME=PATH',
                         help='Configure a named installation for cross-release comparisons')
+    parser.add_argument('--legacy-tool-names', action='store_true',
+                        help='Advertise the original names instead of the qualified ripl_ names')
     args = parser.parse_args(argv)
     try:
         import mcp  # noqa: F401
@@ -99,7 +95,7 @@ def main(argv=None):
             additional[name] = RiplLibrary.open(directory)
     except QueryError as exc:
         parser.error(str(exc))
-    asyncio.run(_serve(library, additional))
+    asyncio.run(_serve(library, additional, legacy_names=args.legacy_tool_names))
 
 
 if __name__ == '__main__':

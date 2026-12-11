@@ -2,7 +2,9 @@
 
 import json
 
-from riplpy.agent_tools import RiplTools
+import pytest
+
+from riplpy.agent_tools import RiplTools, TOOL_CONTRACT_VERSION
 from riplpy.cli import main
 from tests.test_library import libraries
 
@@ -12,6 +14,7 @@ def test_agent_and_cli_match_python_query(libraries, capsys):
     arguments = {'dataset': 'resonances.swave', 'Z': 13, 'A': 27}
     expected = old.query(**arguments)
     tools = RiplTools(old)
+    assert tools.call('ripl_query_records', arguments) == {'result': expected}
     assert tools.call('query_records', arguments) == {'result': expected}
     assert main(['--path', str(old.path), 'query', arguments['dataset'],
                  '--nuclide', '27-Al']) == 0
@@ -23,12 +26,11 @@ def test_agent_and_cli_match_python_query(libraries, capsys):
     assert batch[1]['error']['code'] == 'record_not_found'
 
 
-def test_mcp_stdio_matches_python_query(libraries):
+@pytest.mark.parametrize('legacy_names', [False, True])
+def test_mcp_stdio_matches_python_query(libraries, legacy_names):
     import asyncio
     import os
     import sys
-
-    import pytest
 
     mcp = pytest.importorskip('mcp')
     from mcp.client.stdio import stdio_client
@@ -36,33 +38,53 @@ def test_mcp_stdio_matches_python_query(libraries):
     old, _ = libraries
     args = {'dataset': 'resonances.swave', 'Z': 13, 'A': 27}
     expected = old.query(**args)
+    definitions = RiplTools.definitions('mcp', legacy_names=legacy_names)
+    prefix = '' if legacy_names else 'ripl_'
 
     async def request():
+        command = ['-m', 'riplpy.mcp_server', '--path', str(old.path)]
+        if legacy_names:
+            command.append('--legacy-tool-names')
         server = mcp.StdioServerParameters(
             command=sys.executable,
-            args=['-m', 'riplpy.mcp_server', '--path', str(old.path)],
+            args=command,
             env={**os.environ, 'RIPL_LOCATION': str(old.path)},
         )
         async with stdio_client(server) as (reader, writer):
             async with mcp.ClientSession(reader, writer) as client:
                 await client.initialize()
                 tools = await client.list_tools()
-                assert {tool.name for tool in tools.tools} == {
-                    'list_datasets', 'describe_dataset', 'get_records', 'query_records',
-                    'compare_records',
-                }
+                assert [tool.model_dump(by_alias=True, exclude_none=True)
+                        for tool in tools.tools] == definitions
                 resources = await client.list_resources()
-                assert 'riplpy://catalog/schema' in {str(item.uri) for item in resources.resources}
+                assert {'riplpy://catalog/schema', 'riplpy://tools/contract'} <= {
+                    str(item.uri) for item in resources.resources
+                }
                 contents = await client.read_resource('riplpy://catalog/schema')
                 assert json.loads(contents.contents[0].text)['schema_version'] == '1.0'
-                page = await client.call_tool('query_records', {
-                    'dataset': args['dataset'], 'nuclide': {'Z': 13, 'N': 14},
-                })
-                assert not page.isError
-                assert page.structuredContent == {'result': expected}
-                missing = await client.call_tool('query_records', {**args, 'A': 28})
-                assert missing.isError
-                assert missing.structuredContent['error']['code'] == 'record_not_found'
+                contents = await client.read_resource('riplpy://tools/contract')
+                assert json.loads(contents.contents[0].text) == RiplTools.contract()
+
+                cases = {
+                    'list_datasets': {'section': 'resonances'},
+                    'describe_dataset': {'dataset': args['dataset']},
+                    'get_records': {'dataset': args['dataset'], 'nuclides': ['Al-27', 'Al-28']},
+                    'query_records': {'dataset': args['dataset'], 'nuclide': {'Z': 13, 'N': 14}},
+                    'compare_records': {**args, 'other_dataset': args['dataset']},
+                }
+                dispatcher = RiplTools(old)
+                assert {tool.name for tool in tools.tools} == {prefix + name for name in cases}
+                for name, arguments in cases.items():
+                    result = await client.call_tool(prefix + name, arguments)
+                    assert not result.isError
+                    assert result.structuredContent == dispatcher.call(name, arguments)
+                for name in ('query_records', 'ripl_query_records'):
+                    page = await client.call_tool(name, args)
+                    assert not page.isError and page.structuredContent == {'result': expected}
+                    missing = await client.call_tool(name, {**args, 'A': 28})
+                    assert missing.isError
+                    assert missing.structuredContent == dispatcher.call(name, {**args, 'A': 28})
+                    assert missing.structuredContent['error']['code'] == 'record_not_found'
 
     asyncio.run(asyncio.wait_for(request(), timeout=15))
 
@@ -79,6 +101,12 @@ def test_cli_jsonl_streams_records_and_provenance(libraries, capsys):
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [line['record']['n']['A'] for line in lines] == [27, 31]
     assert lines[0]['source'] == lines[1]['source']
+    page = old.query('resonances.swave')
+    locator = page['citation']['locator']
+    for index, line in enumerate(lines):
+        assert line['citation'] == {
+            **page['citation'], 'locator': {**locator, 'records': [locator['records'][index]]},
+        }
 
 
 def test_python_function_tool_and_cli_compare_same_sources(libraries, capsys, tmp_path):
@@ -103,6 +131,23 @@ def test_python_function_tool_and_cli_compare_same_sources(libraries, capsys, tm
     assert json.loads(capsys.readouterr().out) == expected['right']
 
 
+@pytest.mark.parametrize('arguments,options', [
+    ({}, []),
+    ({'Z': 13}, ['--z', '13']),
+    ({'nuclide': 'Al-27', 'Z': 13}, ['--nuclide', 'Al-27', '--z', '13']),
+    ({'nuclide': 'Al-27', 'Z': 13, 'A': 27}, ['--nuclide', 'Al-27', '--z', '13', '--a', '27']),
+])
+def test_compare_rejects_missing_or_conflicting_selectors(libraries, capsys, arguments, options):
+    old, _ = libraries
+    dataset = 'resonances.swave'
+    tool = RiplTools(old).call('ripl_compare_records', {
+        'dataset': dataset, 'other_dataset': dataset, **arguments,
+    })
+    assert tool['error']['code'] == 'invalid_query'
+    assert main(['--path', str(old.path), 'compare', dataset, dataset, *options]) == 1
+    assert json.loads(capsys.readouterr().err) == tool
+
+
 def test_offline_catalog_and_skill_need_no_installation(capsys):
     assert main(['schema']) == 0
     catalog = json.loads(capsys.readouterr().out)
@@ -116,8 +161,6 @@ def test_mcp_stdio_supports_independent_json_rpc_client(libraries):
     import asyncio
     import os
     import sys
-
-    import pytest
 
     pytest.importorskip('mcp')
     old, _ = libraries
@@ -145,7 +188,7 @@ def test_mcp_stdio_supports_independent_json_rpc_client(libraries):
                                            'clientInfo': {'name': 'raw-client', 'version': '1'}})
             await send({'method': 'notifications/initialized'})
             result = await request(2, 'tools/call', {
-                'name': 'query_records',
+                'name': 'ripl_query_records',
                 'arguments': {'dataset': 'resonances.swave', 'Z': 13, 'A': 27},
             })
             assert result['structuredContent']['result'] == old.query('resonances.swave', Z=13, A=27)
@@ -163,10 +206,36 @@ def test_mcp_stdio_supports_independent_json_rpc_client(libraries):
 
 def test_provider_tool_schemas_share_the_same_inputs():
     portable = RiplTools.definitions()
-    openai = RiplTools.definitions('openai')
+    responses = RiplTools.definitions('openai-responses')
+    chat = RiplTools.definitions('openai-chat-completions')
     anthropic = RiplTools.definitions('anthropic')
-    assert len(portable) == len(openai) == len(anthropic)
-    for base, oai, ant in zip(portable, openai, anthropic, strict=True):
-        assert base['name'] == oai['name'] == ant['name']
-        assert base['parameters'] == oai['parameters'] == ant['input_schema']
-        assert oai['type'] == 'function' and oai['strict'] is False
+    mcp = RiplTools.definitions('mcp')
+    contract = RiplTools.contract()
+    assert responses == RiplTools.definitions('openai')
+    assert contract['schema_version'] == TOOL_CONTRACT_VERSION == '1.0'
+    for base, res, completion, claude, tool, spec in zip(
+            portable, responses, chat, anthropic, mcp, contract['tools'], strict=True):
+        assert res == {'type': 'function', **base, 'strict': False}
+        assert completion == {'type': 'function', 'function': {**base, 'strict': False}}
+        assert claude == {
+            'name': base['name'], 'description': base['description'],
+            'input_schema': base['parameters'],
+        }
+        assert base['name'] == tool['name'] == spec['name']
+        assert base['parameters'] == tool['inputSchema'] == spec['input_schema']
+        assert tool['outputSchema'] == spec['output_schema']
+        assert spec['aliases'] == [spec['name'].removeprefix('ripl_')]
+    portable[0]['parameters']['properties'].clear()
+    contract['tools'][0]['input_schema']['properties'].clear()
+    assert RiplTools.definitions()[0]['parameters']['properties'] == {'section': {'type': 'string'}}
+
+
+def test_cli_exposes_contract_and_legacy_tool_names(capsys):
+    assert main(['tool-schemas', '--format', 'contract']) == 0
+    assert json.loads(capsys.readouterr().out) == RiplTools.contract()
+    assert main(['tool-schemas', '--format', 'openai-chat-completions', '--legacy-tool-names']) == 0
+    definitions = json.loads(capsys.readouterr().out)
+    assert definitions == RiplTools.definitions('openai-chat-completions', legacy_names=True)
+    assert [tool['function']['name'] for tool in definitions] == [
+        spec['aliases'][0] for spec in RiplTools.contract()['tools']
+    ]

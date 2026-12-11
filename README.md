@@ -141,6 +141,14 @@ the section APIs. A tool call returns either `result` or an `error` object
 with a stable code. CLI data errors use JSON on stderr and exit with status
 1. Command syntax errors use argparse diagnostics and exit with status 2.
 
+From a checkout with the MCP extra installed, run the three reference
+workflows against local data to check Python, CLI, function tools, MCP,
+and replay together:
+
+```sh
+python -m tools.check_agent_workflows /path/to/RIPL-3 /path/to/RIPL-4
+```
+
 ## Installation
 
 To install RIPLpy please perform the following actions:

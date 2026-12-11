@@ -1,6 +1,7 @@
 """Regression tests for release-scoped queries and their agent interfaces."""
 
 import hashlib
+import json
 
 import pytest
 
@@ -44,6 +45,16 @@ def test_library_query_preserves_fields_provenance_and_lookup_failures(libraries
     assert source['release'] == 'ripl3'
     assert source['file'] == 'resonances/resonances0.dat'
     assert source['sha256'] == hashlib.sha256((old.path / source['file']).read_bytes()).hexdigest()
+    assert page['citation'] == {
+        'schema_version': '1.0', 'library': 'ripl', 'release': 'ripl3',
+        'source': {'dataset': 'resonances.swave', 'model': 'swave', 'file': source['file']},
+        'checksum': {'algorithm': 'sha256', 'digest': source['sha256'], 'scope': 'file'},
+        'locator': {'kind': 'nuclide', 'records': [{'key': {'Z': 13, 'A': 27}}]},
+    }
+    assert page['manifest']['citation'] == page['citation']
+    assert page['manifest']['citation'] is not page['citation']
+    assert page['manifest']['operation'] == 'query_records'
+    assert page['manifest']['reader'] == {'name': 'riplpy', 'version': source['riplpy_version']}
     assert not new.query('resonances.swave')['records']
     assert old.query('resonances.swave', Z=13, A=27)['records'][0]['Str'] == 2.3
     for lib, dataset, code in (
@@ -54,6 +65,43 @@ def test_library_query_preserves_fields_provenance_and_lookup_failures(libraries
         with pytest.raises(QueryError) as failure:
             lib.query(dataset, Z=13, A=28)
         assert failure.value.code == code
+
+
+def test_replay_accepts_legacy_manifests_and_relocated_installations(libraries, tmp_path):
+    old, _ = libraries
+    page = old.query('resonances.swave', nuclide='Al-27')
+    manifest = json.loads(json.dumps(page['manifest']))
+    manifest['reader']['version'] = '0.9'
+    manifest['source']['riplpy_version'] = '0.9'
+    assert manifest['query']['Z'] == 13 and manifest['query']['A'] == 27
+    assert 'nuclide' not in manifest['query']
+
+    root = tmp_path / 'copy'
+    relative = page['source']['file']
+    copied_file = root / relative
+    copied_file.parent.mkdir(parents=True)
+    copied_file.write_bytes((old.path / relative).read_bytes())
+    relocated = RiplLibrary.open(root)
+    assert relocated.replay(manifest) == page
+
+    legacy = {name: manifest[name] for name in ('schema_version', 'source', 'query')}
+    assert relocated.replay(legacy) == page
+
+
+@pytest.mark.parametrize('change', [
+    lambda manifest: manifest.pop('reader'),
+    lambda manifest: manifest.update(operation='compare_records'),
+    lambda manifest: manifest['citation']['checksum'].update(scope='archive_member'),
+    lambda manifest: manifest['citation']['locator']['records'][0]['key'].update(A=28),
+])
+def test_replay_rejects_inconsistent_manifest_metadata(libraries, change):
+    old, _ = libraries
+    page = old.query('resonances.swave', Z=13, A=27)
+    manifest = page['manifest']
+    change(manifest)
+    with pytest.raises(QueryError, match='Manifest') as failure:
+        old.replay(manifest)
+    assert failure.value.code == 'invalid_manifest'
 
 
 @pytest.mark.parametrize('selector', [
@@ -128,6 +176,10 @@ def test_compact_slo_query_keeps_duplicates_and_detects_source_changes(tmp_path)
     assert second['records'][0]['reference'] == '03Var'
     assert second['records'][0]['dCSp1'] == .8
     assert second['next_offset'] is None
+    assert first['citation']['locator']['records'] == [{'key': {'Z': 6, 'A': 12}, 'occurrence': 0}]
+    assert second['citation']['locator']['records'] == [{'key': {'Z': 6, 'A': 12}, 'occurrence': 1}]
+    primary = library.query(dataset, Z=6, A=12, all_fits=False)
+    assert primary['citation']['locator'] == first['citation']['locator']
     assert library.replay(second['manifest']) == second
     source.write_text(source.read_text().replace('19.9', '20.0'))
     with pytest.raises(QueryError) as failure:
@@ -155,10 +207,47 @@ def test_archive_query_matches_loose_member_and_reports_checksum(libraries):
     assert page['records'][0]['fM1'] == [3e-8]
     assert page['source']['member'] == member
     assert page['source']['sha256'] == hashlib.sha256(payload).hexdigest()
+    assert page['citation']['source']['member'] == member
+    assert page['citation']['checksum'] == {
+        'algorithm': 'sha256', 'digest': hashlib.sha256(payload).hexdigest(), 'scope': 'archive_member',
+    }
+    with ZipFile(archive, 'w') as bundle:
+        bundle.writestr(member, payload)
+        bundle.writestr('elsewhere', b'different archive bytes')
+    assert library.replay(page['manifest']) == page
+
+    loose_file = archive.parent / member
+    loose_file.parent.mkdir()
+    loose_file.write_bytes(payload)
+    assert library.query('gamma.d1m_m1', Z=26, A=56)['citation']['checksum']['scope'] == 'file'
+    with pytest.raises(QueryError, match='different source file') as failure:
+        library.replay(page['manifest'])
+    assert failure.value.code == 'source_changed'
     assert not (archive.parent / 'unrelated').exists()
     with pytest.raises(QueryError) as failure:
         library.query('gamma.d1m_m1', Z=27, A=59)
     assert failure.value.code == 'missing_file'
+
+
+def test_iter_pages_rejects_a_different_source_with_the_same_digest(tmp_path):
+    gamma = tmp_path / 'gamma'
+    gamma.mkdir()
+    relative = 'gdr-parameters&errors-exp-SLO.dat'
+    source = gamma / relative
+    source.write_text(
+        '# Z A El Reac E1 CS1 W1 E2 CS2 W2 E_{min}-E_{max} Ref\n'
+        ' 6 12 C 0 22.79 15.7 3.62 13.0 - 25.0 63Bur\n'
+        '          0.07 0.7 0.28\n'
+        ' 6 12 C 2 22.64 19.9 3.39 20.1 - 25.0 03Var\n'
+        '          0.09 0.8 0.42\n'
+    )
+    library = RiplLibrary.open(tmp_path)
+    pages = library.iter_pages('gamma.experiment_slo_errors', Z=6, A=12, limit=1)
+    assert next(pages)['next_offset'] == 1
+    source.rename(gamma / 'gdr-parameters-exp-SLO.dat')
+    with pytest.raises(QueryError, match='different source was selected') as failure:
+        next(pages)
+    assert failure.value.code == 'source_changed'
 
 
 def test_hfb_spin_slice_uses_source_labels(libraries):

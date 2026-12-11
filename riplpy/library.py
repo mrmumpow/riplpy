@@ -1,5 +1,6 @@
 """Release-scoped discovery and queries over existing RIPL readers."""
 
+from copy import deepcopy
 from dataclasses import dataclass, fields
 from fractions import Fraction
 from functools import lru_cache
@@ -18,6 +19,7 @@ from . import densities, fission, gamma, levels, masses, optical, resonances
 
 
 QUERY_SCHEMA_VERSION = '1.0'
+CITATION_SCHEMA_VERSION = '1.0'
 
 
 class QueryError(RIPLPyError):
@@ -33,6 +35,38 @@ def _resolve_nuclide(selector):
         return Nuclide.parse(selector)
     except ValueError as exc:
         raise QueryError('invalid_query', str(exc)) from exc
+
+
+def _citation_source(source):
+    return {name: source[name] for name in ('dataset', 'model', 'file', 'member')
+            if name in source}
+
+
+def _citation(source, kind, records):
+    return {
+        'schema_version': CITATION_SCHEMA_VERSION,
+        'library': 'ripl',
+        'release': source['release'],
+        'source': _citation_source(source),
+        'checksum': {'algorithm': 'sha256', 'digest': source['sha256'],
+                     'scope': 'archive_member' if 'member' in source else 'file'},
+        'locator': {'kind': kind, 'records': records},
+    }
+
+
+def _record_locator(db, key, occurrence):
+    if hasattr(key, 'Z'):
+        native = {'Z': key.Z}
+        if hasattr(key, 'A'):
+            native['A'] = key.A
+        if getattr(key, 'm', 0):
+            native['m'] = key.m
+    else:
+        native = db._serialize_value(key)
+    locator = {'key': native}
+    if occurrence is not None:
+        locator['occurrence'] = occurrence
+    return locator
 
 
 @dataclass(frozen=True)
@@ -307,7 +341,7 @@ class RiplLibrary:
     def query(self, dataset, *, Z=None, A=None, nuclide=None, identifier=None, fields=None,
               all_fits=True, offset=0, limit=50, energy=None, parity=None,
               expected_sha256=None, spin=None):
-        """Return a page of records and a checksum of the selected source file."""
+        """Return a page of records with a citation and replay manifest."""
         from . import __version__
 
         spec = self._spec(dataset)
@@ -393,13 +427,19 @@ class RiplLibrary:
 
         def matches():
             for key in keys:
+                value = db.data[key]
                 if all_fits and hasattr(db, 'get_fits'):
-                    yield from ((key, fit) for fit in db.get_fits(key))
+                    yield from ((key, fit, i) for i, fit in enumerate(db.get_fits(key)))
+                elif isinstance(value, list):
+                    yield from ((key, entry, i) for i, entry in enumerate(value))
                 else:
-                    value = db.data[key]
-                    yield from ((key, entry) for entry in value) if isinstance(value, list) else ((key, value),)
+                    # A reader can select its first or last source fit as primary.
+                    fits = db.get_fits(key) if hasattr(db, 'get_fits') else ()
+                    occurrence = next((i for i, fit in enumerate(fits) if fit is value), None)
+                    yield key, value, occurrence
 
         page = list(islice(matches(), offset, offset + limit + 1))
+        rows = page[:limit]
         model = spec.model3 if self.release == 'ripl3' else spec.model4
         source = {
             'dataset': dataset, 'release': self.release, 'riplpy_version': __version__,
@@ -407,17 +447,23 @@ class RiplLibrary:
             'file': path.relative_to(self.path).as_posix(), 'sha256': digest,
             **({'member': member} if member is not None else {}),
         }
+        locators = [_record_locator(db, key, occurrence) for key, _, occurrence in rows]
+        citation = _citation(source, spec.key, locators)
         return {
             'schema_version': QUERY_SCHEMA_VERSION,
             'records': [_serialize(db, key, entry, fields, energy, parity, spin)
-                        for key, entry in page[:limit]],
+                        for key, entry, _ in rows],
             'next_offset': offset + limit if len(page) > limit else None,
             'units': {name: field['unit'] for name, field in schema.items()
                       if field['unit'] and (fields is None or name in fields)},
             'source': source,
+            'citation': citation,
             'manifest': {
                 'schema_version': QUERY_SCHEMA_VERSION,
+                'operation': 'query_records',
+                'reader': {'name': 'riplpy', 'version': __version__},
                 'source': dict(source),
+                'citation': deepcopy(citation),
                 'query': {'dataset': dataset, 'Z': Z, 'A': A, 'identifier': identifier,
                           'fields': list(fields) if fields is not None else None,
                           'all_fits': all_fits, 'offset': offset, 'limit': limit,
@@ -427,7 +473,7 @@ class RiplLibrary:
         }
 
     def replay(self, manifest):
-        """Re-run a page query against the exact release and source member."""
+        """Re-run a page query against the recorded release and source bytes."""
         if not isinstance(manifest, dict) or manifest.get('schema_version') != QUERY_SCHEMA_VERSION:
             raise QueryError('invalid_manifest', 'Unsupported or missing manifest schema version.')
         source, query = manifest.get('source'), manifest.get('query')
@@ -441,9 +487,22 @@ class RiplLibrary:
             raise QueryError('invalid_manifest', 'Manifest must identify a dataset, query and source checksum.')
         if source.get('release') != self.release:
             raise QueryError('source_changed', 'Manifest belongs to a different RIPL release.')
+        citation = manifest.get('citation')
+        if {'operation', 'reader', 'citation'} & manifest.keys():
+            reader = manifest.get('reader')
+            locator = citation.get('locator') if isinstance(citation, dict) else None
+            if (manifest.get('operation') != 'query_records'
+                    or not isinstance(source.get('riplpy_version'), str)
+                    or reader != {'name': 'riplpy', 'version': source['riplpy_version']}
+                    or not isinstance(locator, dict)
+                    or not isinstance(locator.get('records'), list)
+                    or _citation(source, locator.get('kind'), locator['records']) != citation):
+                raise QueryError('invalid_manifest', 'Manifest has inconsistent reader or citation metadata.')
         page = self.query(**query, expected_sha256=source['sha256'])
-        if any(page['source'].get(key) != source.get(key) for key in ('file', 'member', 'model')):
+        if _citation_source(page['source']) != _citation_source(source):
             raise QueryError('source_changed', 'Manifest points to a different source file, member or model.')
+        if citation is not None and page['citation']['locator'] != citation['locator']:
+            raise QueryError('invalid_manifest', 'Manifest points to different records than the replayed query.')
         return page
 
     def compare_records(self, dataset, other_dataset, *, Z=None, A=None, nuclide=None, other=None,
@@ -463,13 +522,18 @@ class RiplLibrary:
 
     def iter_pages(self, dataset, **query):
         """Yield query pages and keep the selected source fixed throughout."""
+        page = self.query(dataset, **query)
+        source = dict(page['source'])
         while True:
-            page = self.query(dataset, **query)
+            next_offset = page['next_offset']
             yield page
-            if page['next_offset'] is None:
+            if next_offset is None:
                 return
-            query['offset'] = page['next_offset']
-            query['expected_sha256'] = page['source']['sha256']
+            query['offset'] = next_offset
+            query['expected_sha256'] = source['sha256']
+            page = self.query(dataset, **query)
+            if _citation_source(page['source']) != _citation_source(source):
+                raise QueryError('source_changed', 'A different source was selected while paging.')
 
     def get_records(self, dataset, nuclides, *, fields=None, all_fits=True, limit=50):
         """Look up a bounded batch, keeping successes and per-nuclide errors."""

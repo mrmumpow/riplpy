@@ -14,10 +14,10 @@ def test_agent_and_cli_match_python_query(libraries, capsys):
     tools = RiplTools(old)
     assert tools.call('query_records', arguments) == {'result': expected}
     assert main(['--path', str(old.path), 'query', arguments['dataset'],
-                 '--z', '13', '--a', '27']) == 0
+                 '--nuclide', '27-Al']) == 0
     assert json.loads(capsys.readouterr().out) == expected
     batch = tools.call('get_records', {
-        'dataset': 'resonances.swave', 'nuclides': [{'Z': 13, 'A': 27}, {'Z': 13, 'A': 28}],
+        'dataset': 'resonances.swave', 'nuclides': [{'sym': 'Al', 'N': 14}, ['Al', 28]],
     })['result']
     assert batch[0]['result'] == expected
     assert batch[1]['error']['code'] == 'record_not_found'
@@ -55,7 +55,9 @@ def test_mcp_stdio_matches_python_query(libraries):
                 assert 'riplpy://catalog/schema' in {str(item.uri) for item in resources.resources}
                 contents = await client.read_resource('riplpy://catalog/schema')
                 assert json.loads(contents.contents[0].text)['schema_version'] == '1.0'
-                page = await client.call_tool('query_records', args)
+                page = await client.call_tool('query_records', {
+                    'dataset': args['dataset'], 'nuclide': {'Z': 13, 'N': 14},
+                })
                 assert not page.isError
                 assert page.structuredContent == {'result': expected}
                 missing = await client.call_tool('query_records', {**args, 'A': 28})

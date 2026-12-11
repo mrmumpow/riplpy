@@ -55,6 +55,14 @@ slice_ = r4.query('densities.bsk14_comb', Z=26, A=57,
                   energy=[0.0, 2.0], parity='positive', spin='3/2')
 ```
 
+For an exact lookup, pass `nuclide="68Ge"`, `"68-Ge"`, `"germanium-68"`,
+or ZA `32068`. Python accepts pairs such as `(32, 68)` and `("Ge", 68)`.
+The second value in a plain pair is the mass number. To use neutron
+number, pass `{"Z": 32, "N": 36}`, `{"sym": "Ge", "N": 36}`, or
+`Nuclide.parse(("Ge", 36), count="N")`. Use the same selectors in
+`get_records` batches and `compare_records`. The agent tools accept JSON
+arrays for mass-number pairs and objects for named fields.
+
 Use the canonical dataset IDs returned by `list_datasets()`. Partitioned
 datasets require `Z` or `Z` and `A` to select the source file. Queries return source-relative
 paths, checksums, model and release identifiers, and units where available.
@@ -72,6 +80,7 @@ archive member and reports the member name and checksum. Use
 riplpy --path /path/to/RIPL-4 doctor
 riplpy --path /path/to/RIPL-4 catalog --section masses
 riplpy --path /path/to/RIPL-4 query masses.ame20 --z 82 --a 208 --field Mexp
+riplpy --path /path/to/RIPL-4 query masses.ame20 --nuclide 68-Ge
 riplpy --path /path/to/RIPL-4 query masses.ame20 --z 82 --limit 25 --jsonl
 riplpy --path /path/to/RIPL-4 compare masses.ame20 masses.frdm2012 --z 82 --a 208
 riplpy schema

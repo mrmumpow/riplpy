@@ -28,6 +28,13 @@ class QueryError(RIPLPyError):
         self.code = code
 
 
+def _resolve_nuclide(selector):
+    try:
+        return Nuclide.parse(selector)
+    except ValueError as exc:
+        raise QueryError('invalid_query', str(exc)) from exc
+
+
 @dataclass(frozen=True)
 class _Dataset:
     parser: object
@@ -297,7 +304,7 @@ class RiplLibrary:
         return {**_describe(dataset, spec), 'release': self.release,
                 'status': status, 'partitioned_by': partitioned}
 
-    def query(self, dataset, *, Z=None, A=None, identifier=None, fields=None,
+    def query(self, dataset, *, Z=None, A=None, nuclide=None, identifier=None, fields=None,
               all_fits=True, offset=0, limit=50, energy=None, parity=None,
               expected_sha256=None, spin=None):
         """Return a page of records and a checksum of the selected source file."""
@@ -316,6 +323,11 @@ class RiplLibrary:
                 not isinstance(expected_sha256, str)
                 or re.fullmatch(r'[0-9a-f]{64}', expected_sha256) is None):
             raise QueryError('invalid_query', 'Use a lowercase SHA-256 checksum.')
+        if nuclide is not None:
+            if Z is not None or A is not None or identifier is not None or spec.key != 'nuclide':
+                raise QueryError('invalid_query', 'Use nuclide alone with a nuclide dataset.')
+            nucleus = _resolve_nuclide(nuclide)
+            Z, A = nucleus.Z, nucleus.A
         if (Z is not None and (type(Z) is not int or not 0 <= Z <= 118)
                 or A is not None and (type(A) is not int or Z is None or A < 0 or 0 < A < Z)
                 or identifier is not None and (type(identifier) is not int or spec.key != 'integer')
@@ -434,18 +446,19 @@ class RiplLibrary:
             raise QueryError('source_changed', 'Manifest points to a different source file, member or model.')
         return page
 
-    def compare_records(self, dataset, other_dataset, *, Z, A, other=None,
+    def compare_records(self, dataset, other_dataset, *, Z=None, A=None, nuclide=None, other=None,
                         fields=None, other_fields=None, limit=50):
         """Return two independent nuclide queries with their own provenance."""
         other = self if other is None else other
         if not isinstance(other, RiplLibrary):
             raise QueryError('invalid_query', 'The comparison must use a configured RiplLibrary.')
-        if (type(Z) is not int or type(A) is not int or
-                self._spec(dataset).key != 'nuclide' or other._spec(other_dataset).key != 'nuclide'):
-            raise QueryError('invalid_query', 'Compare two nuclide datasets using integer Z and A.')
+        if (self._spec(dataset).key != 'nuclide' or other._spec(other_dataset).key != 'nuclide'
+                or (nuclide is None and (Z is None or A is None))):
+            raise QueryError('invalid_query', 'Compare two nuclide datasets using a nuclide or Z and A.')
         return {
-            'left': self.query(dataset, Z=Z, A=A, fields=fields, limit=limit),
-            'right': other.query(other_dataset, Z=Z, A=A, fields=other_fields, limit=limit),
+            'left': self.query(dataset, Z=Z, A=A, nuclide=nuclide, fields=fields, limit=limit),
+            'right': other.query(other_dataset, Z=Z, A=A, nuclide=nuclide,
+                                 fields=other_fields, limit=limit),
         }
 
     def iter_pages(self, dataset, **query):
@@ -465,10 +478,9 @@ class RiplLibrary:
         if self._spec(dataset).key != 'nuclide':
             raise QueryError('invalid_query', 'This dataset does not use nuclide keys.')
         items = []
-        for nucleus in nuclides:
-            if (not isinstance(nucleus, dict) or set(nucleus) != {'Z', 'A'}
-                    or any(type(value) is not int for value in nucleus.values())):
-                raise QueryError('invalid_query', 'Each nuclide must specify Z and A.')
+        for selector in nuclides:
+            nucleus = _resolve_nuclide(selector)
+            nucleus = {'Z': nucleus.Z, 'A': nucleus.A}
             try:
                 page = self.query(dataset, **nucleus, fields=fields, all_fits=all_fits, limit=limit)
                 items.append({'nuclide': nucleus, 'result': page})

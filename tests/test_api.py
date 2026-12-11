@@ -20,7 +20,7 @@ import riplpy.densities as densities
 import riplpy.gamma as gamma
 import riplpy.fission as fission
 import riplpy.resonances as resonances
-from riplpy.collections import Nuclide, Nucleus, Element
+from riplpy.collections import Nuclide, Nucleus, Element, ZNTuple
 
 
 # =============================================================================
@@ -845,10 +845,12 @@ class TestBatchOperations:
         """Test get_masses with mixed input types."""
         masses.load(directory=ripl_path)
 
-        nuclei = [Nuclide(Z=82, A=208), (82, 206), [82, 204]]
+        nuclei = [Nuclide(Z=82, A=208), (82, 206), [82, 204], '208-Pb',
+                  82206, ('Pb', 204), ZNTuple(82, 126), {'sym': 'Pb', 'N': 124}]
         result = riplpy.get_masses(nuclei, model='ame20')
 
         assert len(result) == 3
+        assert result[Nuclide(Z=82, A=208)] == riplpy.get_mass('208-Pb')
 
     def test_get_masses_skip_missing(self, ripl_path):
         """Test get_masses with skip_missing=True."""

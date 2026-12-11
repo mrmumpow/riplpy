@@ -10,10 +10,27 @@ from .library import QueryError, RiplLibrary
 _DATASET = {'type': 'string', 'description': 'Canonical dataset ID from list_datasets.'}
 _Z = {'type': 'integer', 'minimum': 0, 'maximum': 118}
 _A = {'type': 'integer', 'minimum': 0, 'description': 'Mass number. Use 0 for natural composition.'}
+_N = {'type': 'integer', 'minimum': 0, 'description': 'Neutron number.'}
+_NUCLIDE = {
+    'description': ('Isotope name such as Ge-68, numeric ZA, [Z or symbol, A], '
+                    'or an object specifying Z or sym and A or N.'),
+    'anyOf': [
+        {'type': 'string'},
+        {'type': 'integer', 'minimum': 0},
+        {'type': 'array', 'minItems': 2, 'maxItems': 2,
+         'items': {'type': ['integer', 'string']}},
+        *[
+            {'type': 'object', 'properties': {element: element_schema, count: count_schema},
+             'required': [element, count], 'additionalProperties': False}
+            for element, element_schema in (('Z', _Z), ('sym', {'type': 'string'}))
+            for count, count_schema in (('A', _A), ('N', _N))
+        ],
+    ],
+}
 _FIELDS = {'type': 'array', 'items': {'type': 'string'}}
 _LIMIT = {'type': 'integer', 'minimum': 1, 'maximum': 500}
 _QUERY = {
-    'Z': _Z, 'A': _A, 'identifier': {'type': 'integer'},
+    'Z': _Z, 'A': _A, 'nuclide': _NUCLIDE, 'identifier': {'type': 'integer'},
     'fields': _FIELDS, 'limit': _LIMIT, 'offset': {'type': 'integer', 'minimum': 0},
     'all_fits': {'type': 'boolean'},
     'energy': {'type': 'array', 'items': {'type': 'number'}, 'minItems': 2, 'maxItems': 2,
@@ -45,14 +62,15 @@ class RiplTools:
             'compare_records': self.compare_records,
         }
 
-    def compare_records(self, dataset, other_dataset, *, Z, A, other_library='default',
+    def compare_records(self, dataset, other_dataset, *, Z=None, A=None, nuclide=None,
+                        other_library='default',
                         fields=None, other_fields=None, limit=50):
         """Compare against a library configured by the application."""
         library = self._libraries.get(other_library) if isinstance(other_library, str) else None
         if library is None:
             raise QueryError('unknown_library', f'Unknown configured library: {other_library}')
         return self.library.compare_records(
-            dataset, other_dataset, Z=Z, A=A, other=library, fields=fields,
+            dataset, other_dataset, Z=Z, A=A, nuclide=nuclide, other=library, fields=fields,
             other_fields=other_fields, limit=limit,
         )
 
@@ -67,17 +85,15 @@ class RiplTools:
             ('get_records', 'Look up a batch of nuclides and report failures per nuclide.',
              {'dataset': _DATASET, 'fields': _FIELDS, 'limit': _LIMIT,
               'all_fits': {'type': 'boolean'},
-              'nuclides': {'type': 'array', 'minItems': 1, 'maxItems': 50, 'items': {
-                  'type': 'object', 'properties': {'Z': _Z, 'A': _A},
-                  'required': ['Z', 'A'], 'additionalProperties': False,
-              }}}, ['dataset', 'nuclides']),
+              'nuclides': {'type': 'array', 'minItems': 1, 'maxItems': 50,
+                           'items': _NUCLIDE}}, ['dataset', 'nuclides']),
             ('query_records', 'Query a page of RIPL records with provenance.',
              {'dataset': _DATASET, **_QUERY}, ['dataset']),
-            ('compare_records', 'Retrieve independently cited records from two datasets.',
-             {'dataset': _DATASET, 'other_dataset': _DATASET, 'Z': _Z, 'A': _A,
+            ('compare_records', 'Retrieve independently cited records using nuclide or Z and A.',
+             {'dataset': _DATASET, 'other_dataset': _DATASET, 'Z': _Z, 'A': _A, 'nuclide': _NUCLIDE,
               'fields': _FIELDS, 'other_fields': _FIELDS, 'limit': _LIMIT,
               'other_library': {'type': 'string', 'description': 'A configured library name.'}},
-             ['dataset', 'other_dataset', 'Z', 'A']),
+             ['dataset', 'other_dataset']),
         )
         definitions = deepcopy([
             {'name': name, 'description': description, 'parameters': {

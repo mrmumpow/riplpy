@@ -848,14 +848,14 @@ def to_numpy(database: str, section: str = None, structured: bool = True):
 def _resolve_nucleus(Z_or_nuclide, A=None) -> Nuclide:
     """Resolve input to a Nuclide object.
 
-    Accepts either:
-        - A Nuclide/Nucleus object directly
-        - Z and A as separate arguments
+    Accepts a Nuclide.parse selector or separate element and mass arguments.
     """
     if isinstance(Z_or_nuclide, (Nuclide, Nucleus)):
         return Z_or_nuclide
     if A is None:
-        raise ValueError("Must provide either a Nuclide or both Z and A")
+        return Nuclide.parse(Z_or_nuclide)
+    if isinstance(Z_or_nuclide, str) and not Z_or_nuclide.strip().isdigit():
+        return Nuclide.parse((Z_or_nuclide, A))
     return Nuclide(Z=Z_or_nuclide, A=A)
 
 
@@ -863,8 +863,8 @@ def get_mass(Z_or_nuclide, A: int = None, model: str = 'ame20') -> float:
     """Get the mass excess for a nucleus from a specified mass model.
 
     Args:
-        Z_or_nuclide: Either a Nuclide/Nucleus object, or the atomic number Z
-        A: Mass number (required if Z_or_nuclide is an integer)
+        Z_or_nuclide: A Nuclide.parse selector, or an element when A is supplied.
+        A: Mass number when supplying the element separately.
         model: Mass model to use. Options: 'ame20', 'frdm12', 'frdm95',
                'hfb14', 'hfb27', 'bskg3', 'd1m'. Default: 'ame20'
 
@@ -899,8 +899,8 @@ def get_mass_entry(Z_or_nuclide, A: int = None, model: str = 'ame20') -> object:
     """Get the full mass entry for a nucleus from a specified mass model.
 
     Args:
-        Z_or_nuclide: Either a Nuclide/Nucleus object, or the atomic number Z
-        A: Mass number (required if Z_or_nuclide is an integer)
+        Z_or_nuclide: A Nuclide.parse selector, or an element when A is supplied.
+        A: Mass number when supplying the element separately.
         model: Mass model to use. Options: 'ame20', 'frdm12', 'frdm95',
                'hfb14', 'hfb27', 'bskg3', 'd1m'. Default: 'ame20'
 
@@ -929,8 +929,8 @@ def get_level_density(Z_or_nuclide, A: int = None, model: str = 'egsm') -> objec
     """Get level density parameters for a nucleus from a specified model.
 
     Args:
-        Z_or_nuclide: Either a Nuclide/Nucleus object, or the atomic number Z
-        A: Mass number (required if Z_or_nuclide is an integer)
+        Z_or_nuclide: A Nuclide.parse selector, or an element when A is supplied.
+        A: Mass number when supplying the element separately.
         model: Level density model. RIPL-4 options: 'egsm', 'egsm_norm',
                'bsk14_comb', 'bskg3_comb', 'qrpabe', 'thfb_comb'. RIPL-3
                legacy options (full RIPL distribution only): 'bsfg', 'ct',
@@ -991,8 +991,8 @@ def get_gdr(Z_or_nuclide, A: int = None, model: str = 'auto') -> object:
     """Get Giant Dipole Resonance (GDR) parameters for a nucleus.
 
     Args:
-        Z_or_nuclide: Either a Nuclide/Nucleus object, or the atomic number Z
-        A: Mass number (required if Z_or_nuclide is an integer)
+        Z_or_nuclide: A Nuclide.parse selector, or an element when A is supplied.
+        A: Mass number when supplying the element separately.
         model: GDR parameter source. Options:
                'smlo' / 'slo' -- RIPL-4 experiment + systematics tables (8980
                nuclei); entry.In is 1 for a recommended experimental value
@@ -1027,8 +1027,8 @@ def get_resonance(Z_or_nuclide, A: int = None, wave: str = 's') -> object:
     """Get resonance parameters for a nucleus.
 
     Args:
-        Z_or_nuclide: Either a Nuclide/Nucleus object, or the atomic number Z
-        A: Mass number (required if Z_or_nuclide is an integer)
+        Z_or_nuclide: A Nuclide.parse selector, or an element when A is supplied.
+        A: Mass number when supplying the element separately.
         wave: Resonance type - 's' (s-wave) or 'p' (p-wave). Default: 's'
 
     Returns:
@@ -1066,8 +1066,8 @@ def get_fission_barrier(Z_or_nuclide, A: int = None, model: str = 'empirical') -
     """Get fission barrier parameters for a nucleus.
 
     Args:
-        Z_or_nuclide: Either a Nuclide/Nucleus object, or the atomic number Z
-        A: Mass number (required if Z_or_nuclide is an integer)
+        Z_or_nuclide: A Nuclide.parse selector, or an element when A is supplied.
+        A: Mass number when supplying the element separately.
         model: Barrier model. Options: 'empirical', 'empirical_new', 'empire',
                'hfb', 'bskg3'. Default: 'empirical'
 
@@ -1094,27 +1094,13 @@ def get_fission_barrier(Z_or_nuclide, A: int = None, model: str = 'empirical') -
 
 
 def _normalize_nuclei_list(nuclei: list) -> list:
-    """Convert a list of nuclei specifications to Nuclide objects.
-
-    Accepts:
-        - Nuclide/Nucleus objects
-        - Tuples of (Z, A)
-        - Lists of [Z, A]
-
-    Args:
-        nuclei: List of nuclei in any supported format
-
-    Returns:
-        List of Nuclide objects
-    """
+    """Resolve the selectors accepted by the scalar getters."""
     result = []
     for item in nuclei:
-        if isinstance(item, (Nuclide, Nucleus)):
-            result.append(item)
-        elif isinstance(item, (tuple, list)) and len(item) >= 2:
-            result.append(Nuclide(Z=item[0], A=item[1]))
+        if type(item) in (tuple, list) and len(item) >= 2:
+            result.append(_resolve_nucleus(item[0], item[1]))
         else:
-            raise ValueError(f"Cannot convert {item} to Nuclide. Expected Nuclide, (Z, A) tuple, or [Z, A] list.")
+            result.append(_resolve_nucleus(item))
     return result
 
 
@@ -1122,10 +1108,7 @@ def get_masses(nuclei: list, model: str = 'ame20', skip_missing: bool = False) -
     """Get mass excess values for multiple nuclei.
 
     Args:
-        nuclei: List of nuclei. Each element can be:
-                - A Nuclide/Nucleus object
-                - A tuple (Z, A)
-                - A list [Z, A]
+        nuclei: List of selectors accepted by Nuclide.parse.
         model: Mass model to use. Options: 'ame20', 'frdm12', 'frdm95',
                'hfb14', 'hfb27', 'bskg3', 'd1m'. Default: 'ame20'
         skip_missing: If True, skip nuclei not in the database.
@@ -1184,10 +1167,7 @@ def get_mass_entries(nuclei: list, model: str = 'ame20', skip_missing: bool = Fa
     """Get full mass entries for multiple nuclei.
 
     Args:
-        nuclei: List of nuclei. Each element can be:
-                - A Nuclide/Nucleus object
-                - A tuple (Z, A)
-                - A list [Z, A]
+        nuclei: List of selectors accepted by Nuclide.parse.
         model: Mass model to use. Options: 'ame20', 'frdm12', 'frdm95',
                'hfb14', 'hfb27', 'bskg3', 'd1m'. Default: 'ame20'
         skip_missing: If True, skip nuclei not in the database.
@@ -1240,10 +1220,7 @@ def get_level_densities(nuclei: list, model: str = 'egsm', skip_missing: bool = 
     """Get level density parameters for multiple nuclei.
 
     Args:
-        nuclei: List of nuclei. Each element can be:
-                - A Nuclide/Nucleus object
-                - A tuple (Z, A)
-                - A list [Z, A]
+        nuclei: List of selectors accepted by Nuclide.parse.
         model: Level density model. RIPL-4 options: 'egsm', 'egsm_norm',
                'bsk14_comb', 'bskg3_comb', 'qrpabe', 'thfb_comb'. RIPL-3
                legacy options (full RIPL distribution only): 'bsfg', 'ct',
@@ -1295,10 +1272,7 @@ def get_gdrs(nuclei: list, skip_missing: bool = False, model: str = 'auto') -> d
     """Get Giant Dipole Resonance (GDR) parameters for multiple nuclei.
 
     Args:
-        nuclei: List of nuclei. Each element can be:
-                - A Nuclide/Nucleus object
-                - A tuple (Z, A)
-                - A list [Z, A]
+        nuclei: List of selectors accepted by Nuclide.parse.
         skip_missing: If True, skip nuclei not in the database, and return
                       an empty dict if the model's database is not loaded.
                       If False (default), raise NucleusNotFoundError.
@@ -1344,10 +1318,7 @@ def get_resonances(nuclei: list, wave: str = 's', skip_missing: bool = False) ->
     """Get resonance parameters for multiple nuclei.
 
     Args:
-        nuclei: List of nuclei. Each element can be:
-                - A Nuclide/Nucleus object
-                - A tuple (Z, A)
-                - A list [Z, A]
+        nuclei: List of selectors accepted by Nuclide.parse.
         wave: Resonance type - 's' (s-wave) or 'p' (p-wave). Default: 's'
         skip_missing: If True, skip nuclei not in the database.
                       If False (default), raise NucleusNotFoundError.
@@ -1399,10 +1370,7 @@ def get_fission_barriers(nuclei: list, model: str = 'empirical', skip_missing: b
     """Get fission barrier parameters for multiple nuclei.
 
     Args:
-        nuclei: List of nuclei. Each element can be:
-                - A Nuclide/Nucleus object
-                - A tuple (Z, A)
-                - A list [Z, A]
+        nuclei: List of selectors accepted by Nuclide.parse.
         model: Barrier model. Options: 'empirical', 'empirical_new', 'empire',
                'hfb', 'bskg3'. Default: 'empirical'
         skip_missing: If True, skip nuclei not in the database.

@@ -56,6 +56,7 @@ import re as _re
 
 # Local Namespace
 from .elements import Elements
+from .exceptions import ElementNotFoundError
 
 # ========================
 
@@ -391,6 +392,62 @@ class Nuclide(NucleusBase):
         from .elements import isotope_str_to_tuple
         Z, N, A = isotope_str_to_tuple(val)
         return cls(Z=Z, N=N)
+
+    @classmethod
+    def parse(cls, selector, *, count='A'):
+        """Resolve a nucleus, isotope name, ZA code, pair, or keyed selector.
+
+        Plain pairs use mass number. For neutron number, pass count="N",
+        a ZNTuple, or a mapping such as {"sym": "Ge", "N": 36}.
+        """
+        if count not in ('A', 'N') or (
+                count == 'N' and not isinstance(selector, (tuple, list))):
+            raise ValueError('Use count="A" or count="N" to interpret a pair.')
+        if isinstance(selector, NucleusBase):
+            z, a = getattr(selector, 'Z', None), None
+            if type(z) is int and type(getattr(selector, 'N', None)) is int:
+                a = selector.A
+            if getattr(selector, 'm', 0):
+                raise ValueError('This lookup does not accept an explicit isomeric state.')
+        elif type(selector) is int or (
+                isinstance(selector, str) and _re.fullmatch(r'[0-9]+', selector.strip())):
+            z, a = divmod(int(selector), 1000)
+        elif isinstance(selector, str):
+            name = selector.strip()
+            if not _re.fullmatch(r'(?:[A-Za-z]+ *-? *[0-9]+|[0-9]+ *-? *[A-Za-z]+)', name):
+                raise ValueError('Use an isotope name such as Ge-68 or a numeric ZA code.')
+            nucleus = cls.from_string(name)
+            z, a = nucleus.Z, nucleus.A
+        else:
+            if isinstance(selector, (tuple, list)) and len(selector) == 2:
+                element, number = selector
+                selector = {
+                    'sym' if isinstance(element, str) else 'Z': element,
+                    'N' if isinstance(selector, ZNTuple) else count: number,
+                }
+            if not isinstance(selector, dict) or set(selector) not in (
+                    {'Z', 'A'}, {'Z', 'N'}, {'sym', 'A'}, {'sym', 'N'}):
+                raise ValueError('Use a pair or specify Z or sym with A or N.')
+            if 'sym' in selector:
+                symbol = selector['sym']
+                if not isinstance(symbol, str):
+                    raise ValueError('Use an element symbol or name for sym.')
+                try:
+                    z = Elements.element(symbol.strip())
+                except ElementNotFoundError as exc:
+                    raise ValueError(f'Unrecognized element {symbol!r}.') from exc
+            else:
+                z = selector['Z']
+            a = selector.get('A')
+            if 'N' in selector:
+                n = selector['N']
+                if type(z) is not int or type(n) is not int or n < 0:
+                    raise ValueError('Z and N must be integers, with N >= 0.')
+                a = z + n
+        if (type(z) is not int or not 0 <= z <= 118
+                or type(a) is not int or a < 0 or 0 < a < z):
+            raise ValueError('Use a valid proton number and mass number.')
+        return cls(Z=z, A=a)
 
     def _subset(self, kwargs: dict) -> tuple:
         """Return a tuple of two sets: 

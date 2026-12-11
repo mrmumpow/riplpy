@@ -4,7 +4,7 @@ import hashlib
 
 import pytest
 
-from riplpy import QueryError, RiplLibrary, config
+from riplpy import Nuclide, QueryError, RiplLibrary, ZNTuple, config
 
 
 @pytest.fixture
@@ -54,6 +54,40 @@ def test_library_query_preserves_fields_provenance_and_lookup_failures(libraries
         with pytest.raises(QueryError) as failure:
             lib.query(dataset, Z=13, A=28)
         assert failure.value.code == code
+
+
+@pytest.mark.parametrize('selector', [
+    '27Al', '27-Al', 'Al-27', 'aluminum-27', 13027, '13027',
+    (13, 27), ('Al', 27), ZNTuple(13, 14),
+    {'Z': 13, 'N': 14}, {'sym': 'Al', 'N': 14},
+    Nuclide.parse(('Al', 14), count='N'),
+    Nuclide.parse((13, 14), count='N'),
+])
+def test_nuclide_selectors_share_canonical_query(libraries, selector):
+    old, _ = libraries
+    dataset = 'resonances.swave'
+    expected = old.query(dataset, Z=13, A=27)
+    assert old.query(dataset, nuclide=selector) == expected
+    assert old.replay(expected['manifest']) == expected
+    assert old.get_records(dataset, [selector]) == [
+        {'nuclide': {'Z': 13, 'A': 27}, 'result': expected},
+    ]
+    assert old.compare_records(dataset, dataset, nuclide=selector) == {
+        'left': expected, 'right': expected,
+    }
+
+
+@pytest.mark.parametrize('args', [
+    {'nuclide': (-1, 27)}, {'nuclide': '27/Al'},
+    {'nuclide': {'sym': 'Al', 'N': -1}}, {'nuclide': {'sym': 'unknown', 'N': 1}},
+    {'nuclide': {'Z': 13, 'A': 27, 'N': 14}}, {'nuclide': '27Al', 'Z': 13},
+    {'nuclide': '27Alm'}, {'nuclide': True},
+])
+def test_invalid_nuclide_selector(libraries, args):
+    old, _ = libraries
+    with pytest.raises(QueryError) as failure:
+        old.query('resonances.swave', **args)
+    assert failure.value.code == 'invalid_query'
 
 
 def test_lazy_hfb_query_reads_only_requested_file(libraries):

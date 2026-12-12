@@ -22,8 +22,8 @@ Example:
     >>> entry = atomki.load_nucleus(Z=26, A=42)
     >>> entry.Z, entry.A
     (26, 42)
-    >>> entry.r[:3], entry.U[:3]
-    ([0.025, 0.05, 0.075], [-179.21216, -179.20035, -179.18067])
+    >>> entry.r[:3], entry.U_real[:3]
+    ([0.025, 0.05, 0.075], [-179.212161, -179.200353, -179.180668])
 """
 
 # Standard library
@@ -53,8 +53,8 @@ class AtomkiAlphaPotential:
         norm: The single floating-point normalisation on line 3.
         r: Radial mesh in fm.
         U_real: First potential column (real central potential, MeV).
-        U_aux1: Second potential column.
-        U_aux2: Third potential column (typically U_real + U_aux1).
+        U_aux1: Second potential column, or an empty list for a two-column file.
+        U_aux2: Third potential column (typically U_real + U_aux1), or an empty list.
         path: Source filename on disk.
     """
 
@@ -208,15 +208,22 @@ def load_nucleus(Z: int, A: int, directory: _Optional[str] = None) -> AtomkiAlph
     U_aux2: _List[float] = []
     for raw in lines[3:]:
         toks = raw.split()
-        if len(toks) < 4:
+        if len(toks) not in (2, 4):
             continue
         try:
-            r.append(float(toks[0]))
-            U_real.append(float(toks[1]))
-            U_aux1.append(float(toks[2]))
-            U_aux2.append(float(toks[3]))
+            radius, real, *aux = map(float, toks)
         except ValueError:
             continue
+        if r and bool(aux) != bool(U_aux1):
+            raise ValueError(f'ATOMKI file mixes radial column layouts: {path}')
+        r.append(radius)
+        U_real.append(real)
+        if aux:
+            U_aux1.append(aux[0])
+            U_aux2.append(aux[1])
+
+    if not r:
+        raise ValueError(f'ATOMKI file has no radial data: {path}')
 
     return AtomkiAlphaPotential(
         Z=Z, A=A,

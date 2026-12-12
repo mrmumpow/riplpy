@@ -809,6 +809,23 @@ class TestROP2013:
 class TestAtomki:
     """Tests for the ATOMKI alpha-OMP gnu lazy reader."""
 
+    @pytest.mark.parametrize('aux', [False, True])
+    def test_radial_profile_column_variants(self, tmp_path, aux):
+        atomki = optical.atomki
+        source = tmp_path / atomki.filename_for(79, 248)
+        rows = '0.025 -186.442 0.25 -186.192\n0.05 -186.4 0.2 -186.2' if aux else (
+            '0.025 -186.442\n0.05 -186.4')
+        source.write_text(
+            'Potential for AP = 4 and AT = 248 (non-magic), VC for ZP = 2, ZT = 79\n'
+            'JR0 = 299.102 MeV*fm^3, r_rms = 4.7774 fm, lambda = 1.2404 for JR = 371.0\n'
+            '1\n' + rows + ('\n0.075 -186 bad 0.1\n' if aux else '\n0.075 bad\n')
+        )
+        entry = atomki.load_nucleus(79, 248, directory=str(tmp_path))
+        assert entry.r == [0.025, 0.05]
+        assert entry.U_real == [-186.442, -186.4]
+        assert entry.U_aux1 == ([0.25, 0.2] if aux else [])
+        assert entry.U_aux2 == ([-186.192, -186.2] if aux else [])
+
     def test_atomki_load_nucleus(self, ripl_path):
         """Loading a single nucleus returns a populated profile."""
         atomki_dir = os.path.join(ripl_path, 'optical', 'atomki')

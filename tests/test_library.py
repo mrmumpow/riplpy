@@ -88,6 +88,26 @@ def test_replay_accepts_legacy_manifests_and_relocated_installations(libraries, 
     assert relocated.replay(legacy) == page
 
 
+def test_replay_detects_changed_file_before_reader_errors(libraries, monkeypatch):
+    from riplpy.resonances import swave
+
+    old, _ = libraries
+    page = old.query('resonances.swave', nuclide='Al-27')
+    path = old.path / page['source']['file']
+    path.write_bytes(path.read_bytes() + b'\n')
+
+    def unreadable(self, path):
+        raise Exception('legacy parser error')
+
+    monkeypatch.setattr(swave.Database, 'load', unreadable)
+    with pytest.raises(QueryError) as failure:
+        old.replay(page['manifest'])
+    assert failure.value.code == 'source_changed'
+    with pytest.raises(QueryError) as failure:
+        old.query('resonances.swave', nuclide='Al-27')
+    assert failure.value.code == 'source_unreadable'
+
+
 @pytest.mark.parametrize('change', [
     lambda manifest: manifest.pop('reader'),
     lambda manifest: manifest.update(operation='compare_records'),
@@ -215,6 +235,11 @@ def test_archive_query_matches_loose_member_and_reports_checksum(libraries):
         bundle.writestr(member, payload)
         bundle.writestr('elsewhere', b'different archive bytes')
     assert library.replay(page['manifest']) == page
+    with ZipFile(archive, 'w') as bundle:
+        bundle.writestr(member, b'unreadable replacement')
+    with pytest.raises(QueryError) as failure:
+        library.replay(page['manifest'])
+    assert failure.value.code == 'source_changed'
 
     loose_file = archive.parent / member
     loose_file.parent.mkdir()

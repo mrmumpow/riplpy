@@ -198,9 +198,11 @@ def _schema(spec):
 
 
 @lru_cache(maxsize=32)
-def _load_file(parser, path, signature, member=None):
+def _load_file(parser, path, signature, member=None, expected_sha256=None):
     if member is None:
-        db, digest = _parse_file(parser, path)
+        digest = _file_digest(path, signature)
+        _verify_digest(digest, expected_sha256)
+        db = _parse_database(parser, path)
     else:
         # Use the member's basename because several readers determine the
         # format and multipolarity from it. No archive paths are extracted.
@@ -212,31 +214,42 @@ def _load_file(parser, path, signature, member=None):
             if info.file_size > 64 * 1024 * 1024:
                 raise QueryError('source_too_large', f'Archive member {member} exceeds 64 MiB.')
             payload = archive.read(info)
+            digest = sha256(payload).hexdigest()
+            _verify_digest(digest, expected_sha256)
             staged = Path(directory) / Path(member).name
             staged.write_bytes(payload)
             db = _parse_database(parser, staged)
-            digest = sha256(payload).hexdigest()
     if _signature(path) != signature:
         raise QueryError('source_changed', f'Source changed while loading {path.name}.')
     return db, digest
 
 
 def _parse_database(parser, path):
-    if isinstance(parser, type):
-        db = parser()
-        db.load(str(path))
-        return db
-    return parser(str(path))
+    try:
+        if isinstance(parser, type):
+            db = parser()
+            db.load(str(path))
+            return db
+        return parser(str(path))
+    except (FileNotFoundError, QueryError):
+        raise
+    except Exception as exc:
+        # Legacy readers can raise arbitrary exceptions for malformed data.
+        raise QueryError('source_unreadable', f'Could not read {path.name}.') from exc
 
 
-def _parse_file(parser, path):
-    db = _parse_database(parser, path)
+@lru_cache(maxsize=32)
+def _file_digest(path, signature):
     with path.open('rb') as source:
         checksum = sha256()
         for chunk in iter(lambda: source.read(1024 * 1024), b''):
             checksum.update(chunk)
-        digest = checksum.hexdigest()
-    return db, digest
+    return checksum.hexdigest()
+
+
+def _verify_digest(digest, expected_sha256):
+    if expected_sha256 is not None and digest != expected_sha256:
+        raise QueryError('source_changed', 'Source checksum does not match.')
 
 
 def _signature(path):
@@ -405,13 +418,11 @@ class RiplLibrary:
             raise QueryError('missing_file', f'No source file for {dataset} in this installation.')
 
         try:
-            db, digest = _load_file(spec.parser, path, _signature(path), member)
+            db, digest = _load_file(spec.parser, path, _signature(path), member, expected_sha256)
         except FileNotFoundError as exc:
             raise QueryError('missing_file', f'Source file for {dataset} is missing.') from exc
         except (OSError, ValueError, TypeError, IndexError, BadZipFile) as exc:
             raise QueryError('source_unreadable', f'Could not read source file for {dataset}.') from exc
-        if expected_sha256 is not None and digest != expected_sha256:
-            raise QueryError('source_changed', f'Source checksum for {dataset} does not match.')
         if identifier is not None:
             keys = [identifier] if identifier in db.data else []
         elif A is not None and spec.key == 'nuclide':

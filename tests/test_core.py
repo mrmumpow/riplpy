@@ -71,7 +71,11 @@ class TestNuclide:
         assert ground == iso0 and iso0 == ground
         assert hash(ground) == hash(iso0)
         assert ground != iso2 and iso2 != ground
-        assert {ground: 'ground'}[iso0] == 'ground'
+        nucleus = Nucleus(Z=82, N=126)
+        assert nucleus == iso0 and iso0 == nucleus
+        assert nucleus != iso2 and iso2 != nucleus
+        assert iso0 != iso2 and iso2 != iso0
+        assert {ground: 'ground', iso2: 'excited'}[nucleus] == 'ground'
 
     def test_nucleus_comparison_with_unrelated_types(self):
         assert (Nuclide(Z=82, A=208) == object()) is False

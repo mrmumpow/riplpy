@@ -133,11 +133,8 @@ class NucleusBase(Base):
         return NotImplemented if equal is NotImplemented else not equal
 
     def __hash__(self) -> int:
-        """Return a unique (unsafe) hash of a NucleusBase object given the independent variables: (Z,N). 
-        
-        By default this also assumes a third component (m=0); the ground state.
-        """
-        return hash((self.Z, self.N, 0))
+        """Hash the proton number, neutron number, and isomeric state."""
+        return hash((self.Z, self.N, getattr(self, 'm', 0)))
 
     def __str__(self, ) -> str:
         """Return a string representation of the object. """
@@ -239,7 +236,7 @@ class Element(Base):
         return f"{self.__class__.__name__}(z={self.Z})"
 
 
-@_dataclass
+@_dataclass(eq=False)
 class Nucleus(NucleusBase):
     """An object representing a nucleus defined by Z-protons and N-neutrons: (Z,N). 
 
@@ -283,14 +280,6 @@ class Nucleus(NucleusBase):
         # We provide a bit of validation, mapping the input to an integer
         self.Z = int(Z)
         self.N = int(N)
-
-    def __hash__(self) -> int:
-        """Return a unique (unsafe) hash of a NucleusBase object given the independent variables: (Z,N). 
-        
-        In this object we have to redefine the (unsafe) hash due to it being built of a dataclass.
-        By default this also assumes a third component (m=0); the ground state.
-        """
-        return hash((self.Z, self.N, 0))
 
     def __repr__(self, ) -> str:
         """Return a string representation of the object which can be used to initialize. """
@@ -489,7 +478,7 @@ class Nuclide(NucleusBase):
         return f"Nuclide(z={self.Z}, a={self.A})"
 
 
-@_dataclass
+@_dataclass(eq=False)
 class IsomericNucleus(Nucleus, NucleusBase):
     """An object representing a nucleus that also contains information about an isomeric state.
        
@@ -506,14 +495,6 @@ class IsomericNucleus(Nucleus, NucleusBase):
         super(IsomericNucleus, self).__post_init__()
         # We insist that states are enumerated by the natural numbers
         assert self.m > -1
-
-    def __eq__(self, other) -> bool:
-        """Return the equality (bool) of this object with another. """
-        return super().__eq__(other)
-
-    def __hash__(self) -> int:
-        """Return a unique (unsafe) hash of this object. """
-        return hash((self.Z, self.N, self.m))
 
     def __str__(self, ) -> str:
         """Return a string representation of the object.

@@ -18,9 +18,6 @@ Attributes:
 # OS
 import os
 
-# Warnings
-import warnings
-
 # ========================
 # Path Management
 # ========================
@@ -125,16 +122,10 @@ def _normalize_version(version: str | int | None) -> str | None:
     raise ValueError("version must be 'auto', 'ripl3', or 'ripl4'")
 
 
-def detect_version(path: str) -> str | None:
-    """Identify a RIPL tree from data-file markers.
-
-    The GitHub and full RIPL-4 layouts contain RIPL-4 marker files. If those
-    are absent, characteristic RIPL-3 files identify the legacy layout.
-    Partial or unfamiliar trees return None so callers can still use explicit
-    file paths without a guessed version.
-    """
+def detect_versions(path: str) -> tuple[str, ...]:
+    """Return the releases whose markers are present in a data tree."""
     if not path or not os.path.isdir(path):
-        return None
+        return ()
     ripl4_markers = (
         os.path.join('masses', 'mass-ame20.dat'),
         os.path.join('resonances', 'resonances_L0.dat'),
@@ -143,8 +134,6 @@ def detect_version(path: str) -> str | None:
         os.path.join('gamma', 'gdr_parameters_exp_new',
                      'gdr_parameters_recommended_exp_slo.dat'),
     )
-    if any(os.path.isfile(os.path.join(path, marker)) for marker in ripl4_markers):
-        return 'ripl4'
     ripl3_markers = (
         os.path.join('resonances', 'resonances0.dat'),
         os.path.join('masses', 'mass-frdm95.dat'),
@@ -156,9 +145,15 @@ def detect_version(path: str) -> str | None:
         os.path.join('gamma', 'gdr-parameters&errors-exp-SLO.dat'),
         os.path.join('gamma', 'gdr-parameters&errors-exp-MLO.dat'),
     )
-    if any(os.path.isfile(os.path.join(path, marker)) for marker in ripl3_markers):
-        return 'ripl3'
-    return None
+    return tuple(
+        version for version, markers in (('ripl4', ripl4_markers), ('ripl3', ripl3_markers))
+        if any(os.path.isfile(os.path.join(path, marker)) for marker in markers)
+    )
+
+
+def detect_version(path: str) -> str | None:
+    """Identify a data tree, preferring RIPL-4 for legacy mixed-tree callers."""
+    return next(iter(detect_versions(path)), None)
 
 
 def get_version(directory: str = None) -> str | None:
@@ -282,17 +277,6 @@ def write_config_file(path: str) -> None:
 # ========================
 # Resolve the path on module load
 RIPL_PATH = _resolve_ripl_path()
-
-# Only warn if no path could be resolved
-if not RIPL_PATH:
-    warnings.warn(
-        "RIPL database path not configured. Options to set it:\n"
-        "  1. riplpy.set_path('/path/to/RIPL')\n"
-        "  2. Set RIPL_LOCATION environment variable\n"
-        "  3. Create ~/.riplpyrc with: RIPL_PATH = /path/to/RIPL\n"
-        "  4. Install RIPL to a standard location (~/RIPL, /usr/local/share/RIPL)",
-        UserWarning
-    )
 
 # Standardized Relative Paths for ASCII Files
 

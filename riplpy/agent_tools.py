@@ -26,7 +26,7 @@ _NUCLIDE = {
         {'type': 'string'},
         {'type': 'integer', 'minimum': 0},
         {'type': 'array', 'minItems': 2, 'maxItems': 2,
-         'items': {'type': ['integer', 'string']}},
+         'prefixItems': [{'anyOf': [_Z, {'type': 'string'}]}, _A], 'items': False},
         *[
             {'type': 'object', 'properties': {element: element_schema, count: count_schema},
              'required': [element, count], 'additionalProperties': False}
@@ -37,17 +37,33 @@ _NUCLIDE = {
 }
 _FIELDS = {'type': 'array', 'items': {'type': 'string'}}
 _LIMIT = {'type': 'integer', 'minimum': 1, 'maximum': 500}
-_QUERY = {
-    'Z': _Z, 'A': _A, 'nuclide': _NUCLIDE, 'identifier': {'type': 'integer'},
-    'fields': _FIELDS, 'limit': _LIMIT, 'offset': {'type': 'integer', 'minimum': 0},
-    'all_fits': {'type': 'boolean'},
+_SLICE = {
     'energy': {'type': 'array', 'items': {'type': 'number'}, 'minItems': 2, 'maxItems': 2,
-               'description': 'Inclusive excitation energy bounds in MeV for supported tables.'},
+               'description': 'Inclusive energy bounds in MeV on the dataset’s declared axis.'},
     'parity': {'type': 'string', 'enum': ['positive', 'negative']},
     'spin': {'type': 'string', 'pattern': r'^\d+(?:/2)?$',
              'description': 'A tabulated spin, e.g. 2 or 3/2.'},
-    'expected_sha256': {'type': 'string', 'pattern': '^[0-9a-f]{64}$',
-                        'description': 'Require the source checksum from an earlier result.'},
+}
+
+
+def _nullable(schema):
+    return {'anyOf': [schema, {'type': 'null'}]}
+
+
+def _selected(name):
+    return {'required': [name], 'properties': {name: {'not': {'type': 'null'}}}}
+
+
+_SELECTORS = {name: _nullable(schema) for name, schema in {
+    'Z': _Z, 'A': _A, 'nuclide': _NUCLIDE,
+}.items()}
+_QUERY = {
+    **_SELECTORS, 'identifier': _nullable({'type': 'integer'}),
+    'fields': _nullable(_FIELDS), 'limit': _LIMIT, 'offset': {'type': 'integer', 'minimum': 0},
+    'all_fits': {'type': 'boolean'},
+    **{name: _nullable(schema) for name, schema in _SLICE.items()},
+    'expected_sha256': _nullable({'type': 'string', 'pattern': '^[0-9a-f]{64}$',
+                                   'description': 'Require the source checksum from an earlier result.'}),
 }
 
 
@@ -58,8 +74,10 @@ def _object_schema(properties, required):
     }
 
 
-_ERROR = _object_schema({'code': {'type': 'string'}, 'message': {'type': 'string'}},
-                        ['code', 'message'])
+_ERROR = _object_schema({
+    'code': {'type': 'string'}, 'message': {'type': 'string'},
+    'details': {'type': 'object'},
+}, ['code', 'message'])
 _PAGE_PROPERTIES = {
     'schema_version': {'type': 'string'},
     'records': {'type': 'array', 'items': {'type': 'object'}},
@@ -76,6 +94,20 @@ _DATASET_DESCRIPTION = {
         'dataset': {'type': 'string'}, 'release': {'type': 'string'}, 'status': {'type': 'string'},
     },
 }
+
+
+def _tool_json(payload):
+    return json.dumps(payload, allow_nan=False, ensure_ascii=False, separators=(',', ':'))
+
+
+def _sized_result(handler, arguments):
+    result = {'result': handler(**arguments)}
+    try:
+        size = len(_tool_json(result).encode('utf-8'))
+    except (TypeError, ValueError) as exc:
+        raise QueryError('invalid_source_value',
+                         'Source contains a value that cannot be represented in JSON.') from exc
+    return result, size
 
 
 @dataclass(frozen=True)
@@ -101,7 +133,7 @@ _TOOLS = (
           }, 'required': ['libraries']}),
     _Tool('list_datasets',
           'Discover datasets and their availability. Use describe_dataset for field details.',
-          _object_schema({'section': {'type': 'string'}, 'library': _LIBRARY,
+          _object_schema({'section': _nullable({'type': 'string'}), 'library': _LIBRARY,
                           'detail': {'type': 'string', 'enum': ['summary', 'full'],
                                      'default': 'summary'}}, []),
           {'type': 'array', 'items': _DATASET_DESCRIPTION}),
@@ -112,32 +144,43 @@ _TOOLS = (
     _Tool('get_records',
           'Look up a batch of nuclides and report failures per nuclide.',
           _object_schema({
-              'dataset': _DATASET, 'library': _LIBRARY, 'fields': _FIELDS, 'limit': _LIMIT,
+              'dataset': _DATASET, 'library': _LIBRARY, 'fields': _nullable(_FIELDS), 'limit': _LIMIT,
               'all_fits': {'type': 'boolean'},
+              **{name: _nullable(schema) for name, schema in _SLICE.items()},
               'nuclides': {'type': 'array', 'minItems': 1, 'maxItems': 50, 'items': _NUCLIDE},
           }, ['dataset', 'nuclides']),
           {'type': 'array', 'items': {
               'type': 'object',
-              'properties': {'nuclide': {'type': 'object'}, 'result': _PAGE, 'error': _ERROR},
+              'properties': {'nuclide': {'type': ['object', 'null']}, 'selector': {},
+                             'result': _PAGE, 'error': _ERROR},
               'required': ['nuclide'],
               'oneOf': [{'required': ['result']}, {'required': ['error']}],
           }}),
     _Tool('query_records',
-          'Query a page of RIPL records with provenance.',
-          _object_schema({'dataset': _DATASET, 'library': _LIBRARY, **_QUERY}, ['dataset']),
+          'Query a page of RIPL records with provenance. Continue with next_offset and the source checksum.',
+          {
+              **_object_schema({'dataset': _DATASET, 'library': _LIBRARY, **_QUERY}, ['dataset']),
+              'allOf': [
+                  {'if': _selected('nuclide'), 'then': {'not': {'anyOf': [
+                      _selected(name) for name in ('Z', 'A', 'identifier')
+                  ]}}},
+                  {'if': _selected('A'), 'then': _selected('Z')},
+                  {'if': _selected('identifier'), 'then': {'not': _selected('Z')}},
+              ],
+          },
           _PAGE),
     _Tool('compare_records',
           'Retrieve independently cited records using nuclide or Z and A.',
           {
               **_object_schema({
-                  'dataset': _DATASET, 'other_dataset': _DATASET, 'Z': _Z, 'A': _A,
-                  'nuclide': _NUCLIDE, 'fields': _FIELDS, 'other_fields': _FIELDS, 'limit': _LIMIT,
-                  'library': _LIBRARY, 'other_library': _LIBRARY,
+                  'dataset': _DATASET, 'other_dataset': _DATASET, **_SELECTORS,
+                  'fields': _nullable(_FIELDS), 'other_fields': _nullable(_FIELDS), 'limit': _LIMIT,
+                  'library': _LIBRARY, 'other_library': _nullable(_LIBRARY),
               }, ['dataset', 'other_dataset']),
               'oneOf': [
-                  {'required': ['nuclide'], 'not': {'anyOf': [{'required': ['Z']},
-                                                             {'required': ['A']}]}},
-                  {'required': ['Z', 'A'], 'not': {'required': ['nuclide']}},
+                  {'allOf': [_selected('nuclide'),
+                             {'not': {'anyOf': [_selected('Z'), _selected('A')]}}]},
+                  {'allOf': [_selected('Z'), _selected('A'), {'not': _selected('nuclide')}]},
               ],
           },
           {'type': 'object', 'required': ['left', 'right'], 'properties': {
@@ -179,8 +222,9 @@ class RiplTools:
         selected = self._resolve_library(library)
         if detail == 'full':
             return selected.list_datasets(section)
-        keys = ('dataset', 'release', 'status', 'key', 'partitioned_by',
-                'required_selectors', 'supports_energy_slice', 'supports_spin_slice')
+        keys = ('dataset', 'release', 'status', 'key', 'partitioned_by', 'aliases',
+                'required_selectors', 'supports_nuclide_selector', 'supports_energy_slice',
+                'supports_spin_slice')
         return [{key: row[key] for key in keys if key in row}
                 for row in selected.list_datasets(section)]
 
@@ -253,23 +297,49 @@ class RiplTools:
             return {'error': {'code': 'unknown_tool', 'message': f'Unknown tool: {name}'}}
         handler = getattr(self, tool.alias)
         try:
-            if isinstance(arguments, dict):
-                unexpected = arguments.keys() - tool.input_schema['properties']
-                if unexpected:
-                    raise TypeError(f'Unexpected parameter: {min(unexpected, key=str)!r}.')
-            bound = signature(handler).bind(**arguments)
+            if not isinstance(arguments, dict):
+                raise TypeError('Arguments must be an object.')
+            unexpected = arguments.keys() - tool.input_schema['properties']
+            if unexpected:
+                raise TypeError(f'Unexpected parameter: {min(unexpected, key=str)!r}.')
+            signature(handler).bind(**arguments)
         except TypeError as exc:
             return {'error': {'code': 'invalid_arguments', 'message': str(exc)}}
         try:
-            result = {'result': handler(*bound.args, **bound.kwargs)}
+            result, size = _sized_result(handler, arguments)
+            if tool.alias == 'query_records' and size > _MAX_RESULT_BYTES:
+                source = result['result']['source']
+                arguments = {**arguments, 'expected_sha256': source['sha256']}
+                # Requery with a smaller limit so the citation, manifest and
+                # continuation still describe the page actually returned.
+                while size > _MAX_RESULT_BYTES and len(result['result']['records']) > 1:
+                    arguments['limit'] = len(result['result']['records']) // 2
+                    result, size = _sized_result(handler, arguments)
+                    if result['result']['source'] != source:
+                        raise QueryError('source_changed', 'Source changed while reducing the result page.')
         except QueryError as exc:
             return {'error': {'code': exc.code, 'message': str(exc)}}
-        try:
-            size = len(json.dumps(result, allow_nan=False).encode('utf-8'))
-        except (TypeError, ValueError):
-            return {'error': {'code': 'invalid_source_value',
-                              'message': 'Source contains a value that cannot be represented in JSON.'}}
         if size > _MAX_RESULT_BYTES:
-            return {'error': {'code': 'result_too_large',
-                              'message': 'Request fewer records, fields, or a narrower energy slice.'}}
+            return _oversize_error(tool, arguments, size)
         return result
+
+
+def _oversize_error(tool, arguments, size):
+    details = {'encoded_bytes': size, 'max_bytes': _MAX_RESULT_BYTES}
+    properties = tool.input_schema['properties']
+    details['narrow_by'] = [key for key in ('fields', 'other_fields', 'energy', 'parity', 'spin')
+                            if key in properties]
+    retry = None
+    if tool.alias == 'list_datasets' and arguments.get('detail') == 'full':
+        retry = {**arguments, 'detail': 'summary'}
+    elif tool.alias == 'get_records' and len(arguments['nuclides']) > 1:
+        midpoint = len(arguments['nuclides']) // 2
+        retry = {**arguments, 'nuclides': arguments['nuclides'][:midpoint]}
+        details['remaining_nuclides'] = arguments['nuclides'][midpoint:]
+    elif tool.alias in ('compare_records', 'get_records') and arguments.get('limit', 50) > 1:
+        retry = {**arguments, 'limit': arguments.get('limit', 50) // 2}
+    if retry is not None:
+        details['retry'] = {'tool': tool.name, 'arguments': retry}
+    return {'error': {'code': 'result_too_large',
+                      'message': 'Request fewer records or restrict fields and slices.',
+                      'details': details}}

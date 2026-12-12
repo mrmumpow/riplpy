@@ -3,10 +3,9 @@
 import argparse
 import asyncio
 from importlib.resources import files
-import json
 
 from . import __version__
-from .agent_tools import RiplTools
+from .agent_tools import RiplTools, _tool_json
 from .library import QueryError, RiplLibrary, dataset_catalog
 
 
@@ -47,7 +46,7 @@ def create_server(library: RiplLibrary, *, additional_libraries=None, legacy_nam
             _, get = resources[uri]
         except KeyError:
             raise ValueError('Unknown RIPLpy resource.') from None
-        content = json.dumps(await asyncio.to_thread(get), allow_nan=False)
+        content = _tool_json(await asyncio.to_thread(get))
         return [ReadResourceContents(content=content, mime_type='application/json')]
 
     @server.list_tools()
@@ -58,7 +57,7 @@ def create_server(library: RiplLibrary, *, additional_libraries=None, legacy_nam
     async def call_tool(name, arguments):
         result = await asyncio.to_thread(tools.call, name, arguments)
         return CallToolResult(
-            content=[TextContent(type='text', text=json.dumps(result, allow_nan=False))],
+            content=[TextContent(type='text', text=_tool_json(result))],
             structuredContent=result,
             isError='error' in result,
         )

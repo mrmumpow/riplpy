@@ -87,6 +87,7 @@ def test_mcp_stdio_matches_python_query(libraries, legacy_names):
                     result = await client.call_tool(prefix + name, arguments)
                     assert not result.isError
                     assert result.structuredContent == dispatcher.call(name, arguments)
+                    assert json.loads(result.content[0].text) == result.structuredContent
                 for name in ('query_records', 'ripl_query_records'):
                     page = await client.call_tool(name, args)
                     assert not page.isError and page.structuredContent == {'result': expected}
@@ -125,6 +126,83 @@ def test_named_libraries_and_catalog_details(libraries):
     }
     denied = tools.call('ripl_replay', {'library': str(old.path), 'manifest': expected['manifest']})
     assert denied['error']['code'] == 'unknown_library'
+
+
+def test_tool_schema_handles_null_and_conflicting_selectors(libraries):
+    jsonschema = pytest.importorskip('jsonschema')
+    old, _ = libraries
+    tools = RiplTools(old)
+    dataset = 'resonances.swave'
+    schemas = {tool['name']: jsonschema.Draft202012Validator(tool['input_schema'])
+               for tool in tools.contract()['tools']}
+
+    query = 'ripl_query_records'
+    assert schemas[query].is_valid({'dataset': dataset, 'nuclide': ['Al', 27], 'Z': None})
+    assert 'result' in tools.call(query, {'dataset': dataset, 'nuclide': ['Al', 27], 'Z': None})
+    for args in ({'nuclide': ['Al', '27']}, {'A': 27}, {'nuclide': 'Al-27', 'identifier': 1}):
+        args = {'dataset': dataset, **args}
+        assert not schemas[query].is_valid(args)
+        assert tools.call(query, args)['error']['code'] == 'invalid_query'
+
+    compare = 'ripl_compare_records'
+    pair = {'dataset': dataset, 'other_dataset': dataset, 'Z': 13, 'A': 27, 'nuclide': None}
+    assert schemas[compare].is_valid(pair)
+    assert 'result' in tools.call(compare, pair)
+    conflict = {**pair, 'nuclide': 'Al-27'}
+    assert not schemas[compare].is_valid(conflict)
+    assert tools.call(compare, conflict)['error']['code'] == 'invalid_query'
+
+
+def test_batch_tool_slices_and_preserves_other_results(libraries):
+    old, _ = libraries
+    folder = old.path / 'densities/level-densities-hfb'
+    folder.mkdir(parents=True)
+    (folder / 'z008.tab').write_text(
+        '*  Z=  8 A= 16: Positive-Parity Spin-dependent Level Density *\n'
+        ' U[MeV] T[MeV] NCUMUL RHOOBS RHOTOT J=0\n'
+        ' 0.25 0.112 6.0 49.3 669.0 2.5\n'
+    )
+    tools = RiplTools(old)
+    response = tools.call('ripl_get_records', {
+        'dataset': 'densities.hfb', 'nuclides': ['16O', 'invalid', 'O-18'],
+        'parity': 'positive', 'spin': '0', 'energy': [0.2, 0.3],
+    })['result']
+    assert response[0]['result']['records'][0]['positive_parity']['U'] == [0.25]
+    assert response[0]['result']['records'][0]['positive_parity']['spin_labels'] == ['0']
+    assert response[1]['selector'] == 'invalid'
+    assert response[1]['error']['code'] == 'invalid_query'
+    assert response[2]['error']['code'] == 'record_not_found'
+
+
+def test_oversized_query_retries_with_a_pinned_smaller_page(libraries, monkeypatch):
+    from riplpy import agent_tools
+
+    old, _ = libraries
+    source = old.path / 'resonances/resonances0.dat'
+    with source.open('a') as stream:
+        stream.write(
+            ' 15 P   31  0.5   7.937  5.00E+01  1.20E+01   0.42  0.20  2000  400  08M\n'
+        )
+    dataset = 'resonances.swave'
+    tools = RiplTools(old)
+    first = old.query(dataset, limit=1)
+    limit = len(agent_tools._tool_json({'result': first}).encode('utf-8'))
+    monkeypatch.setattr(agent_tools, '_MAX_RESULT_BYTES', limit)
+    result = tools.call('ripl_query_records', {'dataset': dataset, 'limit': 2})
+    assert result == {'result': first}
+    assert result['result']['next_offset'] == 1
+    assert tools.call('replay', {'manifest': first['manifest']}) == result
+
+    monkeypatch.setattr(agent_tools, '_MAX_RESULT_BYTES', 10)
+    error = tools.call('ripl_query_records', {'dataset': dataset, 'limit': 1})['error']
+    assert error['code'] == 'result_too_large'
+    assert error['details']['max_bytes'] == 10
+    assert error['details']['encoded_bytes'] == limit
+    assert 'fields' in error['details']['narrow_by']
+    catalog_error = tools.call('list_datasets', {'section': 'resonances', 'detail': 'full'})['error']
+    assert catalog_error['details']['retry'] == {
+        'tool': 'ripl_list_datasets', 'arguments': {'section': 'resonances', 'detail': 'summary'},
+    }
 
 
 def test_cli_jsonl_streams_records_and_provenance(libraries, capsys):

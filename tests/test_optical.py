@@ -806,6 +806,18 @@ class TestROP2013:
         assert len(optical.db.rop2013) > 0
 
 
+def test_coulomb_range_without_count_in_2026_record():
+    from riplpy.optical.spherical import parse_coulomb_parameters
+
+    # Reference 5420 omits the range count. The following line belongs
+    # to the isotope block and must stay in the iterator.
+    lines = iter(['   200.000     .0000    1.6301     .0000     .0000     .0000     .4910    .00000',
+                  '    4'])
+    ranges = parse_coulomb_parameters(lines)
+    assert [(row.ecoul, row.rcoul, row.acoul) for row in ranges] == [(200.0, 1.6301, 0.491)]
+    assert next(lines).strip() == '4'
+
+
 class TestAtomki:
     """Tests for the ATOMKI alpha-OMP gnu lazy reader."""
 

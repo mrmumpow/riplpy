@@ -45,7 +45,12 @@ LOCAL_FILE_PATH = _config.get_data_file_path(FILE_PATH_KEY)
 # ========================
 
 FILE_HEADER = "# The tabulation is given for fissioning nuclei (those marked * are 3H)\n#                    All barrier heights, widths and uncertainties are in MeV \n#  Z   A  s   Syma    Va     hwa   Symb    Vb     hwb    Vc  	   Deltaf\n#-------------------------------------------------------------------------------  \n"
-FORTRAN_FORMAT = '(A1,I3,1X,I3,1X,A3,2X,A3,3X,F6.2,F6.2,4X,A2,2X,F6.2,2X,F6.2,2X,F6.3,2X,F6.3)'
+# Columns of empirical-barriers-new-EMPIRE.dat after tabs are expanded to
+# 8-column stops (0-based, end exclusive): marker 0-1, Z 1-4, A 5-8, element
+# 9-12, inner symmetry 14-17, Va 17-25, hwa 25-33, outer symmetry 33-38,
+# Vb 38-46, hwb 46-54, Vc 54-63, Deltaf 63-71. The curvature fields are eight
+# characters wide; narrower fields cut 0.95 to 0.9.
+FORTRAN_FORMAT = '(A1,I3,1X,I3,1X,A3,2X,A3,F8.2,F8.2,A5,F8.2,F8.2,F9.3,F8.3)'
 reader = _ff.FortranRecordReader(FORTRAN_FORMAT)
 writer = _ff.FortranRecordWriter(FORTRAN_FORMAT)
 
@@ -57,6 +62,10 @@ def read_ascii_file(fpath: str) -> dict:
     The file uses fixed-width fields, with tabs in some releases standing in
     for column-alignment whitespace. Expand tabs to their conventional stops
     before using the format reader so blank optional fields retain position.
+
+    The May 2026 GitHub layout shifts the pairing correction into the
+    otherwise empty third-barrier column. The January 2025 layout keeps
+    the two columns separate and marks nuclei with a third barrier with '*'.
     """
     d = {}
 
@@ -74,6 +83,14 @@ def read_ascii_file(fpath: str) -> dict:
                 continue
             if not isinstance(Z, int) or not isinstance(A, int):
                 continue
+            # The file header says rows for third-barrier nuclei are marked
+            # with '*'; every other row has a blank first column. The format
+            # legend at the end of the file begins with a letter and would
+            # otherwise be read as nucleus Z=123, A=123.
+            if (marker or '').strip() not in ('', '*'):
+                continue
+            if marker != '*' and Deltaf is None:
+                Vc, Deltaf = None, Vc
 
             n = _c.Nuclide(Z=Z, A=A)
             d[n] = {'n': n, 'symmetry': symmetry.strip(), 'Va': Va, 'hwa': hwa,
@@ -104,7 +121,7 @@ class Entry(_db.NuclideDatabaseEntry):
     Contains fission barrier parameters formatted for use with the EMPIRE code.
 
     Attributes:
-        n: Target nucleus (Nuclide object with Z, A, N properties)
+        n: Fissioning nucleus
         symmetry: Saddle point symmetry designation
         Va: First barrier height [MeV]
         hwa: First barrier curvature [MeV]
@@ -127,7 +144,7 @@ class Entry(_db.NuclideDatabaseEntry):
 
     # Field descriptions for help/info display
     _field_info: _ClassVar[dict] = {
-        'n': 'Target nucleus',
+        'n': 'Fissioning nucleus',
         'symmetry': 'Saddle point symmetry designation',
         'Va': 'First barrier height [MeV]',
         'hwa': 'First barrier curvature [MeV]',

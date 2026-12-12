@@ -19,6 +19,7 @@ import pytest
 
 import riplpy.masses as masses
 from riplpy.collections import Nuclide
+from riplpy.fission import empire
 
 
 # ---------------------------------------------------------------------------
@@ -94,3 +95,131 @@ class TestHFB27Writer:
             f'{len(different)} of {len(raw)} rows differ after save; first: '
             f'{different[0]} raw={raw[different[0]]} written={written[different[0]]}'
         )
+
+
+# ---------------------------------------------------------------------------
+# EMPIRE empirical fission barriers
+# ---------------------------------------------------------------------------
+
+# Rows copied from fission/empirical-barriers-new-EMPIRE.dat, tabs included.
+# The Th-231 row has a tab between hwb and the last number; the Hg-198 row has
+# only Va and trailing tabs; the two last lines are the file's format legend.
+_EMPIRE_SAMPLE = (
+    '# The tabulation is given for fissioning nuclei (those marked * are 3H)\n'
+    '#                    All barrier heights, widths and uncertainties are in MeV \n'
+    '#  Z   A  s   Syma    Va     hwa   Symb    Vb     hwb    Vc  \t   Deltaf\n'
+    '#-------------------------------------------------------------------------------  \n'
+    '  80 198 Hg    S    16.6 \t\t\t\t\t\t\t\t\t\t\n'
+    '  90 230 Th    GA    6.10    0.95   MA    6.80    0.70    0.832\n'
+    '  90 231 Th    GA    6.00    0.80   MA    6.80    0.55\t  0.830\n'
+    '  92 235 U     GA    4.85    0.60   MA    6.20    1.45    0.803\n'
+    '\t\t\t\t\t\t\t\t\t\t\t\t\t    \t\t    \n'
+    'a12341234aaXXXXaa12345678\t\t\t\t\t\t\t    \t\t    \n'
+    'The corresponding fortran format is (a1,2i4,1X,a2,4X,f8.2,f4.1,f8.2),3x,f8.2,f4.1,f8.2)\n'
+)
+
+
+def _raw_empire(path):
+    """Independent whitespace-token parse of an EMPIRE barrier file.
+
+    Data rows have 5 tokens (Z A symbol symmetry Va) or 10 tokens (Z A symbol
+    symmetry Va hwa Symb Vb hwb Deltaf). Anything else is not a data row.
+    """
+    rows = {}
+    with open(path, encoding='utf-8', errors='replace') as fp:
+        for line in fp:
+            if line.lstrip().startswith('#') or not line.strip():
+                continue
+            tokens = line.split()
+            if len(tokens) not in (5, 10) or not (tokens[0].isdigit() and tokens[1].isdigit()):
+                continue
+            row = {'symmetry': tokens[3], 'Va': float(tokens[4]),
+                   'hwa': None, 'Symb': None, 'Vb': None, 'hwb': None, 'Vc': None, 'Deltaf': None}
+            if len(tokens) == 10:
+                row.update(hwa=float(tokens[5]), Symb=tokens[6], Vb=float(tokens[7]),
+                           hwb=float(tokens[8]), Deltaf=float(tokens[9]))
+            rows[(int(tokens[0]), int(tokens[1]))] = row
+    return rows
+
+
+def _empire_rows(data):
+    return {(n.Z, n.A): {key: entry[key] for key in
+                         ('symmetry', 'Va', 'hwa', 'Symb', 'Vb', 'hwb', 'Vc', 'Deltaf')}
+            for n, entry in data.items()}
+
+
+class TestEmpireBarrierReader:
+
+    def test_reads_curvature_columns_whole(self, tmp_path):
+        """hwa 0.95 must not be cut to 0.9, and the number after a tab must survive."""
+        path = tmp_path / 'empire-sample.dat'
+        path.write_text(_EMPIRE_SAMPLE)
+
+        data = empire.read_ascii_file(str(path))
+        th230 = data[Nuclide(Z=90, A=230)]
+        assert (th230['symmetry'], th230['Va'], th230['hwa']) == ('GA', 6.10, 0.95)
+        assert (th230['Symb'], th230['Vb'], th230['hwb'], th230['Vc'], th230['Deltaf']) == (
+            'MA', 6.80, 0.70, None, 0.832)
+        th231 = data[Nuclide(Z=90, A=231)]
+        assert (th231['hwb'], th231['Vc'], th231['Deltaf']) == (0.55, None, 0.830)
+
+    def test_barrier_only_row_leaves_other_columns_empty(self, tmp_path):
+        path = tmp_path / 'empire-sample.dat'
+        path.write_text(_EMPIRE_SAMPLE)
+
+        hg198 = empire.read_ascii_file(str(path))[Nuclide(Z=80, A=198)]
+        assert (hg198['symmetry'], hg198['Va']) == ('S', 16.6)
+        assert all(hg198[key] is None for key in ('hwa', 'Symb', 'Vb', 'hwb', 'Vc', 'Deltaf'))
+
+    def test_format_legend_is_not_a_nucleus(self, tmp_path):
+        """The legend line a12341234aaXXXX... must not become Nuclide(123, 123)."""
+        path = tmp_path / 'empire-sample.dat'
+        path.write_text(_EMPIRE_SAMPLE)
+
+        data = empire.read_ascii_file(str(path))
+        assert {(n.Z, n.A) for n in data} == {(80, 198), (90, 230), (90, 231), (92, 235)}
+
+    def test_earlier_release_layout_keeps_third_barrier_and_marked_rows(self, tmp_path):
+        """The January 2025 release has a third barrier (Vc) and Deltaf in separate
+        columns and marks third-barrier rows with '*' in column 0. Rows copied
+        from that file (still present in some mixed RIPL-4 trees)."""
+        path = tmp_path / 'empire-2025.dat'
+        path.write_text(
+            '  90 230 Th    S     6.10    0.95   MA    6.80    0.70          0.832\n'
+            '* 90 233 Th    S     5.82    1.00   MA    6.35    1.30    6.45  0.806\n'
+        )
+
+        data = empire.read_ascii_file(str(path))
+
+        th230 = data[Nuclide(Z=90, A=230)]
+        assert (th230['hwa'], th230['Vc'], th230['Deltaf']) == (0.95, None, 0.832)
+        th233 = data[Nuclide(Z=90, A=233)]
+        assert (th233['Vb'], th233['hwb'], th233['Vc'], th233['Deltaf']) == (6.35, 1.30, 6.45, 0.806)
+        saved = tmp_path / 'empire-2025-saved.dat'
+        empire.load(file_path=str(path)).save(str(saved))
+        assert _empire_rows(empire.read_ascii_file(saved)) == _empire_rows(data)
+
+    def test_round_trip_through_the_writer(self, tmp_path):
+        source = tmp_path / 'empire-sample.dat'
+        source.write_text(_EMPIRE_SAMPLE)
+        db = empire.load(file_path=str(source))
+
+        saved = tmp_path / 'empire-saved.dat'
+        db.save(str(saved))
+
+        assert _empire_rows(empire.read_ascii_file(str(saved))) == \
+            _empire_rows(empire.read_ascii_file(str(source)))
+        assert _empire_rows(empire.read_ascii_file(str(saved))) == _raw_empire(source)
+        assert all(not line.startswith('*') for line in saved.read_text().splitlines())
+
+    def test_every_row_of_the_source_file(self, ripl_path):
+        source = os.path.join(ripl_path, 'fission', 'empirical-barriers-new-EMPIRE.dat')
+        raw = _raw_empire(source)
+        read = _empire_rows(empire.read_ascii_file(source))
+
+        assert set(read) == set(raw), (
+            f'only in riplpy: {sorted(set(read) - set(raw))}; only in raw: {sorted(set(raw) - set(read))}')
+        different = [key for key in raw if raw[key] != read[key]]
+        assert not different, (
+            f'{len(different)} of {len(raw)} rows differ; first: {different[0]} '
+            f'raw={raw[different[0]]} riplpy={read[different[0]]}')

@@ -112,13 +112,13 @@ class PotentialStrength:
 
     @property
     def V0(self) -> float:
-        """Base potential depth [MeV]."""
+        """Leading tabulated strength coefficient [MeV]."""
         return self.values[0]
 
     @property
-    def energy_dep(self) -> float:
-        """Linear energy dependence coefficient."""
-        return self.values[1]
+    def energy_dep(self) -> Optional[float]:
+        """Direct linear-energy coefficient for the standard form, if applicable."""
+        return None if any(self.values[21:]) else self.values[1]
 
     @property
     def is_smith_form(self) -> bool:

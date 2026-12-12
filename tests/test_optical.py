@@ -806,6 +806,15 @@ class TestROP2013:
         assert len(optical.db.rop2013) > 0
 
 
+def test_koning_mass_coefficient_is_not_an_energy_slope(ripl_path):
+    db = optical.omp.load(directory=ripl_path)
+    strength = db.get(2405).components[0].energy_ranges[0].strength
+    assert strength.is_koning_form
+    assert strength.V0 == 59.30
+    assert strength.values[1] == -0.024
+    assert strength.energy_dep is None
+
+
 def test_coulomb_range_without_count_in_2026_record():
     from riplpy.optical.spherical import parse_coulomb_parameters
 

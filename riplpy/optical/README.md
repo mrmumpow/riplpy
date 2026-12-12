@@ -156,8 +156,7 @@ print(f"{real_vol.name} parameters:")
 for i, erange in enumerate(real_vol.energy_ranges):
     print(f"\n  Energy range {i}: E < {erange.epot} MeV")
 
-    # Radius coefficients (R = r0 * A^(1/3) + ...); .values is the full
-    # polynomial vector, .r0 is just the first (leading) term.
+    # Radius and diffuseness leading coefficients and strength coefficients.
     rco = erange.radius
     print(f"    r0 = {rco.r0:.4f} fm")
 
@@ -165,11 +164,7 @@ for i, erange in enumerate(real_vol.energy_ranges):
     aco = erange.diffuseness
     print(f"    a0 = {aco.a0:.4f} fm")
 
-    # Potential strength (V = V0 + V1*E + ...): V0 is the leading term.
-    pot_str = erange.strength
-    print(f"    V0 = {pot_str.V0:.2f} MeV")
-    if len(pot_str.values) > 1:
-        print(f"    V1 = {pot_str.values[1]:.4f} MeV/MeV")
+    print(f"    Strength coefficients: {erange.strength.values}")
 ```
 
 ### Deformation Parameters
@@ -238,42 +233,19 @@ optical.load(riplpy.get_path())
 print(optical.db.potentials.info())
 ```
 
-### Calculate Potential at a Point
+### Interpret Potential Coefficients
 
-```python
-import riplpy
-import riplpy.optical as optical
-import math
+RIPLpy returns the tabulated coefficients. To evaluate a potential, apply the
+functional form specified by the RIPL flags and use the projectile energy and
+target nucleus. For example, reference 2405 uses the Koning form. Its first
+strength coefficient is 59.30 MeV and its second coefficient multiplies the
+target mass number. The real-volume depth for neutrons on Pb-208 at 14 MeV
+evaluates to about 43.35 MeV.
 
-optical.load(riplpy.get_path())
-
-def woods_saxon(r, V0, r0, a0, A):
-    """Calculate Woods-Saxon potential at radius r."""
-    R = r0 * A**(1.0/3.0)
-    return -V0 / (1.0 + math.exp((r - R) / a0))
-
-# Get Koning-Delaroche potential
-pot = optical.db.potentials.get(2405)
-
-# Real volume parameters (approximate, energy-dependent)
-A = 208  # Pb-208
-E = 14.0  # MeV
-
-# Get first energy range (simplified)
-real_vol = pot.components[0].energy_ranges[0]
-V0 = real_vol.strength.V0    # Base depth
-r0 = real_vol.radius.r0      # Radius parameter
-a0 = real_vol.diffuseness.a0  # Diffuseness
-
-print(f"Woods-Saxon parameters for n + Pb-208:")
-print(f"  V0 = {V0:.2f} MeV")
-print(f"  r0 = {r0:.4f} fm")
-print(f"  a0 = {a0:.4f} fm")
-print(f"\nPotential vs radius:")
-for r in [0, 2, 4, 6, 7, 8, 9, 10]:
-    V = woods_saxon(r, V0, r0, a0, A)
-    print(f"  r = {r:4.1f} fm: V = {V:8.2f} MeV")
-```
+See the [RIPL optical format](https://github.com/IAEA-NDS/RIPL-4/blob/main/optical/om-data/om-parameter-u.readme)
+for the formulas. To read the 2026 summary file, pass its full path
+(`optical/om-summary-2026/om-parameter-u-latest.dat` relative to the data root)
+to `optical.omp.load(file_path=...)`.
 
 ## Entry Fields
 

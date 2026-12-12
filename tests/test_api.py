@@ -128,6 +128,20 @@ class TestConvenienceFunctionsDirectLoad:
         assert list(riplpy.iter_records('gamma.sample_records')) == [
             {'n': {'Z': 82, 'A': 208, 'symbol': 'Pb'}, 'value': 3}]
 
+    def test_top_level_export_fit_selection(self, monkeypatch):
+        from riplpy.db import _DbAccessor, Database
+
+        accessor = _DbAccessor()
+        n = Nuclide(Z=82, A=208)
+        accessor.sample_fits = Database({n: [{'value': 3}, {'value': 4}]})
+        monkeypatch.setattr(gamma, 'db', accessor)
+        name = 'gamma.sample_fits'
+        assert [row['value'] for row in riplpy.to_records(name)] == [3, 4]
+        assert [row['value'] for row in riplpy.iter_records(name, all_fits=False)] == [3]
+        pytest.importorskip('pandas')
+        assert list(riplpy.to_dataframe(name, all_fits=False)['value']) == [3]
+        assert list(riplpy.to_numpy(name, all_fits=False)['value']) == [3]
+
     def test_database_info_infers_nonstandard_database_schema(self, monkeypatch):
         from types import SimpleNamespace
         from riplpy.db import _DbAccessor

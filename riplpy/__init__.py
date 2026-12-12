@@ -723,7 +723,7 @@ def database_info(database: str, section: str = None) -> dict:
     }
 
 
-def to_dataframe(database: str, section: str = None) -> "pandas.DataFrame":
+def to_dataframe(database: str, section: str = None, *, all_fits: bool = True) -> "pandas.DataFrame":
     """Return a loaded database as a pandas DataFrame.
 
     A single uniform ML-ingestion entry point: every section's databases —
@@ -735,6 +735,7 @@ def to_dataframe(database: str, section: str = None) -> "pandas.DataFrame":
         database: Database name or 'section.database' (e.g. 'masses.ame20',
                   'gamma.experiment_slo', 'fission.bskg3').
         section: Optional section name if the database name is ambiguous.
+        all_fits: Include all source fits. Pass False to export only primary fits.
 
     Returns:
         pandas.DataFrame of the flattened entries.
@@ -760,10 +761,10 @@ def to_dataframe(database: str, section: str = None) -> "pandas.DataFrame":
             f"loaded). Load it first via riplpy.load() or the per-element "
             f"loader."
         )
-    return db.to_dataframe()
+    return db.to_dataframe(all_fits=all_fits)
 
 
-def to_records(database: str, section: str = None) -> list:
+def to_records(database: str, section: str = None, *, all_fits: bool = True) -> list:
     """Return a loaded database as a list of serialized entry dictionaries.
 
     Like :func:`to_dataframe` but returns plain JSON-serializable records
@@ -773,6 +774,7 @@ def to_records(database: str, section: str = None) -> list:
     Args:
         database: Database name or 'section.database'.
         section: Optional section name if ambiguous.
+        all_fits: Include all source fits. Pass False to export only primary fits.
 
     Returns:
         list[dict]: One serialized record per entry (per dataset for the
@@ -787,16 +789,17 @@ def to_records(database: str, section: str = None) -> list:
             f"Database '{database}' is not loaded (RIPL-3 legacy or a heavy "
             f"dataset not yet loaded). Load it first."
         )
-    return db.to_list()
+    return db.to_list(all_fits=all_fits)
 
 
-def iter_records(database: str, section: str = None, flatten: bool = False):
+def iter_records(database: str, section: str = None, flatten: bool = False, *, all_fits: bool = True):
     """Iterate over a loaded database's records without making a full list.
 
     Args:
         database: Database name or ``'section.database'``.
         section: Optional section name if the database name is ambiguous.
         flatten: If True, yield tabular records with dotted field names.
+        all_fits: Include all source fits. Pass False to export only primary fits.
 
     This streams records from the in-memory database. It avoids a second
     full-size export list but does not lazily parse the original RIPL files.
@@ -807,10 +810,10 @@ def iter_records(database: str, section: str = None, flatten: bool = False):
             f"Database '{database}' is not loaded (it may be deferred or "
             "absent from this RIPL release). Load it first."
         )
-    yield from db.iter_records(flatten=flatten)
+    yield from db.iter_records(flatten=flatten, all_fits=all_fits)
 
 
-def to_numpy(database: str, section: str = None, structured: bool = True):
+def to_numpy(database: str, section: str = None, structured: bool = True, *, all_fits: bool = True):
     """Return a loaded database as a numpy array for ML/AI pipelines.
 
     A uniform numpy ingestion entry point parallel to :func:`to_dataframe`.
@@ -823,6 +826,7 @@ def to_numpy(database: str, section: str = None, structured: bool = True):
             array with every column preserved (Z/A/symbol first). If False,
             return ``(X, columns)`` where ``X`` is a dense float64 feature
             matrix of the numeric columns only.
+        all_fits: Include all source fits. Pass False to export only primary fits.
 
     Returns:
         numpy.ndarray when ``structured`` is True; otherwise a
@@ -842,7 +846,7 @@ def to_numpy(database: str, section: str = None, structured: bool = True):
             f"Database '{database}' is not loaded (RIPL-3 legacy or a heavy "
             f"dataset not yet loaded). Load it first."
         )
-    return db.to_numpy(structured=structured)
+    return db.to_numpy(structured=structured, all_fits=all_fits)
 
 
 def _resolve_nucleus(Z_or_nuclide, A=None) -> Nuclide:

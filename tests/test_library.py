@@ -191,6 +191,29 @@ def test_invalid_nuclide_selector(libraries, args):
     assert failure.value.code == 'invalid_query'
 
 
+def test_batch_isolates_malformed_and_absent_nuclides(libraries):
+    old, _ = libraries
+    records = old.get_records('resonances.swave', ['Al-27', ['Ge', '68'], 'Al-28', '27Al'])
+    assert records[0]['result'] == records[3]['result']
+    assert records[1]['nuclide'] is None
+    assert records[1]['selector'] == ['Ge', '68']
+    assert records[1]['error']['code'] == 'invalid_query'
+    assert records[2]['error']['code'] == 'record_not_found'
+
+
+def test_compound_query_accepts_nuclide_selector(libraries):
+    _, library = libraries
+    path = library.path / config.DATA_FILES['om_deformations']
+    path.parent.mkdir(parents=True)
+    path.write_text(f'{26:4d}{56:4d} Fe {0.0:10.6f} {0.0:4.1f}{1:3d}{2:2d} {0.25:10.6f}  tested\n')
+    dataset = library.dataset('optical.deformations')
+    assert dataset.describe()['supports_nuclide_selector']
+    page = dataset.query('56Fe')
+    assert page['records'][0]['key'] == [26, 56, 0.0, 2]
+    assert library.replay(page['manifest']) == page
+    assert dataset.get_records(['Fe-56'])[0]['result'] == page
+
+
 def test_lazy_hfb_query_reads_only_requested_file(libraries):
     old, _ = libraries
     folder = old.path / 'densities/level-densities-hfb'
@@ -215,6 +238,9 @@ def test_lazy_hfb_query_reads_only_requested_file(libraries):
     description = old.describe_dataset('densities.hfb')
     assert description['required_selectors'] == ['Z']
     assert description['fields']['positive_parity']['fields']['rho_J']['unit'] == 'MeV^-1'
+    batch = old.get_records('densities.hfb', ['16O'], energy=[.3, .6], parity='positive', spin='0')
+    assert batch[0]['result']['records'][0]['positive_parity']['U'] == [.5]
+    assert batch[0]['result']['records'][0]['positive_parity']['spin_labels'] == ['0']
 
 
 def test_discrete_level_queries_return_canonical_json(libraries, monkeypatch):

@@ -479,8 +479,9 @@ class RiplLibrary:
                 or re.fullmatch(r'[0-9a-f]{64}', expected_sha256) is None):
             raise QueryError('invalid_query', 'Use a lowercase SHA-256 checksum.')
         if nuclide is not None:
-            if Z is not None or A is not None or identifier is not None or spec.key != 'nuclide':
-                raise QueryError('invalid_query', 'Use nuclide alone with a nuclide dataset.')
+            if (Z is not None or A is not None or identifier is not None
+                    or spec.key not in ('nuclide', 'compound')):
+                raise QueryError('invalid_query', 'Use nuclide alone with a nuclide-keyed dataset.')
             nucleus = _resolve_nuclide(nuclide)
             Z, A = nucleus.Z, nucleus.A
         if (Z is not None and (type(Z) is not int or not 0 <= Z <= 118)
@@ -664,18 +665,29 @@ class RiplLibrary:
             if _citation_source(page['source']) != _citation_source(source):
                 raise QueryError('source_changed', 'A different source was selected while paging.')
 
-    def get_records(self, dataset, nuclides, *, fields=None, all_fits=True, limit=50):
+    def get_records(self, dataset, nuclides, *, fields=None, all_fits=True, limit=50,
+                    energy=None, parity=None, spin=None):
         """Look up a bounded batch, keeping successes and per-nuclide errors."""
         if not isinstance(nuclides, (list, tuple)) or not 1 <= len(nuclides) <= 50:
             raise QueryError('invalid_query', 'Provide between 1 and 50 nuclides.')
-        if self._spec(dataset).key != 'nuclide':
+        if self._spec(dataset).key not in ('nuclide', 'compound'):
             raise QueryError('invalid_query', 'This dataset does not use nuclide keys.')
         items = []
         for selector in nuclides:
-            nucleus = _resolve_nuclide(selector)
+            try:
+                nucleus = _resolve_nuclide(selector)
+            except QueryError as exc:
+                try:
+                    original = json.loads(json.dumps(selector, allow_nan=False))
+                except (TypeError, ValueError):
+                    original = str(selector)
+                items.append({'nuclide': None, 'selector': original,
+                              'error': {'code': exc.code, 'message': str(exc)}})
+                continue
             nucleus = {'Z': nucleus.Z, 'A': nucleus.A}
             try:
-                page = self.query(dataset, **nucleus, fields=fields, all_fits=all_fits, limit=limit)
+                page = self.query(dataset, **nucleus, fields=fields, all_fits=all_fits, limit=limit,
+                                  energy=energy, parity=parity, spin=spin)
                 items.append({'nuclide': nucleus, 'result': page})
             except QueryError as exc:
                 items.append({'nuclide': nucleus, 'error': {'code': exc.code, 'message': str(exc)}})
@@ -731,6 +743,7 @@ def _describe(name, spec):
     return {
         'dataset': name, 'key': spec.key,
         'aliases': [alias for alias, target in _ALIASES.items() if target == name],
+        'supports_nuclide_selector': spec.key in ('nuclide', 'compound'),
         'releases': releases,
         'partition_selectors': {release: _partition_selectors(spec.paths(release))
                                 for release in releases},

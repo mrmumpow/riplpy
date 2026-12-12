@@ -103,6 +103,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                 entry.Mexp,
                 entry.Err,
                 entry.Mth,
+                entry.beta20,
                 entry.beta40,
                 entry.Rch,
             )

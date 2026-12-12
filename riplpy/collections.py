@@ -286,6 +286,15 @@ class Nucleus(NucleusBase):
         return f"Nucleus(z={self.Z}, n={self.N})"
 
 
+def _integer_count(name, value):
+    if value is None:
+        return None
+    integer = int(value)
+    if isinstance(value, bool) or (not isinstance(value, str) and value != integer):
+        raise ValueError(f'{name} must be an integer.')
+    return integer
+
+
 class Nuclide(NucleusBase):
     """A Nucleus-like object which supports a more robust initialization procedure where additional attributes may be set.
 
@@ -318,10 +327,9 @@ class Nuclide(NucleusBase):
         sym = kwargs.get(reserved_map.get('sym'))
         name = kwargs.get(reserved_map.get('name'))
 
-        # Convert Z, N, A to integers if they are not None
-        z = int(z) if z is not None else None
-        n = int(n) if n is not None else None
-        a = int(a) if a is not None else None
+        # Preserve accepted integer strings and integral numeric values.
+        z, n, a = (_integer_count(name, value)
+                   for name, value in (('Z', z), ('N', n), ('A', a)))
 
         # Calculate Z and N based on input combinations
         if z is not None and a is not None:

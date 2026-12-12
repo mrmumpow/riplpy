@@ -15,6 +15,7 @@ logger.addHandler(_logging.NullHandler())
 # Local
 from . import config as config
 from .collections import *
+from .collections import _integer_count
 from .models import Models
 from . import densities
 from . import fission
@@ -854,13 +855,23 @@ def _resolve_nucleus(Z_or_nuclide, A=None) -> Nuclide:
 
     Accepts a Nuclide.parse selector or separate element and mass arguments.
     """
-    if isinstance(Z_or_nuclide, (Nuclide, Nucleus)):
-        return Z_or_nuclide
     if A is None:
         return Nuclide.parse(Z_or_nuclide)
-    if isinstance(Z_or_nuclide, str) and not Z_or_nuclide.strip().isdigit():
-        return Nuclide.parse((Z_or_nuclide, A))
-    return Nuclide(Z=Z_or_nuclide, A=A)
+    if isinstance(Z_or_nuclide, (NucleusBase, dict, tuple, list)):
+        raise ValueError('A complete nuclide selector takes no second positional argument. '
+                         'Pass the model or wave by keyword.')
+    try:
+        mass_number = _integer_count('A', A)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError('Mass number A must be an integer. Pass the model or wave by keyword.') from exc
+    if isinstance(Z_or_nuclide, str):
+        element = Z_or_nuclide.strip()
+        return Nuclide.parse((int(element) if element.isdigit() else element, mass_number))
+    try:
+        proton_number = _integer_count('Z', Z_or_nuclide)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError('Proton number Z must be an integer or an element symbol.') from exc
+    return Nuclide.parse((proton_number, mass_number))
 
 
 def get_mass(Z_or_nuclide, A: int = None, model: str = 'ame20') -> float:
@@ -879,7 +890,7 @@ def get_mass(Z_or_nuclide, A: int = None, model: str = 'ame20') -> float:
         >>> riplpy.get_mass(82, 208)  # Using Z, A
         -21.749
         >>> riplpy.get_mass(Nuclide(Z=82, A=208), model='frdm12')
-        -21.352
+        -20.920
 
     Raises:
         ValueError: If the model is not recognized
@@ -1105,7 +1116,7 @@ def _normalize_nuclei_list(nuclei: list) -> list:
     """Resolve the selectors accepted by the scalar getters."""
     result = []
     for item in nuclei:
-        if type(item) in (tuple, list) and len(item) >= 2:
+        if type(item) in (tuple, list) and len(item) == 2:
             result.append(_resolve_nucleus(item[0], item[1]))
         else:
             result.append(_resolve_nucleus(item))

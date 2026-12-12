@@ -23,6 +23,24 @@ import riplpy.resonances as resonances
 from riplpy.collections import Nuclide, Nucleus, Element, ZNTuple
 
 
+@pytest.mark.parametrize('selector', [Nuclide(Z=26, A=56), 'Fe56', (26, 56)])
+def test_complete_nuclide_does_not_swallow_positional_model_or_wave(selector):
+    with pytest.raises(ValueError, match='model or wave by keyword'):
+        riplpy.get_mass(selector, 'frdm12')
+    with pytest.raises(ValueError, match='model or wave by keyword'):
+        riplpy.get_resonance(selector, 'p')
+
+
+@pytest.mark.parametrize(('z', 'a', 'quantity'), [
+    (0.29 * 100, 62, 'Proton number Z'),
+    (28, 62.75, 'Mass number A'),
+    ('Ni', 62.75, 'Mass number A'),
+])
+def test_mass_lookup_rejects_fractional_nuclear_counts(z, a, quantity):
+    with pytest.raises(ValueError, match=quantity):
+        riplpy.get_mass(z, a)
+
+
 # =============================================================================
 # API: Convenience Functions (Direct Loading Tests)
 # =============================================================================
@@ -243,6 +261,18 @@ class TestConvenienceFunctionsDirectLoad:
             n = list(db.data.keys())[0]
             entry = db.get(n)
             assert entry is not None
+
+    def test_keywords_select_frdm_and_resonance_wave(self, ripl_path, monkeypatch):
+        iron = Nuclide(Z=26, A=56)
+        monkeypatch.setattr(masses.db, 'ame20', masses.ame20.load(directory=ripl_path), raising=False)
+        monkeypatch.setattr(masses.db, 'frdm2012', masses.frdm12.load(directory=ripl_path), raising=False)
+        monkeypatch.setattr(resonances.db, 'swave', resonances.swave.load(directory=ripl_path), raising=False)
+        monkeypatch.setattr(resonances.db, 'pwave', resonances.pwave.load(directory=ripl_path), raising=False)
+        assert riplpy.get_mass(iron) == -60.607
+        assert riplpy.get_mass(iron, model='frdm12') == -60.530
+        assert riplpy.get_mass(26.0, 56.0, 'frdm12') == -60.530
+        assert riplpy.get_resonance(iron, wave='s').D == 25400.0
+        assert riplpy.get_resonance(iron, wave='p').D == 7700.0
 
 
 # =============================================================================

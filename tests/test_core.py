@@ -32,6 +32,13 @@ class TestNucleus:
 class TestNuclide:
     """Tests for the Nuclide class."""
 
+    @pytest.mark.parametrize('counts', [
+        {'Z': 28.9, 'A': 62}, {'Z': 28, 'A': 62.9}, {'Z': 28, 'N': 34.1},
+    ])
+    def test_constructor_rejects_fractional_counts(self, counts):
+        with pytest.raises(ValueError, match='must be an integer'):
+            Nuclide(**counts)
+
     def test_create_by_z_a(self):
         """Test creating nuclide by Z and A."""
         n = Nuclide(Z=82, A=208)

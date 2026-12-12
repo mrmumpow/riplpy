@@ -124,8 +124,8 @@ def read_ascii_file(fpath: str) -> dict:
                     'U': [],       # Excitation energy [MeV]
                     'T': [],       # Temperature [MeV]
                     'Ncumul': [],  # Cumulative level count
-                    'rho_obs': [], # Observed level density
-                    'rho_tot': [], # Total level density
+                    'rho_obs': [], # Total level density
+                    'rho_tot': [], # Total state density
                     'rho_J': [],   # Spin-dependent densities (list of lists)
                     'spin_labels': [],
                 }
@@ -188,8 +188,8 @@ class ParityData:
         U: Excitation energy grid [MeV]
         T: Nuclear temperature [MeV]
         Ncumul: Cumulative level count
-        rho_obs: Observed level density [MeV^-1]
-        rho_tot: Total level density [MeV^-1]
+        rho_obs: Total level density [MeV^-1]
+        rho_tot: Total state density [MeV^-1]
         rho_J: Spin-dependent level densities [MeV^-1]
     """
 
@@ -206,8 +206,8 @@ class ParityData:
         'U': 'Excitation energy grid [MeV]',
         'T': 'Nuclear temperature [MeV]',
         'Ncumul': 'Cumulative level count',
-        'rho_obs': 'Observed level density [MeV^-1]',
-        'rho_tot': 'Total level density [MeV^-1]',
+        'rho_obs': 'Total level density [MeV^-1]',
+        'rho_tot': 'Total state density [MeV^-1]',
         'rho_J': 'Spin-dependent level densities [MeV^-1]',
         'spin_labels': 'Spin labels as printed in the source columns',
     }
@@ -253,7 +253,7 @@ class Entry(_db.NuclideDatabaseEntry):
     tabulated as a function of excitation energy with spin dependence.
 
     Attributes:
-        n: Target nucleus (Nuclide object with Z, A, N properties)
+        n: Nucleus whose level density is tabulated (Nuclide object with Z, A, N properties)
         positive_parity: Level density data for positive parity states
         negative_parity: Level density data for negative parity states
     """
@@ -264,7 +264,7 @@ class Entry(_db.NuclideDatabaseEntry):
 
     # Field descriptions for help/info display
     _field_info: _ClassVar[dict] = {
-        'n': 'Target nucleus',
+        'n': 'Nucleus whose level density is tabulated',
         'positive_parity': 'Level density data for positive parity states',
         'negative_parity': 'Level density data for negative parity states',
     }
@@ -285,13 +285,13 @@ class Entry(_db.NuclideDatabaseEntry):
             if self.positive_parity is not None:
                 data = self.positive_parity.get_density_at_energy(energy)
                 if data:
-                    result += data['rho_tot']
+                    result += data['rho_obs']
 
         if parity is None or parity == -1:
             if self.negative_parity is not None:
                 data = self.negative_parity.get_density_at_energy(energy)
                 if data:
-                    result += data['rho_tot']
+                    result += data['rho_obs']
 
         return result
 

@@ -4,7 +4,10 @@ Nuclear level density parameters from various models.
 
 ## Overview
 
-The densities section provides level density model parameters used in nuclear reaction calculations. Level densities describe the number of nuclear states per unit energy interval.
+Level density counts nuclear levels per unit energy. State density weights
+each level by its spin degeneracy. Density tables use the nuclide whose
+levels are tabulated. For neutron capture on Fe-56, look up Fe-57 in the
+density tables and Fe-56 in the resonance tables.
 
 **RIPL-4 Models (GitHub release + full distribution):**
 - **EGSM** - Enhanced Generalized Superfluid Model
@@ -127,51 +130,6 @@ for A in range(112, 126, 2):
         continue
     a_sys = "n/a" if egsm.a_sys is None else f"{egsm.a_sys:8.3f}"
     print(f"{A:4d} {egsm.a:12.3f} {a_sys:>8} {egsm.Esh:10.3f}")
-```
-
-### Calculate Level Density (Fermi Gas, EGSM parameter)
-
-```python
-import riplpy
-import riplpy.densities as densities
-from riplpy import Nuclide
-import math
-
-densities.load(riplpy.get_path())
-
-def fermi_gas_level_density(Z, A, U):
-    """
-    Estimate the level density with the Fermi gas formula using the
-    EGSM level density parameter 'a'.
-
-    Args:
-        Z: Atomic number
-        A: Mass number
-        U: Effective excitation energy [MeV]
-
-    Returns:
-        Level density [MeV^-1]
-    """
-    n = Nuclide(Z=Z, A=A)
-    params = densities.db.egsm.get(n)
-
-    a = params.a  # EGSM level density parameter [MeV^-1]
-
-    if U <= 0:
-        return 0.0
-
-    # Fermi gas formula
-    sqrt_aU = math.sqrt(a * U)
-    rho = math.exp(2 * sqrt_aU) / (12 * math.sqrt(2) * a**0.25 * U**1.25)
-
-    return rho
-
-# Calculate level density for Fe-57 at various excitation energies
-print("Fe-57 Fermi gas level density vs excitation energy:")
-print(f"{'U (MeV)':>10} {'rho (MeV^-1)':>15}")
-for U in [1, 2, 5, 10, 15, 20]:
-    rho = fermi_gas_level_density(26, 57, U)
-    print(f"{U:10.1f} {rho:15.2e}")
 ```
 
 ### Microscopic Combinatorial Level Densities (BSk14-comb)
@@ -339,7 +297,9 @@ same `positive_parity` / `negative_parity` API shown above.
 
 Each `ParityData` exposes the parallel lists `U`, `T`, `Ncumul`,
 `rho_obs`, `rho_tot`, `rho_J` and the helper
-`get_density_at_energy(U)`.
+`get_density_at_energy(U)`. For each parity, `rho_obs` is the total level
+density and `rho_tot` is the total state density (weighted by spin
+degeneracy). Both are in MeV⁻¹. `get_total_density()` uses `rho_obs`.
 
 ### Shell Correction Entry (RIPL-4: Myers-Swiatecki)
 | Field | Description |

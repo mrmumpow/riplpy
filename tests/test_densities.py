@@ -9,6 +9,7 @@ import pytest
 from pathlib import Path
 
 import riplpy.densities as densities
+from riplpy import RiplLibrary
 from riplpy.collections import Nuclide
 from riplpy.exceptions import RiplFileNotFoundError
 
@@ -23,6 +24,34 @@ def test_mk_shell_corrections_keep_published_precision(tmp_path):
     db.save(str(saved))
     assert saved.read_text().split()[:2] == ['8', '8']
     assert densities.shell_corr.load_mk(file_path=str(saved)).data == db.data
+
+
+@pytest.mark.parametrize('model', ['bsk14_comb', 'bskg3_comb', 'qrpabe', 'thfb_comb'])
+def test_combinatorial_density_uses_level_counts(tmp_path, model):
+    # Distinct RHOOBS and RHOTOT columns from the BSk14 Fe-57 table at 8 MeV.
+    module = getattr(densities, model)
+    directory = tmp_path / module.Database.local_data_dir
+    directory.mkdir(parents=True)
+    source = directory / 'z026.tab'
+    source.write_text(
+        '*  Z= 26 A= 57: Positive-Parity Spin-dependent Level Density\n'
+        ' U[MeV] T[MeV] NCUMUL RHOOBS RHOTOT J=01/2\n'
+        ' 8.00 1.00 0.00 921 8540 2.00\n'
+        '*  Z= 26 A= 57: Negative-Parity Spin-dependent Level Density\n'
+        ' U[MeV] T[MeV] NCUMUL RHOOBS RHOTOT J=01/2\n'
+        ' 8.00 1.00 0.00 1730 16800 4.00\n'
+    )
+    entry = module.load_element(26, directory=str(tmp_path)).get(Nuclide(Z=26, A=57))
+    assert entry.get_total_density(8.0) == 2651
+    assert entry.get_total_density(8.0, parity=1) == 921
+    assert entry.get_total_density(8.0, parity=-1) == 1730
+    assert entry.negative_parity.rho_tot == [16800]
+
+    library = RiplLibrary.open(tmp_path, version='ripl4')
+    dataset = library.dataset(f'densities.{model}')
+    fields = dataset.describe()['fields']['positive_parity']['fields']
+    assert fields['rho_obs']['description'] == 'Total level density [MeV^-1]'
+    assert fields['rho_tot']['description'] == 'Total state density [MeV^-1]'
 
 
 def _bsfg_available(ripl_path):

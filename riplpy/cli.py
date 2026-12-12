@@ -216,6 +216,7 @@ def main(argv=None):
                                 'schema_version': page['schema_version'],
                                 'record': record, 'source': page['source'], 'units': page['units'],
                                 'citation': {**citation, 'locator': {**locator, 'records': [record_locator]}},
+                                **{key: page[key] for key in ('axes', 'status') if key in page},
                             }))
                     return 0
                 result = library.query(**args)

@@ -6,6 +6,7 @@ __version__ = "0.9"
 # Logging
 import logging as _logging
 import warnings as _warnings
+from threading import Lock as _Lock
 from dataclasses import fields as _dataclass_fields, is_dataclass as _is_dataclass
 
 # Set up library-level logger with NullHandler (users can configure their own handlers)
@@ -29,6 +30,7 @@ from .library import RiplDataset, RiplLibrary, QueryError, dataset_catalog
 
 # Supported RIPL sections
 sections = ('densities', 'fission', 'gamma', 'levels', 'masses', 'optical', 'resonances')
+_load_lock = _Lock()
 
 # Public API surface (explicit for tooling, autodoc, and ML/AI introspection)
 __all__ = [
@@ -99,20 +101,16 @@ def get_version(directory: str = None) -> str | None:
 
 
 def _parallel_load(section: str, directory: str = None) -> None:
-   """Load a single section by name, used by the threaded quick loader.
-
-   Runs inside a worker thread (see :func:`load` with ``quick=True``). Threads
-   share the interpreter's memory, so the section's module-level ``db`` is
-   populated in the same process the caller is using — unlike a process pool,
-   whose workers would discard their results.
-   """
+   """Replace a section's data in either the serial or threaded loader."""
    if section in sections:
+      module = globals()[section]
+      for name in module.db():
+         setattr(module.db, name, None)
       try:
-         module = globals()[section]
          module.load(directory=directory)
       except Exception as exc:  # noqa: BLE001
          logger.warning(
-            f"load(): skipping section '{section}' (loader error): {exc}"
+            f"load(): section '{section}' could not be fully loaded: {exc}"
          )
 
 
@@ -141,12 +139,15 @@ def load(directory: str = None, quick: bool = False,
        >>> riplpy.load()
 
    Note:
-       Once this method is called, the databases cannot be unloaded.
-
        A section whose backing data is absent (e.g. a legacy RIPL-3 layout, or
        a partial install) is skipped with a warning rather than aborting the
-       whole load, so the databases that *are* available still populate.
+       whole load. Each call replaces the previously loaded data.
    """
+   with _load_lock:
+      _load_databases(directory, quick, version)
+
+
+def _load_databases(directory, quick, version):
    if version is not None:
       config.set_version(version)
    elif directory is not None:
@@ -182,13 +183,7 @@ def load(directory: str = None, quick: bool = False,
             _future.result()  # surface unexpected (non-loader) exceptions
    else:
       for section in sections:
-         module = globals()[section]
-         try:
-            module.load(directory=directory)
-         except Exception as exc:  # noqa: BLE001
-            logger.warning(
-               f"load(): skipping section '{section}' (loader error): {exc}"
-            )
+         _parallel_load(section, directory)
 
    # A database whose data file is absent is left empty (or None) so the rest
    # of RIPL still loads. Say so with a warning that is shown by default:

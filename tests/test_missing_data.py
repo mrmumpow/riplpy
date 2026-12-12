@@ -13,7 +13,36 @@ import warnings
 import pytest
 
 import riplpy
-from riplpy.exceptions import MissingDataWarning
+from riplpy.db import _DbAccessor
+from riplpy.exceptions import MissingDataWarning, NucleusNotFoundError
+
+
+@pytest.mark.parametrize('quick', [False, True])
+def test_partial_reload_drops_stale_mass_tables_and_loads_later_models(
+        monkeypatch, tmp_path, quick):
+    monkeypatch.setattr(riplpy, 'sections', ('masses',))
+    monkeypatch.setattr(riplpy.config, '_ripl_version_override', None)
+    monkeypatch.setattr(riplpy.masses, 'db', _DbAccessor())
+    first = tmp_path / 'first' / 'masses'
+    second = tmp_path / 'second' / 'masses'
+    for path in (first, second):
+        path.mkdir(parents=True)
+    frdm = '  26  56 Fe 2   -60.607     0.000   -60.530     0.130   0.117   0.000   0.030  -0.007\n'
+    (first / 'mass-ame20.dat').write_text('  26  56 Fe 2   -60.607     0.000\n')
+    (first / 'mass-frdm12.dat').write_text(frdm)
+    (second / 'mass-frdm12.dat').write_text(frdm.replace('-60.530', '-60.531'))
+
+    with pytest.warns(MissingDataWarning):
+        riplpy.load(first.parent, quick=quick, version='ripl4')
+    assert riplpy.get_mass('Fe56') == -60.607
+    assert riplpy.get_mass(26, 56, 'frdm12') == -60.530
+    with pytest.warns(MissingDataWarning, match=r'masses\.ame20'):
+        riplpy.load(second.parent, quick=quick, version='ripl4')
+    assert 'masses.ame20' in riplpy.missing_databases(second.parent)
+    assert 'masses.frdm2012' not in riplpy.missing_databases(second.parent)
+    with pytest.raises(NucleusNotFoundError):
+        riplpy.get_mass('Fe56')
+    assert riplpy.get_mass('Fe56', model='frdm12') == -60.531
 
 
 @pytest.fixture(scope="module")

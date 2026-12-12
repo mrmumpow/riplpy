@@ -454,8 +454,8 @@ class TestQuickThreadedLoad:
         # A bogus directory must not silently populate from a stale config.
         masses.db.ame20 = None
         riplpy._parallel_load('masses', '/nonexistent/ripl/path')
-        # Loader error is swallowed with a warning; db stays unpopulated.
-        assert masses.db.ame20 is None
+        # The missing table is represented by an empty database.
+        assert len(masses.db.ame20) == 0
         # The real path repopulates it.
         riplpy._parallel_load('masses', ripl_path)
         assert masses.db.ame20 is not None

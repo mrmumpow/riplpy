@@ -66,7 +66,7 @@ MASS_MODELS = {
 
 # ========================
 
-def _safe_load(name: str, loader_callable, directory: str, required: bool = True):
+def _safe_load(name: str, loader_callable, directory: str):
     """Load a mass model database, returning an empty Database if the data file is missing.
 
     The official RIPL-4 GitHub release does not currently ship every mass model
@@ -79,14 +79,10 @@ def _safe_load(name: str, loader_callable, directory: str, required: bool = True
         name: Human-readable model name (used in the warning message).
         loader_callable: The model's ``load`` partial (e.g. ``frdm95.load``).
         directory: Path passed through to the loader.
-        required: If True (default), missing files re-raise. Set to False for
-            optional models that are known to be absent from some releases.
     """
     try:
         return loader_callable(directory)
     except _RiplFileNotFoundError as exc:
-        if required:
-            raise
         _logger.warning(
             "Skipping %s mass database: data file not found in this RIPL "
             "release (%s). The reader/writer remain available for users with "
@@ -100,24 +96,16 @@ def _safe_load(name: str, loader_callable, directory: str, required: bool = True
 def load_only_masses(directory: str) -> None:
     """Loads only the mass database of the Masses section of RIPL.
 
-       Once this method is called, the databases cannot be unloaded.
-
        RIPL-3 loads its FRDM1995 and HFB14 tables and leaves RIPL-4-only
-       models empty. In RIPL-4, missing FRDM1995 or HFB14 files are skipped
-       with a warning; their readers and writers remain available for full
-       distributions.
+       models empty. Missing mass tables in either release are reported and
+       replaced with empty databases.
     """
     is_ripl3 = _get_version(directory) == 'ripl3'
 
     def load_model(name, loader_callable, legacy_name=None):
         if is_ripl3 and name not in _RIPL3_MASS_MODELS:
             return loader_callable.keywords['db_obj']()
-        # FRDM1995 and HFB14 are required by RIPL-3, but some RIPL-4
-        # distributions omit these legacy tables. Retain their previous
-        # optional behavior for RIPL-4 trees.
-        required = is_ripl3 or name not in _RIPL3_MASS_MODELS
-        return _safe_load(legacy_name or name, loader_callable, directory,
-                          required=required)
+        return _safe_load(legacy_name or name, loader_callable, directory)
 
     # RIPL-4 mass evaluations and models are absent from RIPL-3. Keep their
     # accessor attributes available as empty databases for API consistency.
@@ -167,13 +155,13 @@ def load(directory: str = None, include_heavy: bool = False) -> None:
     load_only_masses(directory)
 
     # Natural abundance database
-    db.natab = ab.load(directory)
+    db.natab = _safe_load('natural abundances', ab.load, directory)
 
     # Ground-state deformations are a separate optional table. Keep the rest
     # of the mass section usable when a partial tree omits it; an empty
     # accessor lets missing_databases() report the absent dataset explicitly.
     db.deformations = _safe_load(
-        'ground-state deformations', deformations.load, directory, required=False
+        'ground-state deformations', deformations.load, directory
     )
 
     # Heavy per-Z auxiliary density tables (skip by default).

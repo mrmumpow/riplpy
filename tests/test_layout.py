@@ -2,6 +2,7 @@ import pytest
 
 import riplpy
 from riplpy import config
+from riplpy.db import _DbAccessor
 from riplpy.densities import egsm, shell_corr
 from riplpy.fission import empirical, empirical_new, hfbpath, nld_fis
 from riplpy.gamma import exp, gsf, legacy_exp
@@ -15,6 +16,7 @@ def test_top_level_load_applies_explicit_layout_to_sections(tmp_path, monkeypatc
     observed = []
     for name in riplpy.sections:
         section = getattr(riplpy, name)
+        monkeypatch.setattr(section, 'db', _DbAccessor())
         monkeypatch.setattr(
             section, 'load',
             lambda directory=None, section_name=name: observed.append(
@@ -87,18 +89,18 @@ def test_unknown_tree_has_no_guessed_version(tmp_path, monkeypatch):
 
 
 def test_mass_loader_uses_only_ripl3_models(monkeypatch, tmp_path):
-    """RIPL-3 requires its legacy tables and skips RIPL-4 mass models."""
+    """RIPL-3 loads its own mass models and skips RIPL-4 mass models."""
     monkeypatch.setattr(masses, '_get_version', lambda directory: 'ripl3')
     observed = []
 
-    def fake_safe_load(name, loader, directory, required=True):
-        observed.append((name, required))
+    def fake_safe_load(name, loader, directory):
+        observed.append(name)
         return loader.keywords['db_obj']()
 
     monkeypatch.setattr(masses, '_safe_load', fake_safe_load)
     masses.load_only_masses(str(tmp_path))
 
-    assert observed == [('FRDM1995', True), ('HFB14', True)]
+    assert observed == ['FRDM1995', 'HFB14']
     assert len(masses.db.frdm1995) == 0
     assert len(masses.db.hfb14) == 0
     for name in ('ame20', 'bskg3', 'd1m', 'frdm2012', 'hfb27', 'ws4'):
@@ -109,23 +111,18 @@ def test_mass_loader_keeps_legacy_models_optional_in_ripl4(monkeypatch, tmp_path
     monkeypatch.setattr(masses, '_get_version', lambda directory: 'ripl4')
     observed = []
 
-    def fake_safe_load(name, loader, directory, required=True):
-        observed.append((name, required))
+    def fake_safe_load(name, loader, directory):
+        observed.append(name)
         return loader.keywords['db_obj']()
 
     monkeypatch.setattr(masses, '_safe_load', fake_safe_load)
     masses.load_only_masses(str(tmp_path))
 
-    assert dict(observed)['FRDM1995'] is False
-    assert dict(observed)['HFB14'] is False
-    assert all(required for name, required in observed
-               if name not in ('FRDM1995', 'HFB14'))
+    assert {'FRDM1995', 'HFB14', 'FRDM2012', 'AME2020'} <= set(observed)
 
 
 def test_missing_ground_state_deformations_do_not_abort_mass_section(
         monkeypatch, tmp_path):
-    from riplpy.db import _DbAccessor
-
     monkeypatch.setattr(masses, 'db', _DbAccessor())
     monkeypatch.setattr(masses, 'load_only_masses', lambda directory: None)
     monkeypatch.setattr(masses.ab, 'load', lambda directory: masses.ab.Database())
@@ -139,11 +136,11 @@ def test_missing_ground_state_deformations_do_not_abort_mass_section(
 
 def test_missing_databases_ignores_models_absent_from_ripl3(monkeypatch, tmp_path):
     from riplpy import densities, fission, gamma
-    from riplpy.db import Database, _DbAccessor
+    from riplpy.db import Database
 
     monkeypatch.setattr(config, '_ripl_version_override', 'ripl3')
-    for module in (densities, fission, gamma, masses):
-        monkeypatch.setattr(module, 'db', _DbAccessor())
+    for name in riplpy.sections:
+        monkeypatch.setattr(getattr(riplpy, name), 'db', _DbAccessor())
     densities.db.bsk14_comb = Database()
     densities.db.bsfg = Database()
     fission.db.empire_barriers = Database()

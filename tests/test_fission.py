@@ -15,6 +15,18 @@ from riplpy.collections import Nuclide
 class TestEmpiricalBarriers:
     """Tests for the empirical fission barrier database."""
 
+    def test_compact_table_round_trips_with_paths(self, tmp_path):
+        source = tmp_path / 'empirical-barriers.dat'
+        source.write_text(
+            '# RIPL-3 double-humped record\n'
+            ' 90 230 Th S 6.10 0.90 MA 6.80 0.60 0.832\n',
+            encoding='utf-8',
+        )
+        db = fission.empirical.load(file_path=source)
+        saved = tmp_path / 'copy.dat'
+        db.save(saved)
+        assert fission.empirical.load(file_path=saved).data == db.data
+
     def test_load_from_directory(self, ripl_path):
         """Test loading empirical barriers from RIPL directory."""
         db = fission.empirical.load(directory=ripl_path)

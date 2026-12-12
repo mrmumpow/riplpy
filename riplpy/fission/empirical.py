@@ -20,6 +20,7 @@ from typing import ClassVar as _ClassVar
 
 # Functools
 from functools import partial as _partial
+from os import fspath as _fspath
 
 # RIPLpy
 import riplpy.config as _config
@@ -124,7 +125,7 @@ def _ripl3_format(fpath: str) -> str | None:
     case. An unmarked file keeps the RIPL-4 default because the short rows
     overlap between the generations.
     """
-    basename = fpath.replace('\\', '/').rsplit('/', 1)[-1].lower()
+    basename = _fspath(fpath).replace('\\', '/').rsplit('/', 1)[-1].lower()
     if basename == 'empirical-barriers.dat':
         return 'original'
     if basename == 'empirical-barriers-new.dat':
@@ -421,7 +422,7 @@ class Database(_db.Database):
         return result
 
     def save(self, fpath: str) -> None:
-        basename = fpath.replace('\\', '/').rsplit('/', 1)[-1].lower()
+        basename = _fspath(fpath).replace('\\', '/').rsplit('/', 1)[-1].lower()
         layout = {
             'empirical-barriers.dat': 'original',
             'empirical-barriers-new.dat': 'extended',

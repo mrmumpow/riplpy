@@ -10,6 +10,7 @@ import sys
 
 from riplpy import RiplLibrary
 from riplpy.agent_tools import RiplTools
+from riplpy.analysis import compare_chain
 
 
 def python_cli(root, command):
@@ -85,6 +86,31 @@ async def check(args):
                     assert citation['checksum']['digest'] == page['source']['sha256']
                     assert len(citation['locator']['records']) == len(page['records'])
                 print(f"{name} {arguments['dataset']}: Python, CLI, function tools, MCP and replay agree")
+
+            query = await client.call_tool('ripl_query_records', {
+                'library': 'legacy', 'dataset': 'masses.frdm1995', 'nuclide': '68Ge', 'fields': ['Mth'],
+            })
+            assert not query.isError
+            result = query.structuredContent['result']
+            replay = await client.call_tool('ripl_replay', {'library': 'legacy', 'manifest': result['manifest']})
+            assert not replay.isError and replay.structuredContent['result'] == result
+            print('Named RIPL-3 query and replay agree over MCP')
+
+            chain_args = {
+                'left_dataset': 'masses.frdm2012', 'right_dataset': 'masses.frdm1995',
+                'element': 'Ge', 'other_library': 'legacy', 'reference_dataset': 'masses.ame20',
+            }
+            chain = compare_chain(new, 'masses.frdm2012', 'masses.frdm1995', element='Ge',
+                                  other_library=old, reference_dataset='masses.ame20').as_dict()
+            assert chain['summary']['paired_models_or_tables'] > 0
+            assert chain['summary']['measured_reference'] > 0
+            assert python_cli(new.path, ['compare-chain', 'masses.frdm2012', 'masses.frdm1995',
+                                         '--other-path', str(old.path), '--element', 'Ge',
+                                         '--reference', 'masses.ame20']) == chain
+            assert tools.call('ripl_compare_chain', chain_args) == {'result': chain}
+            chain_reply = await client.call_tool('ripl_compare_chain', chain_args)
+            assert not chain_reply.isError and chain_reply.structuredContent == {'result': chain}
+            print(f"Germanium chain: {chain['summary']['rows']} rows agree across Python, CLI, direct tools, and MCP")
 
     comparison, fits, density = [case[3] for case in cases]
     assert comparison['left']['source']['release'] == 'ripl4'

@@ -22,23 +22,13 @@ RIPLpy provides access to the RIPL nuclear physics database, containing evaluate
 > RIPLpy retains their readers/writers and skips them with a warning when the
 > data files are absent, so code works against both layouts.
 
-RIPL-3 layouts are detected from their legacy filenames. For a partial or
-mixed tree, select the layout explicitly before loading:
-
-```python
-import riplpy
-
-riplpy.set_path('/path/to/RIPL-3', version='ripl3')
-riplpy.load()
-
-# Or select it for one top-level load call
-riplpy.load('/path/to/RIPL-3', version='ripl3')
-```
-
-## Release-scoped queries
+## Quick start
 
 Open each installation independently. Discovery reads the catalog and checks
 for local files. Queries load the selected table or element file on demand.
+Call `RiplLibrary.open()` to use the configured installation. Select
+`version='ripl3'` or `version='ripl4'` explicitly if both sets of release
+markers are present.
 
 ```python
 from riplpy import RiplLibrary
@@ -46,7 +36,11 @@ from riplpy import RiplLibrary
 r3 = RiplLibrary.open('/path/to/RIPL-3')
 r4 = RiplLibrary.open('/path/to/RIPL-4')
 
-print(r4.describe_dataset('masses.ame20')['fields']['Mexp'])
+ame = r4.dataset('masses.ame20')
+print(ame.describe()['fields']['Mexp'])
+print(ame.query('68Ge', fields=['Mexp', 'Err'])['records'])
+df = ame.to_dataframe(Z=32, fields=['Mexp', 'Err'])
+print(df.attrs['citations'])
 page = r3.query('gamma.experiment_slo_errors', Z=6, A=12)
 print(page['records'], page['source']['sha256'])
 
@@ -63,9 +57,12 @@ number, pass `{"Z": 32, "N": 36}`, `{"sym": "Ge", "N": 36}`, or
 `get_records` batches and `compare_records`. The agent tools accept JSON
 arrays for mass-number pairs and objects for named fields.
 
-Use the canonical dataset IDs returned by `list_datasets()`. Partitioned
-datasets require `Z` or `Z` and `A` to select the source file. Queries return source-relative
-paths, checksums, model and release identifiers, and units where available.
+Use the canonical dataset IDs returned by `list_datasets()`. The dataset
+description lists the required selectors, nested fields, units, and axes
+where available. Energy bounds apply to the named dataset axis. Projected
+arrays retain their coordinates, and an interval with no samples is reported
+as an empty slice. Query results include source-relative paths, checksums,
+model and release identifiers, and units.
 The `next_offset` and `expected_sha256` options let you page against a
 known source. The discovery states are `available`, `missing_file`, and
 `not_in_release`. A failed exact lookup raises a `QueryError` with code
@@ -81,6 +78,8 @@ riplpy --path /path/to/RIPL-4 doctor
 riplpy --path /path/to/RIPL-4 catalog --section masses
 riplpy --path /path/to/RIPL-4 query masses.ame20 --z 82 --a 208 --field Mexp
 riplpy --path /path/to/RIPL-4 query masses.ame20 --nuclide 68-Ge
+riplpy query masses.ame20 --path /path/to/RIPL-4 --nuclide 68Ge \
+  --field Mexp --field Err --format table --manifest-out ge68.json
 riplpy --path /path/to/RIPL-4 query masses.ame20 --z 82 --limit 25 --jsonl
 riplpy --path /path/to/RIPL-4 compare masses.ame20 masses.frdm2012 --z 82 --a 208
 riplpy schema
@@ -91,8 +90,9 @@ Each query page contains a versioned `citation` with the RIPL release,
 dataset, model, source-relative filename, checksum, and native record keys.
 The checksum covers the source file or the named archive member. Repeated
 fits for one nuclide have zero-based occurrence numbers in source order.
-Comparisons include a citation for each side, and JSONL results cite
-each record individually.
+The `compare` command and `compare_records()` return two independently
+cited lookups. Use the isotope-chain workflow for a quantitative comparison
+of compatible mass-excess fields. JSONL results cite each record individually.
 
 Save the `manifest` object as JSON and pass it to
 `riplpy --path /path/to/RIPL replay manifest.json` or
@@ -100,6 +100,39 @@ Save the `manifest` object as JSON and pass it to
 arguments, reader version, and citation. Replay verifies the cited source
 and record selection. Use the recorded reader version when you need to
 reproduce results with the same parser.
+
+## Shareable isotope-chain analyses
+
+Compare atomic mass excesses from AME2020, FRDM1995, and FRDM2012. The
+comparison matches proton number, mass number, and state, retains rows with
+missing inputs, and reports the subtraction direction in each residual column.
+The AME2020 status distinguishes measured and recommended masses. Its
+reported experimental or evaluation uncertainties are kept separately from
+model differences.
+
+```sh
+pip install 'riplpy[analysis]'
+riplpy compare-chain masses.frdm2012 masses.frdm1995 --path /path/to/RIPL-4 \
+  --other-path /path/to/RIPL-3 --element Ge --reference masses.ame20 \
+  --bundle germanium --ro-crate
+riplpy bundle verify germanium --source ripl3=/path/to/RIPL-3 --source ripl4=/path/to/RIPL-4
+```
+
+```python
+from riplpy.analysis import AnalysisBundle, compare_chain
+
+result = compare_chain(r4, 'masses.frdm2012', 'masses.frdm1995', element='Ge',
+                       other_library=r3, reference_dataset='masses.ame20')
+result.write_bundle('germanium')
+AnalysisBundle('germanium').verify({'ripl3': r3, 'ripl4': r4})
+```
+
+The directory contains CSV and Parquet tables, a residual figure, a summary,
+and a manifest with the pinned query inputs, citations, and logical row
+checksum. A separate index verifies the artifact files. You can view the
+outputs offline. Verification checks artifact checksums and reconstructs the
+table using the original RIPL source bytes and recorded reader version.
+`--ro-crate` adds interoperable provenance metadata.
 
 ## Agent integrations
 
@@ -134,18 +167,23 @@ claude mcp add riplpy -- riplpy-mcp --path /path/to/RIPL-4
 ```
 
 Use an absolute executable path if the client cannot find `riplpy-mcp`.
-Add `--library legacy=/path/to/RIPL-3` to the server command to enable
-cross-release comparisons. MCP and the direct dispatcher use the same
-five tool definitions. The canonical names use the `ripl_` prefix, and
+Add `--library legacy=/path/to/RIPL-3` to the server command, then use
+`ripl_list_libraries` and pass `library="legacy"` to query or replay there.
+Discovery returns a compact dataset list by default. Use `ripl_describe_dataset`
+for per-field metadata or request `detail="full"` for the full catalog.
+`ripl_compare_chain` returns a cited isotope-chain result without writing files.
+MCP and the direct dispatcher use the same tool definitions. The canonical names use the `ripl_` prefix, and
 previous names such as `query_records` still dispatch. Use
 `riplpy-mcp --legacy-tool-names` or `definitions(legacy_names=True)` if your
 client discovers tools by their previous names. Inspect the versioned
 contract with `riplpy tool-schemas --format contract` or the
 `riplpy://tools/contract` MCP resource.
 
-For agents that can run shell commands, use the
-[portable RIPL research skill](riplpy/skills/ripl-research/SKILL.md).
-`riplpy skill` prints the same instructions from an installed wheel.
+The [portable RIPL research skill](riplpy/skills/ripl-research/SKILL.md) is
+available as `riplpy://skills/ripl-research` over MCP. From an installed
+wheel, `riplpy skill` prints it and `riplpy skill export DIRECTORY` creates
+`DIRECTORY/ripl-research/SKILL.md`. Use the skills directory configured in
+your agent client as the destination.
 For retrieval or indexing, `riplpy schema` emits the offline catalog without
 requiring a RIPL installation. Use query tools for values and citations.
 
@@ -160,7 +198,7 @@ the section APIs. A tool call returns either `result` or an `error` object
 with a stable code. CLI data errors use JSON on stderr and exit with status
 1. Command syntax errors use argparse diagnostics and exit with status 2.
 
-From a checkout with the MCP extra installed, run the three reference
+From a checkout with the MCP extra installed, run the reference
 workflows against local data to check Python, CLI, function tools, MCP,
 and replay together:
 
@@ -400,7 +438,7 @@ per-nucleus / per-Z **array (spectral/tabular) datasets**. These are loaded on
 demand (the global `riplpy.load()` skips them by default for speed) via
 per-element / per-nucleus helpers, and every entry is a uniform
 `PacketEntry` supporting both `entry['U']` and `entry.U` access plus
-`.as_dict()` / `to_dataframe()` export:
+the `.as_dict` property and database `to_dataframe()` export:
 
 ```python
 import riplpy
@@ -481,6 +519,12 @@ df   = riplpy.to_dataframe('fission.bskg3_barriers')   # [dataframe] extra
 arr  = riplpy.to_numpy('resonances.swave')             # [numpy] extra
 rec  = riplpy.to_records('resonances.swave')           # no extra needed
 ```
+
+Exports retain repeated fits by default and include zero-based occurrence
+identifiers for those fits. Use `all_fits=False` when you want the primary
+fit for each key. Native resonance saves preserve the loaded release
+layout, even under a new filename. Pass `format='ripl3'` or
+`format='ripl4'` to request a conversion.
 
 For ML/AI feature engineering, `to_dataframe` and `to_numpy` are the two
 primary forms — a labelled table or a raw array:

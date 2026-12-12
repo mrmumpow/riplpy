@@ -136,10 +136,39 @@ def _read_ripl4_records(fpath: str) -> list:
     return records
 
 
-def read_ascii_file(fpath: str) -> dict:
+def _source_layout(fpath, default_wave=1):
+    """Identify a resonance layout from its header or first record."""
+    name = _os.path.basename(fpath).lower()
+    wave = {'resonances0.dat': 0, 'resonances1.dat': 1}.get(name, default_wave)
+    legacy_name = name in ('resonances0.dat', 'resonances1.dat')
+    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+        for line in fp:
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if stripped.startswith(('#', '*')):
+                header = stripped.lower()
+                if 's-wave' in header or 'l=0' in header:
+                    wave = 0
+                elif 'p-wave' in header or 'l=1' in header:
+                    wave = 1
+                if 'd(bnl)' in header or 'd(ripl-3)' in header:
+                    return 'ripl4', wave
+                if 'ripl-3 average neutron resonance parameters' in header:
+                    return 'ripl3', wave
+                continue
+            if _parse_int(line[:3]) is not None and line[4:6].strip().isalpha():
+                return 'ripl3', wave
+            if all(_parse_int(_slice(line, col)) is not None for col in (_COL_Z, _COL_N, _COL_A)):
+                return 'ripl4', wave
+    return ('ripl3' if legacy_name else 'ripl4'), wave
+
+
+def read_ascii_file(fpath: str, *, default_wave=1) -> dict:
     """Read resonance data, retaining the last row per nuclide in the mapping."""
-    if _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat'):
-        records = _read_ripl3_records(fpath)
+    layout, wave = _source_layout(fpath, default_wave)
+    if layout == 'ripl3':
+        records = _read_ripl3_records(fpath, wave)
     else:
         records = _read_ripl4_records(fpath)
     d = {}
@@ -151,14 +180,14 @@ def read_ascii_file(fpath: str) -> dict:
 def _read_ripl3_file(fpath: str) -> dict:
     """Read the RIPL-3 fixed-width format as a one-row-per-nuclide mapping."""
     d = {}
-    for n, package in _read_ripl3_records(fpath):
+    _, wave = _source_layout(fpath)
+    for n, package in _read_ripl3_records(fpath, wave):
         d[n] = package
     return d
 
 
-def _read_ripl3_records(fpath: str) -> list:
+def _read_ripl3_records(fpath: str, wave: int) -> list:
     """Read every RIPL-3 row in file order, including duplicate nuclides."""
-    L = 0 if _os.path.basename(fpath).lower() == 'resonances0.dat' else 1
     records = []
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
         for line in fp:
@@ -193,10 +222,11 @@ def _read_ripl3_records(fpath: str) -> list:
                             value /= 10
                         gamma_fields[nearest] = value
                 Gam, Gerr = gamma_fields
-                reference = stripped.split()[-1] if stripped.split() else values[11]
+                tail = _re.search(r'\S+\s*$', line)
+                reference = tail.group().strip() if tail and tail.start() >= 68 else None
                 estimated_from_D1 = bool(reference and reference.startswith('*'))
                 if estimated_from_D1:
-                    reference = reference[1:]
+                    reference = reference[1:] or None
                 if Z is None or A is None:
                     continue
             except (ValueError, IndexError, TypeError):
@@ -204,7 +234,7 @@ def _read_ripl3_records(fpath: str) -> list:
             # RIPL-3 D values are keV; radiative widths are meV.
             n = _c.Nuclide(Z=Z, A=A)
             package = {
-                'n': n, 'sym': sym, 'L': L, 'Io': Io, 'parity': None,
+                'n': n, 'sym': sym, 'L': wave, 'Io': Io, 'parity': None,
                 'Bn': Bn, 'D': D * 1000 if D is not None else None,
                 'Derr': Derr * 1000 if Derr is not None else None,
                 'Str': Str, 'Serr': Serr,
@@ -308,10 +338,18 @@ def _ripl3_gamma_field(value):
     return field
 
 
-def write_ripl3_ascii_file(fpath: str, data: dict) -> None:
+def write_ripl3_ascii_file(fpath: str, data: dict, *, wave=1) -> None:
     """Write the legacy RIPL-3 resonance format, including source references."""
+    waves = {
+        entry.get('L') if isinstance(entry, dict) else entry.L
+        for value in data.values()
+        for entry in (value if isinstance(value, (tuple, list)) else (value,))
+    } - {None}
+    if len(waves) > 1 or not waves <= {0, 1}:
+        raise ValueError('A RIPL-3 resonance file must contain a single s- or p-wave table.')
+    wave = next(iter(waves), wave)
     with open(fpath, 'w', encoding='utf-8') as fp:
-        fp.write('# RIPL-3 average neutron resonance parameters\n')
+        fp.write(f'# RIPL-3 average neutron resonance parameters (L={wave})\n')
         for n, value in data.items():
             entries = value if isinstance(value, (tuple, list)) else (value,)
             for entry in entries:
@@ -436,6 +474,8 @@ class Database(_db.NuclideDatabase):
     reader: object = read_ascii_file
     entry : object = Entry
     writer: object = write_ascii_file
+    _layout = None
+    _wave = 1
 
     def __init__(self, data: dict = None) -> None:
         super().__init__()
@@ -449,14 +489,21 @@ class Database(_db.NuclideDatabase):
                     self.data[n] = obj
 
     def load(self, fpath: str) -> None:
-        if _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat'):
-            packets = _read_ripl3_records(fpath)
+        layout, wave = _source_layout(fpath, self._wave)
+        if layout == 'ripl3':
+            packets = _read_ripl3_records(fpath, wave)
         else:
             packets = _read_ripl4_records(fpath)
+        data = {}
+        fits = {}
         for n, payload in packets:
             entry = self.entry(**payload)
-            self.fits.setdefault(n, []).append(entry)
-            self.data[n] = entry
+            fits.setdefault(n, []).append(entry)
+            data[n] = entry
+        self.data = data
+        self.fits = fits
+        self._layout = layout
+        self._wave = wave
 
     def get_fits(self, n) -> list:
         """Return every source record for ``n`` in file order."""
@@ -468,18 +515,31 @@ class Database(_db.NuclideDatabase):
     def filter(self, predicate=None, **kwargs):
         result = super().filter(predicate, **kwargs)
         result.fits = {n: list(self.fits[n]) for n in result.data if n in self.fits}
+        result._layout, result._wave = self._layout, self._wave
         return result
 
     def filter_by_range(self, attr: str, min_val=None, max_val=None):
         result = super().filter_by_range(attr, min_val=min_val, max_val=max_val)
         result.fits = {n: list(self.fits[n]) for n in result.data if n in self.fits}
+        result._layout, result._wave = self._layout, self._wave
         return result
 
-    def save(self, fpath: str) -> None:
-        if _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat'):
-            write_ripl3_ascii_file(fpath, self.fits)
-        else:
-            type(self).writer(fpath, self.fits)
+    def save(self, fpath: str, *, format=None) -> None:
+        """Preserve the loaded layout, or explicitly convert to ripl3/ripl4."""
+        data = {n: self.fits.get(n) or entry for n, entry in self.data.items()}
+        _save(fpath, data, type(self).writer, self._layout, self._wave, format)
+
+
+def _save(fpath, data, writer, source_layout, wave, format):
+    if format is None:
+        legacy_name = _os.path.basename(fpath).lower() in ('resonances0.dat', 'resonances1.dat')
+        format = source_layout or ('ripl3' if legacy_name else 'ripl4')
+    if format == 'ripl3':
+        write_ripl3_ascii_file(fpath, data, wave=wave)
+    elif format == 'ripl4':
+        writer(fpath, data)
+    else:
+        raise ValueError("Resonance output format must be 'ripl3' or 'ripl4'.")
 
 
 # Create the local 'load' function with config, database object, and file_path_key pre-filled

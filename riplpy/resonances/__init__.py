@@ -11,11 +11,9 @@ The recommended parameters are given separately for s- and p-wave resonances
 in files ``resonances_L0.dat`` and ``resonances_L1.dat`` respectively. The
 s-wave file covers 324 nuclides; the p-wave file covers 248 nuclides.
 
-These RIPL-4 filenames differ from the legacy RIPL-3 distribution (which ships
-the data in an older, incompatible format as ``resonances0.dat`` /
-``resonances1.dat``). When the RIPL-4 files are absent, the section is skipped
-with a warning rather than aborting the load, mirroring the densities, fission
-and gamma sections, so a partial installation still loads cleanly.
+The RIPL-3 distribution uses ``resonances0.dat`` and ``resonances1.dat``.
+The readers support both layouts. Missing tables produce a warning, so a
+partial installation can still load the available data.
 
 References
 ----------
@@ -46,10 +44,8 @@ db = _DbAccessor()
 def _safe_load(name: str, loader, *args, **kwargs):
     """Run a sub-loader, returning ``None`` and warning if data is missing.
 
-    The s-/p-wave RIPL-4 files (``resonances_L0.dat`` / ``resonances_L1.dat``)
-    are absent under the legacy RIPL-3 layout, and the older ``resonances0.dat``
-    / ``resonances1.dat`` files use a different, unsupported format. This helper
-    lets ``load(directory)`` populate whatever is available without raising.
+    This lets ``load(directory)`` populate available tables from a partial
+    RIPL-3 or RIPL-4 installation.
     """
     try:
         return loader(*args, **kwargs)

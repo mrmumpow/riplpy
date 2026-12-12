@@ -313,11 +313,11 @@ import riplpy
 import riplpy.resonances as resonances
 resonances.load(riplpy.get_path())
 
-# Native ASCII round-trip
+# Native ASCII round-trip keeps the loaded format under any filename.
 resonances.db.swave.save('resonances_swave.dat')
 
-# Saving under an original RIPL-3 filename selects the legacy format
-resonances.db.swave.save('resonances0.dat')
+# Explicit conversion when a downstream tool expects RIPL-4.
+resonances.db.swave.save('resonances_l0_ripl4.dat', format='ripl4')
 
 # Machine-readable exports
 resonances.db.swave.to_csv('swave.csv')
@@ -331,6 +331,9 @@ gam_measured = resonances.db.swave.filter(
 gam_measured.to_csv('swave_with_gam.csv')
 ```
 
+Keep a native RIPL-3 copy to preserve source references and the
+`estimated_from_D1` flag when converting to the RIPL-4 layout.
+
 ## Using with Main API
 
 ```python
@@ -340,7 +343,7 @@ riplpy.load()
 
 # Get resonance parameters
 res = riplpy.get_resonance(92, 238, wave='s')
-print(f"D_0 = {res.D} keV")
+print(f"D_0 = {res.D} eV")
 
 # Batch operations
 nuclei = [(26, 56), (50, 120), (82, 208)]

@@ -315,9 +315,9 @@ def test_ripl3_swave_save_uses_legacy_format_and_keeps_reference(tmp_path):
     )
     db = swave.load(directory=str(root))
 
-    saved = tmp_path / 'resonances0.dat'
-    db.save(str(saved))
-    again = swave.load(file_path=str(saved))
+    saved = tmp_path / 'copy.dat'
+    db.filter(Z=11).save(saved)
+    again = swave.load(file_path=saved)
     from riplpy.collections import Nuclide
     entry = again.get(Nuclide(Z=11, A=23))
     assert entry.reference == '07I'
@@ -366,14 +366,14 @@ def test_ripl3_pwave_database_retains_duplicate_nuclide_rows(tmp_path):
     # Saving to the current format must retain every source row even though
     # the legacy convenience mapping exposes the final row for this nuclide.
     saved = tmp_path / 'resonances1-ripl4.dat'
-    db.save(str(saved))
+    db.save(saved, format='ripl4')
     reloaded = pwave.load(file_path=str(saved))
     assert len(reloaded.get_fits(ca40)) == 2
     assert [entry.sym for entry in reloaded.get_fits(ca40)] == ['Ar', 'Ca']
 
-    legacy_saved = tmp_path / 'resonances1.dat'
-    db.save(str(legacy_saved))
-    legacy_reloaded = pwave.load(file_path=str(legacy_saved))
+    legacy_saved = tmp_path / 'legacy-copy.dat'
+    db.filter(Z=20).save(legacy_saved)
+    legacy_reloaded = pwave.load(file_path=legacy_saved)
     assert len(legacy_reloaded.get_fits(ca40)) == 2
     assert [entry.reference for entry in legacy_reloaded.get_fits(ca40)] == [
         '07I', '06M'

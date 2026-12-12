@@ -92,6 +92,25 @@ def main(argv=None):
     compare.add_argument('--other-field', action='append', dest='other_fields')
     compare.add_argument('--other-path')
     compare.add_argument('--other-release', choices=('auto', 'ripl3', 'ripl4'), default='auto')
+    chain = commands.add_parser('compare-chain', help='Compare and cite atomic mass excess across an isotope chain')
+    chain.add_argument('left_dataset')
+    chain.add_argument('right_dataset')
+    chain.add_argument('--element', required=True, help='Element symbol, name, or proton number')
+    chain.add_argument('--left-field', default='Mth')
+    chain.add_argument('--right-field', default='Mth')
+    chain.add_argument('--other-path', type=Path)
+    chain.add_argument('--other-release', choices=('auto', 'ripl3', 'ripl4'), default='auto')
+    chain.add_argument('--reference', dest='reference_dataset')
+    chain.add_argument('--reference-field', default='Mexp')
+    chain.add_argument('--reference-path', type=Path)
+    chain.add_argument('--reference-release', choices=('auto', 'ripl3', 'ripl4'), default='auto')
+    chain.add_argument('--bundle', type=Path, help='Write tables, figure, and provenance to a new directory')
+    chain.add_argument('--ro-crate', action='store_true', help='Include Process Run RO-Crate metadata')
+    bundle = commands.add_parser('bundle', help='Verify a saved analysis bundle')
+    verify = bundle.add_subparsers(dest='bundle_action', required=True).add_parser('verify')
+    verify.add_argument('directory', type=Path)
+    verify.add_argument('--source', action='append', required=True, metavar='RELEASE=PATH',
+                        help='Map a release or input role to its installed source directory')
     replay = commands.add_parser('replay', help='Run a saved query manifest against its original source')
     replay.add_argument('manifest', type=Path)
     commands.add_parser('schema', help='Emit the static dataset schema without opening data')
@@ -102,7 +121,7 @@ def main(argv=None):
     schemas.add_argument('--format', choices=(*TOOL_SCHEMA_FORMATS, 'contract'), default='portable')
     schemas.add_argument('--legacy-tool-names', action='store_true',
                          help='Emit the original names instead of the qualified ripl_ names')
-    for command_parser in (doctor, catalog, describe, query, compare, replay):
+    for command_parser in (doctor, catalog, describe, query, compare, chain, replay):
         _installation_arguments(command_parser, argparse.SUPPRESS)
     args = vars(parser.parse_args(argv))
     command, path, release = (args.pop(name) for name in ('command', 'path', 'release'))
@@ -128,6 +147,17 @@ def main(argv=None):
             else:
                 print(text, end='')
             return 0
+        elif command == 'bundle':
+            from .analysis import AnalysisBundle
+
+            sources = {}
+            for source in args['source']:
+                name, separator, source_path = source.partition('=')
+                if not separator or not source_path or name in sources or name not in (
+                        'ripl3', 'ripl4', 'left', 'right', 'reference'):
+                    raise QueryError('invalid_arguments', 'Use one --source RELEASE=PATH or ROLE=PATH per input.')
+                sources[name] = source_path
+            result = AnalysisBundle(args['directory']).verify(sources)
         else:
             library = RiplLibrary.open(path, version=release)
             if command == 'doctor':
@@ -143,8 +173,29 @@ def main(argv=None):
             elif command == 'compare':
                 other_path = args.pop('other_path')
                 other_release = args.pop('other_release')
-                other = RiplLibrary.open(other_path, other_release) if other_path else None
+                other = (RiplLibrary.open(other_path or library.path, other_release)
+                         if other_path or other_release != 'auto' else None)
                 result = library.compare_records(other=other, **args)
+            elif command == 'compare-chain':
+                from .analysis import compare_chain
+
+                bundle_path, ro_crate = args.pop('bundle'), args.pop('ro_crate')
+                if ro_crate and bundle_path is None:
+                    raise QueryError('invalid_arguments', '--ro-crate requires --bundle.')
+                other_path, other_release = args.pop('other_path'), args.pop('other_release')
+                reference_path, reference_release = args.pop('reference_path'), args.pop('reference_release')
+                other = (RiplLibrary.open(other_path or library.path, other_release)
+                         if other_path or other_release != 'auto' else None)
+                reference = (RiplLibrary.open(reference_path or library.path, reference_release)
+                             if reference_path or reference_release != 'auto' else None)
+                if args['element'].isascii() and args['element'].isdecimal():
+                    args['element'] = int(args['element'])
+                comparison = compare_chain(library, other_library=other, reference_library=reference, **args)
+                if bundle_path is None:
+                    result = comparison.as_dict()
+                else:
+                    output = comparison.write_bundle(bundle_path, ro_crate=ro_crate)
+                    result = {'bundle': str(output), 'summary': comparison.summary}
             elif command == 'replay':
                 try:
                     manifest = json.loads(args['manifest'].read_text(encoding='utf-8'))

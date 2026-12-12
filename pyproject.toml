@@ -34,6 +34,7 @@ dataframe = ["pandas"]
 numpy = ["numpy"]
 all = ["numpy", "pandas"]
 mcp = ["mcp>=1.27,<2"]
+analysis = ["matplotlib>=3.10", "pyarrow>=14"]
 
 [project.urls]
 Homepage = "https://github.com/mrmumpow/riplpy"

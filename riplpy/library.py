@@ -9,7 +9,9 @@ from itertools import islice
 from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import get_args
 from zipfile import BadZipFile, ZipFile
+import json
 import os
 import re
 
@@ -186,24 +188,83 @@ _ENTRY_TYPES = {
     optical.references.read_references: optical.references.Reference,
 }
 
+_NESTED_TYPES = {
+    (levels.discrete.LevelEntry, 'levels'): levels.core.DiscreteLevelInfo,
+    (levels.discrete.LevelEntry, 'gammas'): levels.core.DiscreteGamma,
+    (levels.core.DiscreteLevelInfo, 'decay_modes'): levels.core.DecayMode,
+}
 
-def _schema(spec):
-    entry = _ENTRY_TYPES.get(spec.parser) or getattr(spec.parser, 'entry', None)
-    descriptions = getattr(entry, '_field_info', {})
+
+def _schema_fields(entry):
+    if entry is None:
+        return {}
+    descriptions = {}
+    for parent in reversed(entry.__mro__):
+        descriptions.update(vars(parent).get('_field_info', {}))
+    field_types = ({field.name: field.type for field in fields(entry)}
+                   if hasattr(entry, '__dataclass_fields__') else dict.fromkeys(descriptions, 'packet'))
     result = {}
-    field_types = (
-        {field.name: getattr(field.type, '__name__', str(field.type)) for field in fields(entry)}
-        if hasattr(entry, '__dataclass_fields__') else dict.fromkeys(descriptions, 'packet')
-    )
     for name, field_type in field_types.items():
         description = descriptions.get(name, '')
         unit = re.search(r'\[([^\[\]]+)\]$', description)
-        result[name] = {
-            'type': field_type,
+        field = {
+            'type': getattr(field_type, '__name__', str(field_type)),
             'description': description,
             'unit': unit.group(1) if unit else None,
         }
+        nested = _NESTED_TYPES.get((entry, name))
+        if nested is None:
+            nested = next((candidate for candidate in (field_type, *get_args(field_type))
+                           if hasattr(candidate, '__dataclass_fields__')
+                           and hasattr(candidate, '_field_info')), None)
+        if nested is not None:
+            field['fields'] = _schema_fields(nested)
+        result[name] = field
     return result
+
+
+def _schema(spec, dataset):
+    entry = _ENTRY_TYPES.get(spec.parser) or getattr(spec.parser, 'entry', None)
+    result = _schema_fields(entry)
+    if spec.parser is gamma.d1m.Database:
+        other_strength = 'fM1' if dataset == 'gamma.d1m_e1' else 'fE1'
+        result.pop(other_strength, None)
+        result.pop(f'{other_strength}_T', None)
+    return result
+
+
+def _partition_selectors(patterns):
+    return [key for key in ('Z', 'A') if any(f'{{{key}:' in path for path in patterns)]
+
+
+def _axes(schema, present=None):
+    blocks = [name for name in ('positive_parity', 'negative_parity')
+              if name in schema and (present is None or name in present)]
+    if blocks:
+        return {
+            'energy': {'quantity': 'excitation_energy', 'unit': 'MeV',
+                       'fields': [f'{name}.U' for name in blocks]},
+            'spin': {'fields': [f'{name}.spin_labels' for name in blocks]},
+        }
+    if 'U' in schema and (present is None or 'U' in present):
+        result = {'energy': {'quantity': 'photon_energy', 'unit': 'MeV', 'fields': ['U']}}
+        if 'T' in schema and (present is None or 'T' in present):
+            result['columns'] = {'fields': ['T']}
+        return result
+    return {}
+
+
+def _units(schema, present=None, prefix=''):
+    units = {}
+    for name, field in schema.items():
+        if present is not None and name not in present:
+            continue
+        path = f'{prefix}{name}'
+        if field['unit']:
+            units[path] = field['unit']
+        if 'fields' in field:
+            units.update(_units(field['fields'], prefix=f'{path}.'))
+    return units
 
 
 @lru_cache(maxsize=32)
@@ -268,9 +329,11 @@ def _signature(path):
 
 def _serialize(db, key, entry, selected, energy, parity, spin):
     record = db._export_mapping(key, entry)
+    energy_found = False
     if 'U' in record and energy is not None:
         lo, hi = energy
         indices = [i for i, u in enumerate(record['U']) if lo <= u <= hi]
+        energy_found = bool(indices)
         for name in ('U', 'fE1', 'fE1_T', 'fM1', 'fM1_T'):
             if name in record:
                 record[name] = [record[name][i] for i in indices]
@@ -284,6 +347,7 @@ def _serialize(db, key, entry, selected, energy, parity, spin):
                 if energy is not None:
                     lo, hi = energy
                     indices = [i for i, u in enumerate(block['U']) if lo <= u <= hi]
+                    energy_found = energy_found or bool(indices)
                     for field in ('U', 'T', 'Ncumul', 'rho_obs', 'rho_tot', 'rho_J'):
                         values = block[field]
                         block[field] = [values[i] for i in indices] if values else []
@@ -299,11 +363,24 @@ def _serialize(db, key, entry, selected, energy, parity, spin):
                                       for row in block['rho_J']]
                 record[name] = block
     if selected is not None:
+        selected = set(selected)
+        strengths = selected & {'fE1', 'fE1_T', 'fM1', 'fM1_T'}
+        if strengths:
+            selected.add('U')
+        if strengths & {'fE1_T', 'fM1_T'}:
+            selected.add('T')
         record = {name: value for name, value in record.items()
                   if name in selected or name in ('n', 'element', 'reference')}
+    if energy is not None and not energy_found:
+        record['slice_status'] = 'empty_slice'
     if isinstance(key, (int, tuple)):
         record = {'key': key, **record}
-    return db._serialize_value(record)
+    try:
+        # Query pages have the same JSON representation in Python and over the
+        # wire, including integer keys used for discrete level transitions.
+        return json.loads(json.dumps(db._serialize_value(record), allow_nan=False))
+    except (TypeError, ValueError) as exc:
+        raise QueryError('invalid_source_value', 'A source record cannot be represented as JSON.') from exc
 
 
 @dataclass(frozen=True)
@@ -368,17 +445,18 @@ class RiplLibrary:
         dataset = self._dataset_id(dataset)
         spec = _DATASETS[dataset]
         patterns = spec.paths(self.release)
-        partitioned = 'A' if any('{A:' in p for p in patterns) else 'Z' if any('{Z:' in p for p in patterns) else None
+        required = _partition_selectors(patterns)
         matches = any(
             any(f.is_file() for f in self.path.glob(re.sub(r'\{[ZA]:03d\}', '[0-9][0-9][0-9]', p)))
-            if partitioned else (self.path / p).is_file()
+            if required else (self.path / p).is_file()
             for p in patterns
         )
         if not matches and self.release == 'ripl4' and spec.archive4:
             matches = (self.path / spec.archive4).is_file()
         status = 'available' if matches else 'missing_file' if patterns else 'not_in_release'
         return {**_describe(dataset, spec), 'release': self.release,
-                'status': status, 'partitioned_by': partitioned}
+                'status': status, 'partitioned_by': required[-1] if required else None,
+                'required_selectors': required}
 
     def query(self, dataset, *, Z=None, A=None, nuclide=None, identifier=None, fields=None,
               all_fits=True, offset=0, limit=50, energy=None, parity=None,
@@ -411,7 +489,7 @@ class RiplLibrary:
                 or (Z is not None and spec.key == 'integer')
                 or (A is not None and spec.key == 'element')):
             raise QueryError('invalid_query', 'The lookup key does not match this dataset.')
-        schema = _schema(spec)
+        schema = _schema(spec, dataset)
         spin_label = spin
         if energy is not None or parity is not None or spin is not None:
             if 'positive_parity' not in schema and (spin is not None or parity is not None or 'U' not in schema):
@@ -431,10 +509,12 @@ class RiplLibrary:
                 not isinstance(fields, (list, tuple)) or
                 any(not isinstance(name, str) or name not in schema for name in fields)):
             raise QueryError('invalid_query', 'Select fields listed by describe_dataset().')
-        if any('{Z:' in p for p in patterns) and Z is None:
-            raise QueryError('invalid_query', 'This dataset requires Z to select an element file.')
-        if any('{A:' in p for p in patterns) and A is None:
-            raise QueryError('invalid_query', 'This dataset also requires A to select a nuclide file.')
+        required = _partition_selectors(patterns)
+        selectors = {'Z': Z, 'A': A}
+        if any(selectors[key] is None for key in required):
+            raise QueryError(
+                'invalid_query', f'This dataset requires {" and ".join(required)} to select its source file.'
+            )
 
         paths = [self.path / pattern.format(Z=Z, A=A) for pattern in patterns]
         path = next((p for p in paths if p.is_file()), None)
@@ -490,13 +570,17 @@ class RiplLibrary:
         }
         locators = [_record_locator(db, key, occurrence) for key, _, occurrence in rows]
         citation = _citation(source, spec.key, locators)
+        records = [_serialize(db, key, entry, fields, energy, parity, spin)
+                   for key, entry, _ in rows]
+        present = {name for record in records for name, value in record.items() if value is not None}
         return {
             'schema_version': QUERY_SCHEMA_VERSION,
-            'records': [_serialize(db, key, entry, fields, energy, parity, spin)
-                        for key, entry, _ in rows],
+            'records': records,
+            **({'status': 'empty_slice'} if records and
+               all(row.get('slice_status') == 'empty_slice' for row in records) else {}),
             'next_offset': offset + limit if len(page) > limit else None,
-            'units': {name: field['unit'] for name, field in schema.items()
-                      if field['unit'] and (fields is None or name in fields)},
+            'units': _units(schema, present),
+            'axes': _axes(schema, present),
             'source': source,
             'citation': citation,
             'manifest': {
@@ -641,13 +725,18 @@ class RiplDataset:
 
 
 def _describe(name, spec):
-    schema = _schema(spec)
+    schema = _schema(spec, name)
+    releases = [release for release in ('ripl3', 'ripl4') if spec.paths(release)]
+    axes = _axes(schema)
     return {
         'dataset': name, 'key': spec.key,
         'aliases': [alias for alias, target in _ALIASES.items() if target == name],
-        'releases': [release for release in ('ripl3', 'ripl4') if spec.paths(release)],
-        'supports_energy_slice': 'positive_parity' in schema or 'U' in schema,
-        'supports_spin_slice': 'positive_parity' in schema,
+        'releases': releases,
+        'partition_selectors': {release: _partition_selectors(spec.paths(release))
+                                for release in releases},
+        'supports_energy_slice': 'energy' in axes,
+        'supports_spin_slice': 'spin' in axes,
+        'axes': axes,
         'fields': schema,
     }
 

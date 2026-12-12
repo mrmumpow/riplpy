@@ -207,6 +207,57 @@ def test_lazy_hfb_query_reads_only_requested_file(libraries):
     assert entry['positive_parity']['U'] == [.5]
     assert 'negative_parity' not in entry
     assert page['source']['file'].endswith('z008.tab')
+    assert page['units']['positive_parity.rho_J'] == 'MeV^-1'
+    assert 'negative_parity.rho_J' not in page['units']
+    assert page['axes']['energy'] == {
+        'quantity': 'excitation_energy', 'unit': 'MeV', 'fields': ['positive_parity.U'],
+    }
+    description = old.describe_dataset('densities.hfb')
+    assert description['required_selectors'] == ['Z']
+    assert description['fields']['positive_parity']['fields']['rho_J']['unit'] == 'MeV^-1'
+
+
+def test_discrete_level_queries_return_canonical_json(libraries, monkeypatch):
+    from riplpy.levels import core, discrete
+
+    _, library = libraries
+    nucleus = Nuclide(Z=26, A=56)
+    path = library.path / 'levels/z026.dat'
+    path.parent.mkdir()
+    path.touch()
+
+    def load_level(db, filename):
+        db.data[nucleus] = discrete.LevelEntry(
+            nucleus, [core.DiscreteLevelInfo(energy=1, halflife=2)],
+            {2: [core.DiscreteGamma(energy=1)]}, [],
+        )
+
+    monkeypatch.setattr(discrete.Database, 'load', load_level)
+    page = library.query('levels.discrete_levels', nuclide='56Fe')
+    assert json.loads(json.dumps(page)) == page
+    assert page['records'][0]['gammas']['2'][0]['energy'] == 1
+    assert page['units']['gammas.energy'] == 'MeV'
+    assert page['units']['levels.halflife'] == 's'
+
+
+def test_spectral_projections_retain_axes_and_report_empty_slices(libraries):
+    _, library = libraries
+    file = library.path / 'gamma/d1m/z026_e1'
+    file.parent.mkdir(parents=True)
+    file.write_text(' Z= 26 A= 56\n E[MeV] U=000MeV U=002MeV\n 1.0 2.0E-8 3.0E-8\n')
+    dataset = library.dataset('gamma.d1m_e1')
+    assert 'fM1' not in dataset.describe()['fields']
+    assert library.describe_dataset('gamma.smlo_e1')['required_selectors'] == ['Z', 'A']
+    full = dataset.query('56Fe')
+    assert 'fM1' not in full['units']
+    page = dataset.query('56Fe', fields=['fE1_T'])
+    assert page['records'][0]['U'] == [1.0]
+    assert page['records'][0]['T'] == ['U=000MeV', 'U=002MeV']
+    assert page['units']['U'] == 'MeV'
+    assert page['axes']['energy']['quantity'] == 'photon_energy'
+    empty = dataset.query('56Fe', fields=['fE1'], energy=[1.5, 2])
+    assert empty['status'] == empty['records'][0]['slice_status'] == 'empty_slice'
+    assert empty['records'][0]['U'] == []
 
 
 def test_compact_slo_query_keeps_duplicates_and_detects_source_changes(tmp_path):

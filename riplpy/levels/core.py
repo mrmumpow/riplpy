@@ -47,6 +47,12 @@ class DecayMode(object):
                              # LT (less then), SY  (value from systematics)
     percent   : str   = None # Percentage decay of different decay modes
 
+    _field_info = {
+        'mode': 'Decay mode',
+        'flag': 'Qualifier for the reported branching percentage',
+        'percent': 'Decay branching percentage [%]',
+    }
+
 
 @_dataclass
 class DiscreteNuclearLevel(object):
@@ -55,6 +61,12 @@ class DiscreteNuclearLevel(object):
     energy     : float = None # Energy, typically in [MeV]
     spin       : float = None # Spin as a float (with sign)
     parity     : int   = None # Either +1 or -1
+
+    _field_info = {
+        'energy': 'Level excitation energy [MeV]',
+        'spin': 'Level spin',
+        'parity': 'Level parity (+1 or -1)',
+    }
 
 
 @_dataclass
@@ -69,6 +81,17 @@ class DiscreteLevelInfo(DiscreteNuclearLevel):
     decay_modes: list  = _field(default_factory=list) # Decay modes of the level
     shift      : str   = None # Value assigned to uncertain "X" in an ENSDF level
     band       : int   = None # Integer assigned to band(s) to which the level is part
+
+    _field_info = {
+        'halflife': 'Level half-life [s]',
+        'num_gammas': 'Number of gamma rays de-exciting the level',
+        'jflag': 'Spin assignment flag',
+        'unc': 'Uncertain level energy flag',
+        'jpistr': 'Original spin-parity label',
+        'decay_modes': 'Other de-excitation modes',
+        'shift': 'Uncertain energy shift',
+        'band': 'Rotational band assignment',
+    }
 
     @property
     def number_decay_modes(self) -> int:
@@ -89,3 +112,11 @@ class DiscreteGamma(object):
     cc            : float = None # Internal conversion coefficient of the transition
                                  # Pe, Pg, and ICC are in the following relation:
                                  # Pe = Pg * (1 + ICC)
+
+    _field_info = {
+        'to_level_number': 'Destination level index',
+        'energy': 'Transition photon energy [MeV]',
+        'prob_g': 'Photon emission probability',
+        'prob_em': 'Electromagnetic transition probability',
+        'cc': 'Internal conversion coefficient',
+    }

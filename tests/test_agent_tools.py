@@ -9,6 +9,26 @@ from riplpy.cli import main
 from tests.test_library import libraries
 
 
+@pytest.fixture
+def mass_libraries(libraries):
+    from riplpy import Nuclide
+    from riplpy.masses import ame20, frdm12, frdm95
+
+    old, modern = libraries
+    nucleus = Nuclide(Z=13, A=27)
+    for library in libraries:
+        (library.path / 'masses').mkdir()
+    for library, reader, name, mass in (
+        (old, frdm95, 'mass-frdm95.dat', -17.0),
+        (modern, frdm12, 'mass-frdm12.dat', -17.5),
+    ):
+        entry = reader.Entry(n=nucleus, flag=0, Mth=mass)
+        reader.write_ascii_file(library.path / 'masses' / name, {nucleus: entry})
+    measured = ame20.Entry(n=nucleus, flag=2, Mexp=-17.25, Err=0.01)
+    ame20.write_ascii_file(modern.path / 'masses' / 'mass-ame20.dat', {nucleus: measured})
+    return old, modern
+
+
 def test_agent_and_cli_match_python_query(libraries, capsys):
     old, _ = libraries
     arguments = {'dataset': 'resonances.swave', 'Z': 13, 'A': 27}
@@ -27,7 +47,7 @@ def test_agent_and_cli_match_python_query(libraries, capsys):
 
 
 @pytest.mark.parametrize('legacy_names', [False, True])
-def test_mcp_stdio_matches_python_query(libraries, legacy_names):
+def test_mcp_stdio_matches_python_query(mass_libraries, legacy_names):
     import asyncio
     import os
     import sys
@@ -35,7 +55,7 @@ def test_mcp_stdio_matches_python_query(libraries, legacy_names):
     mcp = pytest.importorskip('mcp')
     from mcp.client.stdio import stdio_client
 
-    old, _ = libraries
+    old, modern = mass_libraries
     args = {'dataset': 'resonances.swave', 'Z': 13, 'A': 27}
     expected = old.query(**args)
     definitions = RiplTools.definitions('mcp', legacy_names=legacy_names)
@@ -43,7 +63,7 @@ def test_mcp_stdio_matches_python_query(libraries, legacy_names):
 
     async def request():
         command = ['-m', 'riplpy.mcp_server', '--path', str(old.path),
-                   '--library', f'legacy={old.path}']
+                   '--library', f'legacy={old.path}', '--library', f'modern={modern.path}']
         if legacy_names:
             command.append('--legacy-tool-names')
         server = mcp.StdioServerParameters(
@@ -80,8 +100,12 @@ def test_mcp_stdio_matches_python_query(libraries, legacy_names):
                                       'library': 'legacy'},
                     'compare_records': {**args, 'other_dataset': args['dataset']},
                     'replay': {'manifest': expected['manifest'], 'library': 'legacy'},
+                    'compare_chain': {'left_dataset': 'masses.frdm2012',
+                                      'right_dataset': 'masses.frdm1995', 'element': 'Al',
+                                      'library': 'modern', 'other_library': 'legacy',
+                                      'reference_dataset': 'masses.ame20'},
                 }
-                dispatcher = RiplTools(old, additional_libraries={'legacy': old})
+                dispatcher = RiplTools(old, additional_libraries={'legacy': old, 'modern': modern})
                 assert {tool.name for tool in tools.tools} == {prefix + name for name in cases}
                 for name, arguments in cases.items():
                     result = await client.call_tool(prefix + name, arguments)
@@ -97,6 +121,23 @@ def test_mcp_stdio_matches_python_query(libraries, legacy_names):
                     assert missing.structuredContent['error']['code'] == 'record_not_found'
 
     asyncio.run(asyncio.wait_for(request(), timeout=15))
+
+
+def test_chain_tool_matches_python_analysis(mass_libraries):
+    from riplpy.analysis import compare_chain
+
+    legacy, modern = mass_libraries
+    tools = RiplTools(modern, additional_libraries={'legacy': legacy})
+    result = tools.call('ripl_compare_chain', {
+        'left_dataset': 'masses.frdm2012', 'right_dataset': 'masses.frdm1995',
+        'element': 'Al', 'other_library': 'legacy', 'reference_dataset': 'masses.ame20',
+    })
+    expected = compare_chain(modern, 'masses.frdm2012', 'masses.frdm1995', element='Al',
+                             other_library=legacy, reference_dataset='masses.ame20')
+    assert result == {'result': expected.as_dict()}
+    assert result['result']['rows'][0]['left_minus_right'] == -0.5
+    assert result['result']['rows'][0]['reference_status'] == 'measured'
+    assert result['result']['rows'][0]['reference_uncertainty'] == 0.01
 
 
 def test_named_libraries_and_catalog_details(libraries):

@@ -189,6 +189,26 @@ _TOOLS = (
     _Tool('replay', 'Verify and replay a saved query manifest using a configured library.',
           _object_schema({'manifest': {'type': 'object'}, 'library': _LIBRARY}, ['manifest']),
           _PAGE),
+    _Tool('compare_chain', 'Compare one isotope chain across compatible atomic mass-excess tables.',
+          {
+              **_object_schema({
+                  'left_dataset': _DATASET, 'right_dataset': _DATASET,
+                  'element': {'oneOf': [{'type': 'string'},
+                                        {'type': 'integer', 'minimum': 1, 'maximum': 118}]},
+                  'library': _LIBRARY, 'other_library': _nullable(_LIBRARY),
+                  'left_field': {'type': 'string'}, 'right_field': {'type': 'string'},
+                  'reference_dataset': _nullable(_DATASET), 'reference_library': _nullable(_LIBRARY),
+                  'reference_field': {'type': 'string'},
+              }, ['left_dataset', 'right_dataset', 'element']),
+              'if': _selected('reference_library'), 'then': _selected('reference_dataset'),
+          },
+          {'type': 'object', 'required': ['recipe', 'inputs', 'rows', 'units', 'summary'],
+           'properties': {
+               'recipe': {'type': 'object'}, 'inputs': {'type': 'object'},
+               'rows': {'type': 'array', 'items': {'type': 'object'}},
+               'units': {'type': 'object', 'additionalProperties': {'type': 'string'}},
+               'summary': {'type': 'object'},
+           }}),
 )
 
 
@@ -250,6 +270,21 @@ class RiplTools:
             dataset, other_dataset, Z=Z, A=A, nuclide=nuclide, other=right, fields=fields,
             other_fields=other_fields, limit=limit,
         )
+
+    def compare_chain(self, left_dataset, right_dataset, *, element,
+                      library='default', other_library=None, left_field='Mth', right_field='Mth',
+                      reference_dataset=None, reference_library=None, reference_field='Mexp'):
+        """Return a cited mass-chain analysis using only configured libraries."""
+        from .analysis import compare_chain
+
+        left = self._resolve_library(library)
+        right = left if other_library is None else self._resolve_library(other_library)
+        reference = None if reference_library is None else self._resolve_library(reference_library)
+        return compare_chain(
+            left, left_dataset, right_dataset, element=element, other_library=right,
+            left_field=left_field, right_field=right_field, reference_dataset=reference_dataset,
+            reference_library=reference, reference_field=reference_field,
+        ).as_dict()
 
     @staticmethod
     def contract():

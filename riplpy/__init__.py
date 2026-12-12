@@ -23,7 +23,7 @@ from . import levels
 from . import masses
 from . import optical
 from . import resonances
-from .library import RiplLibrary, QueryError, dataset_catalog
+from .library import RiplDataset, RiplLibrary, QueryError, dataset_catalog
 
 
 # Supported RIPL sections
@@ -33,7 +33,7 @@ sections = ('densities', 'fission', 'gamma', 'levels', 'masses', 'optical', 'res
 __all__ = [
     # Core types
     'Nuclide', 'Nucleus', 'Element', 'Elements', 'Models',
-    'RiplLibrary', 'QueryError', 'dataset_catalog',
+    'RiplDataset', 'RiplLibrary', 'QueryError', 'dataset_catalog',
     # Sections (submodules)
     'densities', 'fission', 'gamma', 'levels', 'masses', 'optical',
     'resonances', 'config', 'sections',
@@ -887,10 +887,13 @@ def get_mass(Z_or_nuclide, A: int = None, model: str = 'ame20') -> float:
         raise ValueError(f"Unknown mass model '{model}'. Available: {list(masses.MASS_MODELS.keys())}")
 
     db_name, field = masses.MASS_MODELS[model]
-    db = getattr(masses.db, db_name)
+    db = getattr(masses.db, db_name, None)
     if db is None:
         from riplpy.exceptions import NucleusNotFoundError
-        raise NucleusNotFoundError(f"Mass model '{model}' database not loaded (data file missing)")
+        raise NucleusNotFoundError(
+            f"Mass model '{model}' database not loaded. Call riplpy.masses.load() "
+            "or use RiplLibrary.open().dataset() for an on-demand lookup."
+        )
     entry = db.get(n)
     return getattr(entry, field)
 
@@ -917,11 +920,14 @@ def get_mass_entry(Z_or_nuclide, A: int = None, model: str = 'ame20') -> object:
         raise ValueError(f"Unknown mass model '{model}'. Available: {list(masses.MASS_MODELS.keys())}")
 
     db_name, _ = masses.MASS_MODELS[model]
-    db = getattr(masses.db, db_name)
+    db = getattr(masses.db, db_name, None)
 
     if db is None:
         from riplpy.exceptions import NucleusNotFoundError
-        raise NucleusNotFoundError(f"Mass model '{model}' database not loaded (data file missing)")
+        raise NucleusNotFoundError(
+            f"Mass model '{model}' database not loaded. Call riplpy.masses.load() "
+            "or use RiplLibrary.open().dataset() for an on-demand lookup."
+        )
     return db.get(n)
 
 
@@ -949,7 +955,7 @@ def get_level_density(Z_or_nuclide, A: int = None, model: str = 'egsm') -> objec
         raise ValueError(f"Unknown level density model '{model}'. Available: {list(densities.LEVEL_DENSITY_MODELS.keys())}")
 
     from riplpy.exceptions import NucleusNotFoundError
-    db = getattr(densities.db, densities.LEVEL_DENSITY_MODELS[model])
+    db = getattr(densities.db, densities.LEVEL_DENSITY_MODELS[model], None)
 
     if db is None:
         raise NucleusNotFoundError(
@@ -1045,19 +1051,17 @@ def get_resonance(Z_or_nuclide, A: int = None, wave: str = 's') -> object:
     n = _resolve_nucleus(Z_or_nuclide, A)
 
     if wave == 's':
-        wave_db = resonances.db.swave
+        wave_db = getattr(resonances.db, 'swave', None)
     elif wave == 'p':
-        wave_db = resonances.db.pwave
+        wave_db = getattr(resonances.db, 'pwave', None)
     else:
         raise ValueError(f"Unknown wave type '{wave}'. Available: 's', 'p'")
 
     if wave_db is None:
         raise RiplFileNotFoundError(
-            f"The {wave}-wave resonance database is not loaded. The RIPL-4 "
-            f"file (resonances_L{0 if wave == 's' else 1}.dat) was not found "
-            f"at the configured path; the legacy RIPL-3 "
-            f"resonances{0 if wave == 's' else 1}.dat format is not supported. "
-            f"Point RIPL_LOCATION at a RIPL-4 (github-layout) tree."
+            f"The {wave}-wave resonance database is not loaded. Call "
+            "riplpy.resonances.load() or use RiplLibrary.open().dataset() "
+            "for an on-demand lookup."
         )
     return wave_db.get(n)
 
@@ -1084,7 +1088,7 @@ def get_fission_barrier(Z_or_nuclide, A: int = None, model: str = 'empirical') -
         raise ValueError(f"Unknown fission barrier model '{model}'. Available: {list(fission.BARRIER_MODELS.keys())}")
 
     from riplpy.exceptions import NucleusNotFoundError
-    db = getattr(fission.db, fission.BARRIER_MODELS[model])
+    db = getattr(fission.db, fission.BARRIER_MODELS[model], None)
 
     if db is None:
         raise NucleusNotFoundError(
@@ -1136,7 +1140,7 @@ def get_masses(nuclei: list, model: str = 'ame20', skip_missing: bool = False) -
         raise ValueError(f"Unknown mass model '{model}'. Available: {list(masses.MASS_MODELS.keys())}")
 
     db_name, field = masses.MASS_MODELS[model]
-    db = getattr(masses.db, db_name)
+    db = getattr(masses.db, db_name, None)
 
     if db is None:
         from riplpy.exceptions import NucleusNotFoundError
@@ -1192,7 +1196,7 @@ def get_mass_entries(nuclei: list, model: str = 'ame20', skip_missing: bool = Fa
         raise ValueError(f"Unknown mass model '{model}'. Available: {list(masses.MASS_MODELS.keys())}")
 
     db_name, _ = masses.MASS_MODELS[model]
-    db = getattr(masses.db, db_name)
+    db = getattr(masses.db, db_name, None)
 
     if db is None:
         if skip_missing:
@@ -1244,7 +1248,7 @@ def get_level_densities(nuclei: list, model: str = 'egsm', skip_missing: bool = 
     if model not in densities.LEVEL_DENSITY_MODELS:
         raise ValueError(f"Unknown level density model '{model}'. Available: {list(densities.LEVEL_DENSITY_MODELS.keys())}")
 
-    db = getattr(densities.db, densities.LEVEL_DENSITY_MODELS[model])
+    db = getattr(densities.db, densities.LEVEL_DENSITY_MODELS[model], None)
 
     if db is None:
         if skip_missing:
@@ -1337,9 +1341,9 @@ def get_resonances(nuclei: list, wave: str = 's', skip_missing: bool = False) ->
     from riplpy.exceptions import NucleusNotFoundError
 
     if wave == 's':
-        db = resonances.db.swave
+        db = getattr(resonances.db, 'swave', None)
     elif wave == 'p':
-        db = resonances.db.pwave
+        db = getattr(resonances.db, 'pwave', None)
     else:
         raise ValueError(f"Unknown wave type '{wave}'. Available: 's', 'p'")
 
@@ -1392,7 +1396,7 @@ def get_fission_barriers(nuclei: list, model: str = 'empirical', skip_missing: b
     if model not in fission.BARRIER_MODELS:
         raise ValueError(f"Unknown fission barrier model '{model}'. Available: {list(fission.BARRIER_MODELS.keys())}")
 
-    db = getattr(fission.db, fission.BARRIER_MODELS[model])
+    db = getattr(fission.db, fission.BARRIER_MODELS[model], None)
 
     if db is None:
         if skip_missing:

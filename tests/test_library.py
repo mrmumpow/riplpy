@@ -34,6 +34,39 @@ def test_library_discovery_is_independent_of_global_release(libraries, monkeypat
     assert config.get_version() == 'ripl4'
 
 
+def test_default_library_path_and_ambiguous_layout(libraries, monkeypatch):
+    old, _ = libraries
+    monkeypatch.setattr(config, '_ripl_path_override', None)
+    monkeypatch.setenv('RIPL_LOCATION', str(old.path))
+    assert RiplLibrary.open() == old
+
+    (old.path / 'resonances/resonances_L0.dat').touch()
+    with pytest.raises(QueryError) as failure:
+        RiplLibrary.open()
+    assert failure.value.code == 'ambiguous_release'
+    assert RiplLibrary.open(version='ripl3') == old
+    assert RiplLibrary.open(version='ripl4').release == 'ripl4'
+
+
+def test_lazy_dataset_view_uses_canonical_ids_and_cited_exports(libraries):
+    old, _ = libraries
+    dataset = old.dataset('masses.frdm95')
+    assert dataset.id == 'masses.frdm1995'
+    assert dataset.describe()['aliases'] == ['masses.frdm95']
+    assert dataset.describe()['status'] == 'missing_file'
+
+    dataset = old.dataset('resonances.swave')
+    page = dataset.query('Al-27', fields=['D'])
+    assert list(dataset.iter_pages('Al-27', fields=['D'])) == [page]
+    assert dataset.get_records(['Al-27'], fields=['D'])[0]['result'] == page
+    pytest.importorskip('pandas')
+    frame = dataset.to_dataframe('Al-27', fields=['D'])
+    assert frame.loc[0, 'n.A'] == 27
+    assert frame.attrs['units']['D'] == 'eV'
+    assert frame.attrs['citations'] == [page['citation']]
+    assert frame.attrs['manifests'] == [page['manifest']]
+
+
 def test_library_query_preserves_fields_provenance_and_lookup_failures(libraries):
     old, new = libraries
     page = old.query('resonances.swave', Z=13, A=27, fields=['D', 'Str'])

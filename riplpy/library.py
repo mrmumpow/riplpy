@@ -10,6 +10,7 @@ from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
+import os
 import re
 
 from . import config
@@ -167,6 +168,14 @@ _DATASETS = {
     'optical.potentials': _table(optical.omp.OMPDatabase, 'om_parameter_u', record_key='integer'),
 }
 
+_ALIASES = {
+    'masses.frdm12': 'masses.frdm2012',
+    'masses.frdm95': 'masses.frdm1995',
+    'levels.ct': 'levels.constant_temperature',
+    'levels.discrete': 'levels.discrete_levels',
+    'fission.bskg3': 'fission.bskg3_barriers',
+}
+
 
 # Optical readers construct their databases in a function. Keep their schema
 # declarations here so discovery never has to load an example record.
@@ -305,26 +314,45 @@ class RiplLibrary:
     release: str
 
     @classmethod
-    def open(cls, path, version='auto'):
+    def open(cls, path=None, version='auto'):
         """Open a directory without loading data or changing global settings."""
+        if path is None:
+            path = config.get_path()
+            if not path:
+                if os.environ.get('RIPL_LOCATION'):
+                    raise QueryError('invalid_installation', 'RIPL_LOCATION does not identify a directory.')
+                raise QueryError('invalid_installation', 'Set RIPL_LOCATION or provide a RIPL directory.')
         root = Path(path).expanduser().absolute()
         if not root.is_dir():
             raise QueryError('invalid_installation', f'RIPL directory does not exist: {root}')
         try:
-            release = config._normalize_version(version) or config.detect_version(root)
+            release = config._normalize_version(version)
         except ValueError as exc:
             raise QueryError('unknown_release', str(exc)) from exc
         if release is None:
-            raise QueryError('unknown_release', 'Cannot detect the release. Specify ripl3 or ripl4.')
+            detected = config.detect_versions(root)
+            if not detected:
+                raise QueryError('unknown_release', 'Cannot detect the release. Specify ripl3 or ripl4.')
+            if len(detected) != 1:
+                raise QueryError('ambiguous_release', 'This tree contains RIPL-3 and RIPL-4 markers. Specify a release.')
+            release = detected[0]
         return cls(root, release)
 
-    def _spec(self, dataset):
+    @staticmethod
+    def _dataset_id(dataset):
         if not isinstance(dataset, str):
             raise QueryError('invalid_query', 'Dataset ID must be a string.')
-        try:
-            return _DATASETS[dataset]
-        except KeyError:
-            raise QueryError('unknown_dataset', f'Unknown dataset: {dataset}') from None
+        dataset = _ALIASES.get(dataset, dataset)
+        if dataset not in _DATASETS:
+            raise QueryError('unknown_dataset', f'Unknown dataset: {dataset}')
+        return dataset
+
+    def _spec(self, dataset):
+        return _DATASETS[self._dataset_id(dataset)]
+
+    def dataset(self, dataset):
+        """Bind a dataset ID to this installation without loading source files."""
+        return RiplDataset(self, self._dataset_id(dataset))
 
     def list_datasets(self, section=None):
         """List catalog entries and local availability without parsing files."""
@@ -337,7 +365,8 @@ class RiplLibrary:
 
     def describe_dataset(self, dataset):
         """Return fields, release coverage and local availability."""
-        spec = self._spec(dataset)
+        dataset = self._dataset_id(dataset)
+        spec = _DATASETS[dataset]
         patterns = spec.paths(self.release)
         partitioned = 'A' if any('{A:' in p for p in patterns) else 'Z' if any('{Z:' in p for p in patterns) else None
         matches = any(
@@ -357,7 +386,8 @@ class RiplLibrary:
         """Return a page of records with a citation and replay manifest."""
         from . import __version__
 
-        spec = self._spec(dataset)
+        dataset = self._dataset_id(dataset)
+        spec = _DATASETS[dataset]
         patterns = spec.paths(self.release)
         if not patterns:
             raise QueryError('not_in_release', f'{dataset} is unavailable in {self.release}.')
@@ -518,7 +548,11 @@ class RiplLibrary:
 
     def compare_records(self, dataset, other_dataset, *, Z=None, A=None, nuclide=None, other=None,
                         fields=None, other_fields=None, limit=50):
-        """Return two independent nuclide queries with their own provenance."""
+        """Return two independent nuclide queries with their own provenance.
+
+        This operation returns the original quantities and units on each side.
+        It does not calculate differences or infer that the quantities match.
+        """
         other = self if other is None else other
         if not isinstance(other, RiplLibrary):
             raise QueryError('invalid_query', 'The comparison must use a configured RiplLibrary.')
@@ -564,10 +598,53 @@ class RiplLibrary:
         return items
 
 
+@dataclass(frozen=True)
+class RiplDataset:
+    """A lazy dataset view bound to one RIPL installation."""
+
+    library: RiplLibrary
+    id: str
+
+    def describe(self):
+        """Return the schema and source availability without parsing the data."""
+        return self.library.describe_dataset(self.id)
+
+    def query(self, nuclide=None, **options):
+        """Return one cited result page, optionally filtered by nuclide."""
+        return self.library.query(self.id, nuclide=nuclide, **options)
+
+    def iter_pages(self, nuclide=None, **options):
+        """Iterate cited pages for the selected source."""
+        return self.library.iter_pages(self.id, nuclide=nuclide, **options)
+
+    def get_records(self, nuclides, **options):
+        """Look up several nuclides with an independent result for each."""
+        return self.library.get_records(self.id, nuclides, **options)
+
+    def to_dataframe(self, nuclide=None, **options):
+        """Export matching rows with column units and provenance in DataFrame.attrs."""
+        try:
+            import pandas as pd
+        except ImportError as exc:
+            raise ImportError("Install 'riplpy[dataframe]' for DataFrame export.") from exc
+
+        records = []
+        citations, manifests, units = [], [], {}
+        for page in self.iter_pages(nuclide, **options):
+            records.extend(page['records'])
+            citations.append(page['citation'])
+            manifests.append(page['manifest'])
+            units.update(page['units'])
+        frame = pd.json_normalize(records)
+        frame.attrs.update(units=units, citations=citations, manifests=manifests)
+        return frame
+
+
 def _describe(name, spec):
     schema = _schema(spec)
     return {
         'dataset': name, 'key': spec.key,
+        'aliases': [alias for alias, target in _ALIASES.items() if target == name],
         'releases': [release for release in ('ripl3', 'ripl4') if spec.paths(release)],
         'supports_energy_slice': 'positive_parity' in schema or 'U' in schema,
         'supports_spin_slice': 'positive_parity' in schema,

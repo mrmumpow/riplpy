@@ -30,6 +30,18 @@ from riplpy.collections import Nuclide, Nucleus, Element, ZNTuple
 class TestConvenienceFunctionsDirectLoad:
     """Tests for convenience functions using direct database loading."""
 
+    def test_get_mass_before_load_has_actionable_error(self, monkeypatch):
+        from riplpy.db import _DbAccessor
+        from riplpy.exceptions import NucleusNotFoundError
+
+        monkeypatch.setattr(masses, 'db', _DbAccessor())
+        with pytest.raises(NucleusNotFoundError, match=r'Call riplpy\.masses\.load'):
+            riplpy.get_mass('68Ge')
+        with pytest.raises(NucleusNotFoundError, match=r'Call riplpy\.masses\.load'):
+            riplpy.get_mass_entry('68Ge')
+        assert riplpy.get_masses(['68Ge'], skip_missing=True) == {}
+        assert riplpy.get_mass_entries(['68Ge'], skip_missing=True) == {}
+
     def test_optional_database_getters_handle_missing_data(self, monkeypatch):
         """Scalar getters raise domain errors; batch getters honor skip_missing."""
         from riplpy.exceptions import NucleusNotFoundError, RiplFileNotFoundError

@@ -620,7 +620,7 @@ def test_shell_correction_mk_path_matches_release_filename(tmp_path):
     db = shell_corr.load_mk(directory=str(root))
     assert len(db.data) == 1
     entry = next(iter(db.data.values()))
-    assert (entry.n.Z, entry.n.A) == (8, 8)
+    assert (entry.n.Z, entry.n.A) == (8, 16)
 
 
 def test_optical_paths_share_ripl_root_catalog():

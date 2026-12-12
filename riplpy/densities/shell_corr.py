@@ -77,10 +77,10 @@ def read_mk_ascii_file(fpath: str) -> dict:
             # Skip the header line(s)
             if "#" in line[0]:
                 continue
-            # Z and A occupy fixed columns in both source variants.
+            # The table gives proton and neutron numbers, both in I3 fields.
             Z = int(line[9:12])
-            A = int(line[21:24])
-            n       = _c.Nuclide(Z=Z, A=A)
+            N = int(line[21:24])
+            n = _c.Nuclide(Z=Z, N=N)
             # The published value extends past F8.3. Keep the fixed-width
             # interpretation for older integer fields with implied decimals.
             value = line[25:].strip().upper()
@@ -133,10 +133,10 @@ def write_mk_ascii_file(fpath: str, data: dict) -> None:
     with open(fpath, 'w', encoding='utf-8') as fp:
         # Write header line (empty for MK format)
         fp.write(FILE_MK_HEADER)
-        # Keep the fixed positions of Z and A and preserve the full value.
+        # Keep the fixed positions of Z and N and preserve the full value.
         for n in data.keys():
             entry = data[n]
-            line = f"         {entry.n.Z:3d}         {entry.n.A:3d} {float(entry.shell)!r:>8}"
+            line = f"         {entry.n.Z:3d}         {entry.n.N:3d} {float(entry.shell)!r:>8}"
             fp.write(line+"\n")
 
 

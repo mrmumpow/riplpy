@@ -106,13 +106,13 @@ def write_ascii_file(fpath: str, data: dict) -> None:
 class Entry(_db.NuclideDatabaseEntry):
     """An entry in the AME20 mass database.
 
-    Contains experimental atomic masses from the 2020 Atomic Mass Evaluation.
+    Contains measured and recommended atomic masses from the 2020 Atomic Mass Evaluation.
 
     Attributes:
         n: Target nucleus (Nuclide object with Z, A, N properties)
-        flag: Data quality flag (0=measured, 1=extrapolated)
-        Mexp: Experimental mass excess [MeV]
-        Err: Uncertainty on mass excess [MeV]
+        flag: Data quality flag (1=recommended, 2=measured)
+        Mexp: Measured or recommended atomic mass excess [MeV]
+        Err: Uncertainty on the measured or recommended mass excess [MeV]
     """
     n      : _c.Nuclide = None  # Compound nucleus
     flag   : int = None         # Data flag
@@ -122,9 +122,9 @@ class Entry(_db.NuclideDatabaseEntry):
     # Field descriptions for help/info display
     _field_info: _ClassVar[dict] = {
         'n': 'Target nucleus',
-        'flag': 'Data quality flag (0=measured, 1=extrapolated)',
-        'Mexp': 'Experimental mass excess [MeV]',
-        'Err': 'Uncertainty on mass excess [MeV]',
+        'flag': 'Data quality flag (1=recommended, 2=measured)',
+        'Mexp': 'Measured or recommended atomic mass excess [MeV]',
+        'Err': 'Uncertainty on the measured or recommended mass excess [MeV]',
     }
 
     @classmethod

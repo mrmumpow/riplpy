@@ -1580,15 +1580,15 @@
       "entry_class": "Entry",
       "fields": {
         "Err": {
-          "description": "Uncertainty on mass excess [MeV]",
+          "description": "Uncertainty on the measured or recommended mass excess [MeV]",
           "type": "float"
         },
         "Mexp": {
-          "description": "Experimental mass excess [MeV]",
+          "description": "Measured or recommended atomic mass excess [MeV]",
           "type": "float"
         },
         "flag": {
-          "description": "Data quality flag (0=measured, 1=extrapolated)",
+          "description": "Data quality flag (1=recommended, 2=measured)",
           "type": "int"
         },
         "n": {

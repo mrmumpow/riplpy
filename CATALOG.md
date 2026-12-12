@@ -519,9 +519,9 @@ _(no field metadata)_
 | Field | Type | Description |
 |-------|------|-------------|
 | `n` | Nuclide | Target nucleus |
-| `flag` | int | Data quality flag (0=measured, 1=extrapolated) |
-| `Mexp` | float | Experimental mass excess [MeV] |
-| `Err` | float | Uncertainty on mass excess [MeV] |
+| `flag` | int | Data quality flag (1=recommended, 2=measured) |
+| `Mexp` | float | Measured or recommended atomic mass excess [MeV] |
+| `Err` | float | Uncertainty on the measured or recommended mass excess [MeV] |
 
 ### bskg3  (8587 entries, key=Nuclide, entry=Entry)
 

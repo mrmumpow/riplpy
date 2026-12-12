@@ -39,6 +39,9 @@ class TestAME20:
         # Pb-208 should have experimental mass
         assert entry.Mexp is not None
         assert db.mass_excess(n) == entry.Mexp
+        assert entry.flag == 2
+        assert '1=recommended, 2=measured' in entry.field_info()['flag']['description']
+        assert 'recommended' in entry.field_info()['Err']['description']
 
     def test_mass_excess_uses_theoretical_value_when_available(self):
         from riplpy.masses.core import MassDatabase

@@ -48,8 +48,14 @@ db_mk_file_path = _os.path.join("densities", "shellmengoninakajima.dat")
 
 FILE_MS_HEADER = "#     Myers-Swiatecki shell corrections \n#  Z   A El     Shell   Defcor  bet2  bet4\n#               [MeV]    [MeV]\n#========================================== \n"
 FILE_MK_HEADER = ""
-FORTRAN_READ_MS_FORMAT  = '(2i4,1x,a2,2(1x,f8.3),2(1x,f7.3))'
-FORTRAN_WRITE_MS_FORMAT = '(2i4,1x,a2,2(1x,f8.3),2(1x,f7.3))'
+# Columns of shellcor-ms.dat (0-based, end exclusive): Z 0-4, A 4-8, symbol 9-11,
+# shell 11-20, defcor 20-29, bet2 29-35, bet4 35-41. Each deformation is a blank
+# separator plus five characters (for example " -.108"). A seven-character field
+# starting after the separator would run into the next column and swallow the
+# first character of bet4, which is its minus sign. Five characters hold values
+# from -.999 to 9.999; the writer prints asterisks for anything larger.
+FORTRAN_READ_MS_FORMAT  = '(2i4,1x,a2,2(1x,f8.3),2(1x,f5.3))'
+FORTRAN_WRITE_MS_FORMAT = '(2i4,1x,a2,2(1x,f8.3),2(1x,f5.3))'
 FORTRAN_READ_MK_FORMAT  = '(9x,i3,9x,i3,1x,f8.3)'
 FORTRAN_WRITE_MK_FORMAT = '(9x,i3,9x,i3,1x,f8.3)'
 reader_ms = _ff.FortranRecordReader(FORTRAN_READ_MS_FORMAT)

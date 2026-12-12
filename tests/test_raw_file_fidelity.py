@@ -8,16 +8,26 @@ that does not share the reader's format string. Each test here therefore parses
 the raw file with its own small parser (fixed column slices or whitespace
 tokens, no ``fortranformat``, no riplpy reader) and compares every row.
 
+Three defects found in the 0.9 assessment on 2026-12-11 are covered:
+
+* the HFB-27 mass writer dropped the ``beta20`` column,
+* the EMPIRE empirical fission barrier reader cut the curvature columns one
+  character short and parsed the format legend at the end of the file as a
+  nucleus,
+* the Myers-Swiatecki shell correction reader lost the minus sign of ``beta4``.
+
 The tests that need real data use the ``ripl_path`` fixture (RIPL-4 GitHub
 layout) and skip when it is absent. Each also has a small synthetic version that
 runs anywhere, using lines copied verbatim from the published files.
 """
 
 import os
+import re
 
 import pytest
 
 import riplpy.masses as masses
+import riplpy.densities as densities
 from riplpy.collections import Nuclide
 from riplpy.fission import empire
 
@@ -223,3 +233,83 @@ class TestEmpireBarrierReader:
         assert not different, (
             f'{len(different)} of {len(raw)} rows differ; first: {different[0]} '
             f'raw={raw[different[0]]} riplpy={read[different[0]]}')
+
+
+# ---------------------------------------------------------------------------
+# Myers-Swiatecki and Mengoni-Nakajima shell corrections
+# ---------------------------------------------------------------------------
+
+# Rows copied from densities/shellcor-ms.dat. 18O and 20O have beta4 = -0.108.
+_MS_SAMPLE = (
+    '#     Myers-Swiatecki shell corrections \n'
+    '#  Z   A El     Shell   Defcor  bet2  bet4\n'
+    '#               [MeV]    [MeV]\n'
+    '#========================================== \n'
+    '   8  16 O    -3.974     .007  .021 -.108\n'
+    '   8  17 O     -.892     .199  .107  .075\n'
+    '   8  18 O     2.088     .008  .021 -.108\n'
+    '   8  20 O     3.330     .000  .003 -.108\n'
+)
+
+
+def _raw_ms(path):
+    """Independent whitespace parse of shellcor-ms.dat: {(Z, A): (shell, corr, beta2, beta4)}."""
+    rows = {}
+    with open(path, encoding='utf-8', errors='replace') as fp:
+        for line in fp:
+            if line.startswith('#') or not line.strip():
+                continue
+            tokens = line.split()
+            assert len(tokens) == 7, line
+            rows[(int(tokens[0]), int(tokens[1]))] = tuple(float(t) for t in tokens[3:])
+    return rows
+
+
+def _ms_rows(db):
+    return {(n.Z, n.A): (e.shell, e.corr, e.beta2, e.beta4) for n, e in db.data.items()}
+
+
+class TestShellCorrectionMS:
+
+    def test_negative_beta4_keeps_its_sign(self, tmp_path):
+        path = tmp_path / 'shellcor-ms.dat'
+        path.write_text(_MS_SAMPLE)
+
+        db = densities.shell_corr.load_ms(file_path=str(path))
+
+        assert db.get(Nuclide(Z=8, A=18)).beta4 == -0.108
+        assert db.get(Nuclide(Z=8, A=17)).beta4 == 0.075
+
+    def test_synthetic_rows_match_raw_parse(self, tmp_path):
+        path = tmp_path / 'shellcor-ms.dat'
+        path.write_text(_MS_SAMPLE)
+        assert _ms_rows(densities.shell_corr.load_ms(file_path=str(path))) == _raw_ms(path)
+
+    def test_round_trip_through_the_writer(self, tmp_path):
+        path = tmp_path / 'shellcor-ms.dat'
+        path.write_text(_MS_SAMPLE)
+        db = densities.shell_corr.load_ms(file_path=str(path))
+
+        saved = tmp_path / 'saved.dat'
+        db.save(str(saved))
+
+        assert _raw_ms(saved) == _raw_ms(path)
+        assert _ms_rows(densities.shell_corr.load_ms(file_path=str(saved))) == _raw_ms(path)
+
+    def test_every_row_of_the_source_file(self, ripl_path):
+        source = os.path.join(ripl_path, 'densities', 'shellcor-ms.dat')
+        raw = _raw_ms(source)
+        read = _ms_rows(densities.shell_corr.load_ms(directory=ripl_path))
+
+        assert set(read) == set(raw)
+        different = [key for key in raw if raw[key] != read[key]]
+        assert not different, (
+            f'{len(different)} of {len(raw)} rows differ; first: {different[0]} '
+            f'raw={raw[different[0]]} riplpy={read[different[0]]}')
+
+    def test_written_file_round_trips_every_row(self, ripl_path, tmp_path):
+        db = densities.shell_corr.load_ms(directory=ripl_path)
+        saved = tmp_path / 'ms-saved.dat'
+        db.save(str(saved))
+        source = os.path.join(ripl_path, 'densities', 'shellcor-ms.dat')
+        assert _raw_ms(saved) == _raw_ms(source)

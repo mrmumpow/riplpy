@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import __version__, config
+from . import __version__
 from .agent_tools import RiplTools, TOOL_SCHEMA_FORMATS
 from .library import QueryError, RiplLibrary, dataset_catalog
 
@@ -18,13 +18,47 @@ def _json_result(result):
         raise QueryError('invalid_source_value', 'Source contains a value that cannot be represented in JSON.') from exc
 
 
+def _table_result(page):
+    """Render one query page for a terminal."""
+    records = page['records']
+    if not records or page.get('status') == 'empty_slice':
+        return 'No records in this selection.'
+    columns = list(dict.fromkeys(name for record in records for name in record))
+    labels = [f"{name} [{page['units'][name]}]" if name in page['units'] else name for name in columns]
+    rows = []
+    for record in records:
+        row = []
+        for name in columns:
+            value = record.get(name)
+            if name == 'n' and isinstance(value, dict) and {'A', 'symbol'} <= value.keys():
+                cell = f"{value['A']}{value['symbol']}"
+            else:
+                cell = '—' if value is None else _json_result(value) if isinstance(value, (dict, list)) else str(value)
+            row.append(cell if len(cell) <= 48 else cell[:47] + '…')
+        rows.append(row)
+    widths = [max(map(len, column)) for column in zip(labels, *rows)]
+    lines = ['  '.join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip()
+             for row in [labels, ['-' * width for width in widths], *rows]]
+    source = page['source']
+    filename = source['file'] + (f" / {source['member']}" if 'member' in source else '')
+    lines.append(f"{source['release']} · {source['dataset']} · {filename}")
+    if page['next_offset'] is not None:
+        lines.append(f"Next page: --offset {page['next_offset']}")
+    return '\n'.join(lines)
+
+
+def _installation_arguments(parser, default=None):
+    parser.add_argument('--path', default=default, help='RIPL installation directory')
+    parser.add_argument('--release', choices=('auto', 'ripl3', 'ripl4'),
+                        default='auto' if default is None else default)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='riplpy')
     parser.add_argument('--version', action='version', version=__version__)
-    parser.add_argument('--path', help='RIPL installation directory')
-    parser.add_argument('--release', choices=('auto', 'ripl3', 'ripl4'), default='auto')
+    _installation_arguments(parser)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('doctor', help='Check release detection and local dataset availability')
+    doctor = commands.add_parser('doctor', help='Check release detection and local dataset availability')
     catalog = commands.add_parser('catalog', help='List known datasets')
     catalog.add_argument('--section')
     describe = commands.add_parser('describe', help='Describe a dataset')
@@ -39,12 +73,16 @@ def main(argv=None):
     query.add_argument('--energy', type=float, nargs=2, metavar=('MIN', 'MAX'))
     query.add_argument('--parity', choices=('positive', 'negative'))
     query.add_argument('--spin', help='Source spin label, for example 2 or 3/2')
-    query.add_argument('--jsonl', action='store_true', help='Stream one record with provenance per line')
+    output = query.add_mutually_exclusive_group()
+    output.add_argument('--format', dest='output_format', choices=('json', 'jsonl', 'table'), default='json')
+    output.add_argument('--jsonl', dest='output_format', action='store_const', const='jsonl',
+                        help='Stream one record with provenance per line')
+    query.add_argument('--manifest-out', type=Path, help='Save this page’s replay manifest to a JSON file')
     query.add_argument('--limit', type=int, default=50)
     query.add_argument('--offset', type=int, default=0)
     query.add_argument('--expected-sha256')
     query.add_argument('--primary-fit', dest='all_fits', action='store_false')
-    compare = commands.add_parser('compare', help='Look up one nuclide in two datasets')
+    compare = commands.add_parser('compare', help='Look up independently cited records in two datasets')
     compare.add_argument('dataset')
     compare.add_argument('other_dataset')
     compare.add_argument('--z', type=int, dest='Z')
@@ -57,11 +95,15 @@ def main(argv=None):
     replay = commands.add_parser('replay', help='Run a saved query manifest against its original source')
     replay.add_argument('manifest', type=Path)
     commands.add_parser('schema', help='Emit the static dataset schema without opening data')
-    commands.add_parser('skill', help='Print the portable Agent Skill')
+    skill = commands.add_parser('skill', help='Print or export the portable Agent Skill')
+    export = skill.add_subparsers(dest='skill_action').add_parser('export', help='Copy the skill into a directory')
+    export.add_argument('directory', type=Path)
     schemas = commands.add_parser('tool-schemas', help='Emit function-calling schemas without opening data')
     schemas.add_argument('--format', choices=(*TOOL_SCHEMA_FORMATS, 'contract'), default='portable')
     schemas.add_argument('--legacy-tool-names', action='store_true',
                          help='Emit the original names instead of the qualified ripl_ names')
+    for command_parser in (doctor, catalog, describe, query, compare, replay):
+        _installation_arguments(command_parser, argparse.SUPPRESS)
     args = vars(parser.parse_args(argv))
     command, path, release = (args.pop(name) for name in ('command', 'path', 'release'))
     try:
@@ -71,13 +113,22 @@ def main(argv=None):
         elif command == 'schema':
             result = dataset_catalog()
         elif command == 'skill':
-            print(files('riplpy').joinpath('skills/ripl-research/SKILL.md').read_text(encoding='utf-8'),
-                  end='')
+            text = files('riplpy').joinpath('skills/ripl-research/SKILL.md').read_text(encoding='utf-8')
+            if args['skill_action'] == 'export':
+                skill_path = args['directory'] / 'ripl-research' / 'SKILL.md'
+                try:
+                    skill_path.parent.mkdir(parents=True, exist_ok=True)
+                    with skill_path.open('x', encoding='utf-8') as destination:
+                        destination.write(text)
+                except FileExistsError as exc:
+                    raise QueryError('output_exists', f'An installed skill already exists at {skill_path}.') from exc
+                except OSError as exc:
+                    raise QueryError('output_unwritable', f'Could not write skill to {skill_path}.') from exc
+                print(skill_path)
+            else:
+                print(text, end='')
             return 0
         else:
-            path = path or config.get_path()
-            if not path:
-                raise QueryError('invalid_installation', 'Set --path or RIPL_LOCATION.')
             library = RiplLibrary.open(path, version=release)
             if command == 'doctor':
                 from collections import Counter
@@ -100,19 +151,34 @@ def main(argv=None):
                 except (OSError, ValueError) as exc:
                     raise QueryError('invalid_manifest', 'Could not read the query manifest.') from exc
                 result = library.replay(manifest)
-            elif args.pop('jsonl'):
-                for page in library.iter_pages(**args):
-                    citation = page['citation']
-                    locator = citation['locator']
-                    for record, record_locator in zip(page['records'], locator['records'], strict=True):
-                        print(_json_result({
-                            'schema_version': page['schema_version'],
-                            'record': record, 'source': page['source'], 'units': page['units'],
-                            'citation': {**citation, 'locator': {**locator, 'records': [record_locator]}},
-                        }))
-                return 0
             else:
+                output_format = args.pop('output_format')
+                manifest_out = args.pop('manifest_out')
+                if output_format == 'jsonl':
+                    if manifest_out is not None:
+                        raise QueryError('invalid_arguments', 'Use --manifest-out with a single JSON or table page.')
+                    for page in library.iter_pages(**args):
+                        citation = page['citation']
+                        locator = citation['locator']
+                        for record, record_locator in zip(page['records'], locator['records'], strict=True):
+                            print(_json_result({
+                                'schema_version': page['schema_version'],
+                                'record': record, 'source': page['source'], 'units': page['units'],
+                                'citation': {**citation, 'locator': {**locator, 'records': [record_locator]}},
+                            }))
+                    return 0
                 result = library.query(**args)
+                if manifest_out is not None:
+                    try:
+                        with manifest_out.open('x', encoding='utf-8') as destination:
+                            destination.write(_json_result(result['manifest']) + '\n')
+                    except FileExistsError as exc:
+                        raise QueryError('output_exists', f'A file already exists at {manifest_out}.') from exc
+                    except OSError as exc:
+                        raise QueryError('output_unwritable', f'Could not write manifest to {manifest_out}.') from exc
+                if output_format == 'table':
+                    print(_table_result(result))
+                    return 0
         print(_json_result(result))
         return 0
     except QueryError as exc:

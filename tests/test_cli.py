@@ -1,0 +1,34 @@
+"""Human-readable CLI output and portable documentation asset tests."""
+
+import json
+
+from riplpy.cli import main
+from tests.test_library import libraries
+
+
+def test_query_table_with_installation_flags_after_subcommand(libraries, tmp_path, capsys):
+    old, _ = libraries
+    manifest = tmp_path / 'query.json'
+    assert main(['query', 'resonances.swave', '--path', str(old.path), '--release', 'ripl3',
+                 '--nuclide', '27Al', '--field', 'D', '--format', 'table',
+                 '--manifest-out', str(manifest)]) == 0
+    output = capsys.readouterr()
+    assert output.err == ''
+    assert 'D [eV]' in output.out
+    assert '27Al' in output.out
+    assert 'resonances/resonances0.dat' in output.out
+    saved = json.loads(manifest.read_text())
+    assert old.replay(saved)['records'][0]['D'] == 55000
+    assert main(['replay', str(manifest), '--path', str(old.path)]) == 0
+    assert json.loads(capsys.readouterr().out)['manifest'] == saved
+
+
+def test_skill_export_uses_the_packaged_directory_name(tmp_path, capsys):
+    assert main(['skill']) == 0
+    expected = capsys.readouterr().out
+    assert main(['skill', 'export', str(tmp_path)]) == 0
+    skill = tmp_path / 'ripl-research' / 'SKILL.md'
+    assert skill.read_text() == expected
+    assert capsys.readouterr().out.strip() == str(skill)
+    assert main(['skill', 'export', str(tmp_path)]) == 1
+    assert json.loads(capsys.readouterr().err)['error']['code'] == 'output_exists'

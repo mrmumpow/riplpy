@@ -599,7 +599,13 @@ class SLO_Database(_db.NuclideDatabase):
 
     def filter(self, predicate=None, **kwargs) -> "SLO_Database":
         """As :meth:`Database.filter`, keeping every fit of the kept nuclides."""
-        result = super().filter(predicate, **kwargs)
+        return self._with_source_fits(super().filter(predicate, **kwargs))
+
+    def filter_by_range(self, attr, min_val=None, max_val=None):
+        """As :meth:`Database.filter_by_range`, retaining source fits and layout."""
+        return self._with_source_fits(super().filter_by_range(attr, min_val, max_val))
+
+    def _with_source_fits(self, result):
         result.fits = {n: list(self.fits[n]) for n in result.data if n in self.fits}
         result.errors_layout = self.errors_layout
         result.legacy_errors_layout = self.legacy_errors_layout

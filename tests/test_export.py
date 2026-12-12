@@ -29,6 +29,7 @@ class TestScalarExport:
         df = db.to_dataframe()
         assert df.shape[0] == len(db.data)
         assert 'n.Z' in df.columns and 'n.A' in df.columns
+        assert df.attrs['units'] == {'Mexp': 'MeV', 'Err': 'MeV'}
 
     def test_ame20_to_json_none_safe(self, ripl_path, temp_output_dir):
         # frdm12 has None deformation fields - must serialize without crashing
@@ -147,6 +148,37 @@ class TestSpectralExport:
         assert df.shape[0] == n_datasets
         recs = db.to_list()
         assert len(recs) == n_datasets
+
+
+def test_repeated_fits_preserved_across_export_formats(tmp_path):
+    import csv
+
+    from riplpy.gamma.exp import Entry, SLO_Database
+
+    nucleus = Nuclide(Z=82, A=208)
+    primary = Entry(n=nucleus, Er1=13.0)
+    db = SLO_Database({nucleus: primary})
+    db.fits[nucleus].append(Entry(n=nucleus, Er1=14.0))
+    assert [row['occurrence'] for row in db.to_list()] == [0, 1]
+    assert [row['occurrence'] for row in db.to_list(all_fits=False)] == [0]
+    assert db.filter_by_range('Z', 82, 82).to_list() == db.to_list()
+    json_path = tmp_path / 'fits.json'
+    db.to_json(json_path)
+    assert json.loads(json_path.read_text()) == db.to_list()
+    csv_path = tmp_path / 'fits.csv'
+    db.to_csv(csv_path, all_fits=True)
+    with csv_path.open(newline='') as stream:
+        assert [row['occurrence'] for row in csv.DictReader(stream)] == ['0', '1']
+
+    pytest.importorskip('pandas')
+    frame = db.to_dataframe()
+    assert frame['occurrence'].tolist() == [0, 1]
+    assert frame.attrs['fit_selection'] == 'all'
+    assert db.to_dataframe(all_fits=False)['Er1'].tolist() == [13.0]
+
+    pytest.importorskip('numpy')
+    assert list(db.to_numpy()['occurrence']) == [0, 1]
+    assert list(db.to_numpy(all_fits=False)['Er1']) == [13.0]
 
 
 class TestNumpyExport:

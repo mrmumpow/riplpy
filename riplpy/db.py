@@ -822,15 +822,17 @@ class Database:
             else:
                 yield key, value
 
-    def iter_records(self, flatten: bool = False):
+    def iter_records(self, flatten: bool = False, *, all_fits: bool = True):
         """Iterate over serialized records without materializing a list.
 
         Args:
             flatten: If True, return tabular records with dotted field names;
                 otherwise return JSON-compatible nested dictionaries.
+            all_fits: Include every source fit or measurement by default.
+                Pass False for the primary fit (the first item for list-valued
+                records). Multi-record rows carry a zero-based occurrence ID.
         """
-        for key, entry in self.iter_entries(explode_lists=True):
-            mapping = self._export_mapping(key, entry)
+        for mapping in self._iter_export_rows(all_fits):
             if flatten:
                 yield self._flatten_entry(mapping, stringify_sequences=False)
             else:
@@ -846,6 +848,27 @@ class Database:
         """
         yield from self.iter_entries(explode_lists=True)
 
+    def _iter_export_rows(self, all_fits):
+        """Return export mappings using the same fit selection for every format."""
+        fits = getattr(self, 'fits', {})
+        for key, entry in self.data.items():
+            records = fits.get(key) or (entry if isinstance(entry, list) else None)
+            if records is None:
+                yield self._export_mapping(key, entry)
+                continue
+            if all_fits:
+                selected = enumerate(records)
+            elif isinstance(entry, list):
+                selected = enumerate(records[:1])
+            else:
+                occurrence = next((i for i, record in enumerate(records) if record is entry), None)
+                selected = ((occurrence, entry),)
+            for occurrence, record in selected:
+                mapping = self._export_mapping(key, record)
+                if occurrence is not None:
+                    mapping = {**mapping, 'occurrence': occurrence}
+                yield mapping
+
     @staticmethod
     def _export_mapping(key, entry):
         """Include nucleus identity held by a database key in exports."""
@@ -854,18 +877,18 @@ class Database:
             mapping = {'n': key, **mapping}
         return mapping
 
-    def to_csv(self, fpath: str) -> None:
+    def to_csv(self, fpath: str, *, all_fits: bool = True) -> None:
         """Export the database to a CSV file.
 
         Args:
             fpath: Path to the output CSV file.
+            all_fits: Export every fit. Set False to export primary fits.
         """
         if not self.data:
             return
 
         def csv_rows():
-            for key, entry in self.iter_entries(explode_lists=True):
-                mapping = self._export_mapping(key, entry)
+            for mapping in self._iter_export_rows(all_fits):
                 yield self._flatten_entry(mapping, stringify_sequences=True)
 
         # Discover columns in a first pass; write rows in a second pass so
@@ -891,12 +914,13 @@ class Database:
             for row in csv_rows():
                 writer.writerow(row)
 
-    def to_json(self, fpath: str, indent: int = 2) -> None:
+    def to_json(self, fpath: str, indent: int = 2, *, all_fits: bool = True) -> None:
         """Export the database to a JSON file.
 
         Args:
             fpath: Path to the output JSON file.
             indent: Number of spaces for indentation (default: 2).
+            all_fits: Export every fit. Set False to export primary fits.
         """
         if not self.data:
             with open(fpath, 'w', encoding='utf-8') as fp:
@@ -906,7 +930,7 @@ class Database:
         with open(fpath, 'w', encoding='utf-8') as fp:
             fp.write('[')
             first = True
-            for entry in self.iter_records():
+            for entry in self.iter_records(all_fits=all_fits):
                 if not first:
                     fp.write(',')
                 if indent is not None:
@@ -921,8 +945,11 @@ class Database:
                 fp.write('\n')
             fp.write(']')
 
-    def to_dataframe(self) -> "pandas.DataFrame":
-        """Export the database to a pandas DataFrame.
+    def to_dataframe(self, *, all_fits: bool = True) -> "pandas.DataFrame":
+        """Export flattened records with declared units in DataFrame attrs.
+
+        Args:
+            all_fits: Export every fit. Set False to export primary fits.
 
         Returns:
             pandas.DataFrame: A DataFrame with flattened entry data.
@@ -942,43 +969,41 @@ class Database:
         if not self.data:
             return pd.DataFrame()
 
-        # Collect all rows (keep list/array fields as native Python lists so
-        # downstream ML code can consume the arrays directly).
-        rows = []
-        for key, entry in self._iter_export_entries():
-            row = self._flatten_entry(self._export_mapping(key, entry), stringify_sequences=False)
-            rows.append(row)
-
-        # Create DataFrame
-        df = pd.DataFrame(rows)
+        df = pd.DataFrame(self.iter_records(flatten=True, all_fits=all_fits))
 
         # Reorder columns: Z, A, symbol first
         priority_cols = ['n.Z', 'n.A', 'n.symbol', 'Z', 'A', 'symbol']
         existing_priority = [col for col in priority_cols if col in df.columns]
         other_cols = sorted([col for col in df.columns if col not in priority_cols])
         df = df[existing_priority + other_cols]
-
+        metadata = self._entry_metadata('field_info') if hasattr(self.entry, 'field_info') else {}
+        units = {}
+        for field, info in metadata.items():
+            description = info.get('description', '')
+            _, separator, unit = description.rpartition(' [')
+            if field in df.columns and separator and unit.endswith(']'):
+                units[field] = unit[:-1]
+        df.attrs['units'] = units
+        df.attrs['fit_selection'] = 'all' if all_fits else 'primary'
         return df
 
-    def to_list(self) -> list:
+    def to_list(self, *, all_fits: bool = True) -> list:
         """Export the database as a list of serialized entry dictionaries.
 
-        Returns:
-            list: A list of dictionaries, one per entry.
+        Pass all_fits=False to export primary fits only.
         """
-        return list(self.iter_records())
+        return list(self.iter_records(all_fits=all_fits))
 
-    def to_flat_list(self) -> list:
+    def to_flat_list(self, *, all_fits: bool = True) -> list:
         """Export the database as a list of flattened entry dictionaries.
 
         Nested structures are flattened with dot notation (e.g., 'inner.E[MeV]').
 
-        Returns:
-            list: A list of flattened dictionaries, one per entry.
+        Pass all_fits=False to export primary fits only.
         """
-        return list(self.iter_records(flatten=True))
+        return list(self.iter_records(flatten=True, all_fits=all_fits))
 
-    def to_numpy(self, structured: bool = True):
+    def to_numpy(self, structured: bool = True, *, all_fits: bool = True):
         """Export the database as a numpy array for ML/AI pipelines.
 
         Args:
@@ -994,6 +1019,7 @@ class Database:
                 (missing values become NaN) and ``columns`` is the list of
                 column names. Non-numeric (string) and list-valued columns are
                 dropped, so ``X`` is model-ready.
+            all_fits: Export every fit. Set False to export primary fits.
 
         Returns:
             numpy.ndarray when ``structured`` is True; otherwise a
@@ -1017,7 +1043,7 @@ class Database:
                 "(or directly: pip install numpy)"
             )
 
-        rows = self.to_flat_list()
+        rows = self.to_flat_list(all_fits=all_fits)
 
         # Column ordering mirrors to_dataframe: Z/A/symbol first, then sorted.
         all_cols = set()

@@ -4,7 +4,6 @@ from copy import deepcopy
 from dataclasses import dataclass
 from inspect import signature
 import json
-from typing import Callable
 
 from .library import QueryError, RiplLibrary
 
@@ -16,6 +15,7 @@ TOOL_SCHEMA_FORMATS = (
 _MAX_RESULT_BYTES = 262144
 
 _DATASET = {'type': 'string', 'description': 'Canonical dataset ID from the dataset listing.'}
+_LIBRARY = {'type': 'string', 'description': 'Name from the configured library listing.'}
 _Z = {'type': 'integer', 'minimum': 0, 'maximum': 118}
 _A = {'type': 'integer', 'minimum': 0, 'description': 'Mass number. Use 0 for natural composition.'}
 _N = {'type': 'integer', 'minimum': 0, 'description': 'Neutron number.'}
@@ -81,7 +81,6 @@ _DATASET_DESCRIPTION = {
 @dataclass(frozen=True)
 class _Tool:
     alias: str
-    handler: Callable
     description: str
     input_schema: dict
     result_schema: dict
@@ -95,18 +94,25 @@ class _Tool:
 
 
 _TOOLS = (
-    _Tool('list_datasets', lambda tools: tools.library.list_datasets,
-          'Discover datasets and their availability for the configured release.',
-          _object_schema({'section': {'type': 'string'}}, []),
+    _Tool('list_libraries', 'Discover configured library names and releases.',
+          _object_schema({}, []),
+          {'type': 'object', 'properties': {
+              'libraries': {'type': 'object', 'additionalProperties': {'type': 'string'}},
+          }, 'required': ['libraries']}),
+    _Tool('list_datasets',
+          'Discover datasets and their availability. Use describe_dataset for field details.',
+          _object_schema({'section': {'type': 'string'}, 'library': _LIBRARY,
+                          'detail': {'type': 'string', 'enum': ['summary', 'full'],
+                                     'default': 'summary'}}, []),
           {'type': 'array', 'items': _DATASET_DESCRIPTION}),
-    _Tool('describe_dataset', lambda tools: tools.library.describe_dataset,
+    _Tool('describe_dataset',
           'Inspect a dataset schema, units and source availability.',
-          _object_schema({'dataset': _DATASET}, ['dataset']),
+          _object_schema({'dataset': _DATASET, 'library': _LIBRARY}, ['dataset']),
           _DATASET_DESCRIPTION),
-    _Tool('get_records', lambda tools: tools.library.get_records,
+    _Tool('get_records',
           'Look up a batch of nuclides and report failures per nuclide.',
           _object_schema({
-              'dataset': _DATASET, 'fields': _FIELDS, 'limit': _LIMIT,
+              'dataset': _DATASET, 'library': _LIBRARY, 'fields': _FIELDS, 'limit': _LIMIT,
               'all_fits': {'type': 'boolean'},
               'nuclides': {'type': 'array', 'minItems': 1, 'maxItems': 50, 'items': _NUCLIDE},
           }, ['dataset', 'nuclides']),
@@ -116,17 +122,17 @@ _TOOLS = (
               'required': ['nuclide'],
               'oneOf': [{'required': ['result']}, {'required': ['error']}],
           }}),
-    _Tool('query_records', lambda tools: tools.library.query,
+    _Tool('query_records',
           'Query a page of RIPL records with provenance.',
-          _object_schema({'dataset': _DATASET, **_QUERY}, ['dataset']),
+          _object_schema({'dataset': _DATASET, 'library': _LIBRARY, **_QUERY}, ['dataset']),
           _PAGE),
-    _Tool('compare_records', lambda tools: tools.compare_records,
+    _Tool('compare_records',
           'Retrieve independently cited records using nuclide or Z and A.',
           {
               **_object_schema({
                   'dataset': _DATASET, 'other_dataset': _DATASET, 'Z': _Z, 'A': _A,
                   'nuclide': _NUCLIDE, 'fields': _FIELDS, 'other_fields': _FIELDS, 'limit': _LIMIT,
-                  'other_library': {'type': 'string', 'description': 'A configured library name.'},
+                  'library': _LIBRARY, 'other_library': _LIBRARY,
               }, ['dataset', 'other_dataset']),
               'oneOf': [
                   {'required': ['nuclide'], 'not': {'anyOf': [{'required': ['Z']},
@@ -137,6 +143,9 @@ _TOOLS = (
           {'type': 'object', 'required': ['left', 'right'], 'properties': {
               'left': _PAGE, 'right': _PAGE,
           }}),
+    _Tool('replay', 'Verify and replay a saved query manifest using a configured library.',
+          _object_schema({'manifest': {'type': 'object'}, 'library': _LIBRARY}, ['manifest']),
+          _PAGE),
 )
 
 
@@ -151,20 +160,50 @@ class RiplTools:
             for name, value in self._libraries.items()
         ):
             raise ValueError('Use named RiplLibrary instances. The default name is reserved.')
-        self._handlers = {}
-        for tool in _TOOLS:
-            handler = tool.handler(self)
-            self._handlers[tool.name] = self._handlers[tool.alias] = handler
+        self._tools = {name: tool for tool in _TOOLS for name in (tool.name, tool.alias)}
+
+    def _resolve_library(self, name):
+        library = self._libraries.get(name) if isinstance(name, str) else None
+        if library is None:
+            raise QueryError('unknown_library', f'Unknown configured library: {name}')
+        return library
+
+    def list_libraries(self):
+        """Return configured library names and releases without local paths."""
+        return {'libraries': {name: library.release for name, library in self._libraries.items()}}
+
+    def list_datasets(self, section=None, *, library='default', detail='summary'):
+        """List datasets for a library, with full field schemas on request."""
+        if detail not in ('summary', 'full'):
+            raise QueryError('invalid_query', 'Use summary or full dataset detail.')
+        selected = self._resolve_library(library)
+        if detail == 'full':
+            return selected.list_datasets(section)
+        keys = ('dataset', 'release', 'status', 'key', 'partitioned_by',
+                'required_selectors', 'supports_energy_slice', 'supports_spin_slice')
+        return [{key: row[key] for key in keys if key in row}
+                for row in selected.list_datasets(section)]
+
+    def describe_dataset(self, dataset, *, library='default'):
+        return self._resolve_library(library).describe_dataset(dataset)
+
+    def get_records(self, dataset, nuclides, *, library='default', **query):
+        return self._resolve_library(library).get_records(dataset, nuclides, **query)
+
+    def query_records(self, dataset, *, library='default', **query):
+        return self._resolve_library(library).query(dataset, **query)
+
+    def replay(self, manifest, *, library='default'):
+        return self._resolve_library(library).replay(manifest)
 
     def compare_records(self, dataset, other_dataset, *, Z=None, A=None, nuclide=None,
-                        other_library='default',
+                        library='default', other_library=None,
                         fields=None, other_fields=None, limit=50):
-        """Compare against a library configured by the application."""
-        library = self._libraries.get(other_library) if isinstance(other_library, str) else None
-        if library is None:
-            raise QueryError('unknown_library', f'Unknown configured library: {other_library}')
-        return self.library.compare_records(
-            dataset, other_dataset, Z=Z, A=A, nuclide=nuclide, other=library, fields=fields,
+        """Compare records from two configured libraries."""
+        left = self._resolve_library(library)
+        right = left if other_library is None else self._resolve_library(other_library)
+        return left.compare_records(
+            dataset, other_dataset, Z=Z, A=A, nuclide=nuclide, other=right, fields=fields,
             other_fields=other_fields, limit=limit,
         )
 
@@ -209,10 +248,15 @@ class RiplTools:
 
     def call(self, name: str, arguments: dict):
         """Dispatch a tool call and return an object containing a result or error."""
-        handler = self._handlers.get(name) if isinstance(name, str) else None
-        if handler is None:
+        tool = self._tools.get(name) if isinstance(name, str) else None
+        if tool is None:
             return {'error': {'code': 'unknown_tool', 'message': f'Unknown tool: {name}'}}
+        handler = getattr(self, tool.alias)
         try:
+            if isinstance(arguments, dict):
+                unexpected = arguments.keys() - tool.input_schema['properties']
+                if unexpected:
+                    raise TypeError(f'Unexpected parameter: {min(unexpected, key=str)!r}.')
             bound = signature(handler).bind(**arguments)
         except TypeError as exc:
             return {'error': {'code': 'invalid_arguments', 'message': str(exc)}}

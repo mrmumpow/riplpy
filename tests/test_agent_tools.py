@@ -42,7 +42,8 @@ def test_mcp_stdio_matches_python_query(libraries, legacy_names):
     prefix = '' if legacy_names else 'ripl_'
 
     async def request():
-        command = ['-m', 'riplpy.mcp_server', '--path', str(old.path)]
+        command = ['-m', 'riplpy.mcp_server', '--path', str(old.path),
+                   '--library', f'legacy={old.path}']
         if legacy_names:
             command.append('--legacy-tool-names')
         server = mcp.StdioServerParameters(
@@ -57,22 +58,30 @@ def test_mcp_stdio_matches_python_query(libraries, legacy_names):
                 assert [tool.model_dump(by_alias=True, exclude_none=True)
                         for tool in tools.tools] == definitions
                 resources = await client.list_resources()
-                assert {'riplpy://catalog/schema', 'riplpy://tools/contract'} <= {
+                assert {'riplpy://catalog/schema', 'riplpy://tools/contract',
+                        'riplpy://skills/ripl-research'} <= {
                     str(item.uri) for item in resources.resources
                 }
                 contents = await client.read_resource('riplpy://catalog/schema')
                 assert json.loads(contents.contents[0].text)['schema_version'] == '1.0'
                 contents = await client.read_resource('riplpy://tools/contract')
                 assert json.loads(contents.contents[0].text) == RiplTools.contract()
+                contents = await client.read_resource('riplpy://skills/ripl-research')
+                assert contents.contents[0].mimeType == 'text/markdown'
+                assert 'name: ripl-research' in contents.contents[0].text
 
                 cases = {
+                    'list_libraries': {},
                     'list_datasets': {'section': 'resonances'},
                     'describe_dataset': {'dataset': args['dataset']},
-                    'get_records': {'dataset': args['dataset'], 'nuclides': ['Al-27', 'Al-28']},
-                    'query_records': {'dataset': args['dataset'], 'nuclide': {'Z': 13, 'N': 14}},
+                    'get_records': {'dataset': args['dataset'], 'nuclides': ['Al-27', 'Al-28'],
+                                    'library': 'legacy'},
+                    'query_records': {'dataset': args['dataset'], 'nuclide': {'Z': 13, 'N': 14},
+                                      'library': 'legacy'},
                     'compare_records': {**args, 'other_dataset': args['dataset']},
+                    'replay': {'manifest': expected['manifest'], 'library': 'legacy'},
                 }
-                dispatcher = RiplTools(old)
+                dispatcher = RiplTools(old, additional_libraries={'legacy': old})
                 assert {tool.name for tool in tools.tools} == {prefix + name for name in cases}
                 for name, arguments in cases.items():
                     result = await client.call_tool(prefix + name, arguments)
@@ -87,6 +96,35 @@ def test_mcp_stdio_matches_python_query(libraries, legacy_names):
                     assert missing.structuredContent['error']['code'] == 'record_not_found'
 
     asyncio.run(asyncio.wait_for(request(), timeout=15))
+
+
+def test_named_libraries_and_catalog_details(libraries):
+    old, modern = libraries
+    tools = RiplTools(modern, additional_libraries={'legacy': old})
+    dataset = 'resonances.swave'
+    arguments = {'library': 'legacy', 'dataset': dataset, 'nuclide': 'Al-27'}
+    expected = old.query(dataset, nuclide='Al-27')
+    assert tools.call('list_libraries', {}) == {'result': {'libraries': {
+        'default': 'ripl4', 'legacy': 'ripl3',
+    }}}
+    summary = tools.call('ripl_list_datasets', {'library': 'legacy', 'section': 'resonances'})['result']
+    full = tools.call('ripl_list_datasets', {'library': 'legacy', 'detail': 'full',
+                                            'section': 'resonances'})['result']
+    assert full == old.list_datasets('resonances')
+    assert [row['dataset'] for row in summary] == [row['dataset'] for row in full]
+    assert all('fields' not in row and row['release'] == 'ripl3' for row in summary)
+    assert tools.call('ripl_describe_dataset', {'library': 'legacy', 'dataset': dataset}) == {
+        'result': old.describe_dataset(dataset),
+    }
+    assert tools.call('ripl_query_records', arguments) == {'result': expected}
+    assert tools.call('ripl_compare_records', {**arguments, 'other_dataset': dataset}) == {
+        'result': {'left': expected, 'right': expected},
+    }
+    assert tools.call('replay', {'library': 'legacy', 'manifest': expected['manifest']}) == {
+        'result': expected,
+    }
+    denied = tools.call('ripl_replay', {'library': str(old.path), 'manifest': expected['manifest']})
+    assert denied['error']['code'] == 'unknown_library'
 
 
 def test_cli_jsonl_streams_records_and_provenance(libraries, capsys):
@@ -111,10 +149,10 @@ def test_cli_jsonl_streams_records_and_provenance(libraries, capsys):
 
 def test_python_function_tool_and_cli_compare_same_sources(libraries, capsys, tmp_path):
     old, modern = libraries
-    from riplpy.resonances import swave
+    from riplpy.resonances import pwave, swave
 
     db = swave.load(file_path=str(old.path / 'resonances/resonances0.dat'))
-    db.save(str(modern.path / 'resonances/resonances_L0.dat'))
+    pwave.write_ascii_file(str(modern.path / 'resonances/resonances_L0.dat'), db.data)
     name = 'resonances.swave'
     expected = old.compare_records(name, name, Z=13, A=27, other=modern)
     result = RiplTools(old, additional_libraries={'modern': modern}).call('compare_records', {
@@ -225,9 +263,11 @@ def test_provider_tool_schemas_share_the_same_inputs():
         assert base['parameters'] == tool['inputSchema'] == spec['input_schema']
         assert tool['outputSchema'] == spec['output_schema']
         assert spec['aliases'] == [spec['name'].removeprefix('ripl_')]
-    portable[0]['parameters']['properties'].clear()
-    contract['tools'][0]['input_schema']['properties'].clear()
-    assert RiplTools.definitions()[0]['parameters']['properties'] == {'section': {'type': 'string'}}
+    catalog_index = next(i for i, spec in enumerate(portable) if spec['name'] == 'ripl_list_datasets')
+    expected = dict(portable[catalog_index]['parameters']['properties'])
+    portable[catalog_index]['parameters']['properties'].clear()
+    contract['tools'][catalog_index]['input_schema']['properties'].clear()
+    assert RiplTools.definitions()[catalog_index]['parameters']['properties'] == expected
 
 
 def test_cli_exposes_contract_and_legacy_tool_names(capsys):

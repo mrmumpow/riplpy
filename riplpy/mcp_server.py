@@ -2,9 +2,10 @@
 
 import argparse
 import asyncio
+from importlib.resources import files
 import json
 
-from . import __version__, config
+from . import __version__
 from .agent_tools import RiplTools
 from .library import QueryError, RiplLibrary, dataset_catalog
 
@@ -12,6 +13,7 @@ from .library import QueryError, RiplLibrary, dataset_catalog
 def create_server(library: RiplLibrary, *, additional_libraries=None, legacy_names=False):
     """Create a read-only server for one explicitly configured library."""
     from mcp.server import Server
+    from mcp.server.lowlevel.helper_types import ReadResourceContents
     from mcp.types import CallToolResult, Resource, TextContent, Tool
 
     tools = RiplTools(library, additional_libraries=additional_libraries)
@@ -20,30 +22,33 @@ def create_server(library: RiplLibrary, *, additional_libraries=None, legacy_nam
     resources = {
         'riplpy://catalog/schema': ('Dataset schemas and release coverage', dataset_catalog),
         'riplpy://tools/contract': ('Versioned RIPLpy tool contract', tools.contract),
-        'riplpy://catalog/installation': (
-            'Dataset availability in this installation',
-            lambda: {'release': library.release, 'datasets': library.list_datasets()},
-        ),
-        'riplpy://catalog/libraries': (
-            'Names and releases available for comparison',
-            lambda: {'libraries': {'default': library.release, **{
-                name: other.release for name, other in (additional_libraries or {}).items()
-            }}},
-        ),
+        'riplpy://catalog/installation': ('Dataset availability in the default installation',
+                                         lambda: {'release': library.release,
+                                                  'datasets': tools.list_datasets(detail='full')}),
+        'riplpy://catalog/libraries': ('Names and releases of configured libraries', tools.list_libraries),
     }
+    skill_uri = 'riplpy://skills/ripl-research'
+    skill = files('riplpy').joinpath('skills/ripl-research/SKILL.md')
 
     @server.list_resources()
     async def list_resources():
         return [Resource(uri=uri, name=name, mimeType='application/json')
-                for uri, (name, _) in resources.items()]
+                for uri, (name, _) in resources.items()] + [
+                    Resource(uri=skill_uri, name='RIPL research skill', mimeType='text/markdown'),
+                ]
 
     @server.read_resource()
     async def read_resource(uri):
+        uri = str(uri)
+        if uri == skill_uri:
+            content = await asyncio.to_thread(skill.read_text, encoding='utf-8')
+            return [ReadResourceContents(content=content, mime_type='text/markdown')]
         try:
-            _, get = resources[str(uri)]
+            _, get = resources[uri]
         except KeyError:
             raise ValueError('Unknown RIPLpy resource.') from None
-        return json.dumps(await asyncio.to_thread(get), allow_nan=False)
+        content = json.dumps(await asyncio.to_thread(get), allow_nan=False)
+        return [ReadResourceContents(content=content, mime_type='application/json')]
 
     @server.list_tools()
     async def list_tools():
@@ -74,7 +79,7 @@ def main(argv=None):
     parser.add_argument('--path', help='RIPL installation directory')
     parser.add_argument('--release', choices=('auto', 'ripl3', 'ripl4'), default='auto')
     parser.add_argument('--library', action='append', default=[], metavar='NAME=PATH',
-                        help='Configure a named installation for cross-release comparisons')
+                        help='Configure a named installation for discovery, queries and replay')
     parser.add_argument('--legacy-tool-names', action='store_true',
                         help='Advertise the original names instead of the qualified ripl_ names')
     args = parser.parse_args(argv)
@@ -82,11 +87,8 @@ def main(argv=None):
         import mcp  # noqa: F401
     except ImportError:
         parser.error('Install riplpy[mcp] to use the MCP server.')
-    path = args.path or config.get_path()
-    if not path:
-        parser.error('Set --path or RIPL_LOCATION.')
     try:
-        library = RiplLibrary.open(path, version=args.release)
+        library = RiplLibrary.open(args.path, version=args.release)
         additional = {}
         for item in args.library:
             name, separator, directory = item.partition('=')

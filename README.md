@@ -246,23 +246,6 @@ pip install -e ".[all]"           # all optional dependencies
 
 (Drop the `-e` for a non-editable install.)
 
-## Quick Start
-
-```python
-import riplpy
-
-# Configure the RIPL database path
-riplpy.set_path('/path/to/RIPL-4')
-
-# Load all sections (may take time for large databases)
-riplpy.load()
-
-# Or load specific sections
-import riplpy
-import riplpy.masses as masses
-masses.load(riplpy.get_path())
-```
-
 ## Configuration
 
 RIPLpy searches for the RIPL database in this order:
@@ -283,6 +266,10 @@ print(riplpy.get_path())
 ```
 
 ## Core API
+
+The section loaders and `riplpy.load()` populate the global database accessors.
+An eager load of the full RIPL-4 tree can take about a minute and use several
+gigabytes of memory. Use `RiplLibrary` for selected queries.
 
 ### Working with Nuclei
 

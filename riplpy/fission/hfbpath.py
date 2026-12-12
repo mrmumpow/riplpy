@@ -203,7 +203,7 @@ class Entry(_db.NuclideDatabaseEntry):
     """An entry in an HFB fission-path database.
 
     Attributes:
-        n: Target nucleus
+        n: Fissioning nucleus
         Z: Charge number
         A: Mass number
         sym: Element symbol (from the title line, may be empty)
@@ -231,7 +231,7 @@ class Entry(_db.NuclideDatabaseEntry):
     idx   : list = _field(default_factory=list)
 
     _field_info: _ClassVar[dict] = {
-        'n':      'Target nucleus',
+        'n':      'Fissioning nucleus',
         'Z':      'Charge number',
         'A':      'Mass number',
         'sym':    'Element symbol from the title line',

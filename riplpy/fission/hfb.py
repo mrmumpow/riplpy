@@ -116,7 +116,7 @@ class Entry(_db.NuclideDatabaseEntry):
     inner and outer barriers with asymmetry parameters.
 
     Attributes:
-        n: Target nucleus (Nuclide object with Z, A, N properties)
+        n: Fissioning nucleus (Nuclide object with Z, A, N properties)
         Bin: Inner barrier height [MeV]
         hwin: Inner barrier curvature [MeV]
         alphain: Inner barrier asymmetry [MeV^-1/2]
@@ -147,7 +147,7 @@ class Entry(_db.NuclideDatabaseEntry):
 
     # Field descriptions for help/info display
     _field_info: _ClassVar[dict] = {
-        'n': 'Target nucleus',
+        'n': 'Fissioning nucleus',
         'Bin': 'Inner barrier height [MeV]',
         'hwin': 'Inner barrier curvature [MeV]',
         'alphain': 'Inner barrier asymmetry [MeV^-1/2]',

@@ -118,7 +118,7 @@ class Entry(_db.NuclideDatabaseEntry):
     """An entry in the D1M HFB fission barrier database.
 
     Attributes:
-        n: Target nucleus
+        n: Fissioning nucleus
         inner: Inner barrier {E[MeV], B20, B22, B30}
         outer: Outer barrier {E[MeV], B20, B22, B30}
     """
@@ -128,7 +128,7 @@ class Entry(_db.NuclideDatabaseEntry):
     outer: dict = None
 
     _field_info: _ClassVar[dict] = {
-        'n':     'Target nucleus',
+        'n':     'Fissioning nucleus',
         'inner': 'Inner barrier {E[MeV], B20, B22, B30}',
         'outer': 'Outer barrier {E[MeV], B20, B22, B30}',
     }

@@ -164,7 +164,7 @@ class Entry(_db.NuclideDatabaseEntry):
     including inner, outer, and isomer saddle points with deformation.
 
     Attributes:
-        n: Target nucleus (Nuclide object with Z, A, N properties)
+        n: Fissioning nucleus (Nuclide object with Z, A, N properties)
         inner: Inner barrier {E[MeV], B20, B22, B30}
         outer1: First outer barrier {E[MeV], B20, B22, B30}
         outer2: Second outer barrier {E[MeV], B20, B22, B30}
@@ -182,7 +182,7 @@ class Entry(_db.NuclideDatabaseEntry):
 
     # Field descriptions for help/info display
     _field_info: _ClassVar[dict] = {
-        'n': 'Target nucleus',
+        'n': 'Fissioning nucleus',
         'inner': 'Inner barrier {E[MeV], B20, B22, B30}',
         'outer1': 'First outer barrier {E[MeV], B20, B22, B30}',
         'outer2': 'Second outer barrier {E[MeV], B20, B22, B30}',

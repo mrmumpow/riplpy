@@ -327,7 +327,7 @@ class Entry(_db.NuclideDatabaseEntry):
     """An entry in the RIPL-4 empirical fission barrier database.
 
     Attributes:
-        n: Target nucleus
+        n: Fissioning nucleus
         s: Element symbol
         syma: Inner saddle-point symmetry (S, GA, MA)
         Va: Inner barrier height [MeV]
@@ -370,7 +370,7 @@ class Entry(_db.NuclideDatabaseEntry):
         return self.Vb
 
     _field_info: _ClassVar[dict] = {
-        'n':    'Target nucleus',
+        'n':    'Fissioning nucleus',
         's':    'Element symbol',
         'syma': 'Inner saddle-point symmetry (S/GA/MA)',
         'Va':   'Inner barrier height [MeV]',

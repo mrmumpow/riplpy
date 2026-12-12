@@ -137,7 +137,7 @@ class Entry(_db.PacketEntry):
     """A TLO (Triple-Lorentzian Open) E1 photon strength function entry."""
 
     _field_info = {
-        'n': 'Target nucleus',
+        'n': 'Nuclide whose photon strength is tabulated',
         'U': 'Photon-energy grid [MeV]',
         'fE1': 'E1 dipole strength function [MeV^-3]',
         'fE1_T': 'Full per-nucleus strength rows (rows = U) [MeV^-3]',

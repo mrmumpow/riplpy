@@ -169,7 +169,7 @@ class Entry(_db.PacketEntry):
     """A SMLO E1 photoabsorption photon strength function entry."""
 
     _field_info = {
-        'n': 'Target nucleus',
+        'n': 'Nuclide whose photon strength is tabulated',
         'U': 'Photon-energy grid [MeV]',
         'fE1': 'Cold-nucleus (T=0) E1 photon strength function [MeV^-3]',
         'fE1_T': 'Per-temperature E1 strength rows (rows = U, cols = T) [MeV^-3]',

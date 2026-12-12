@@ -116,7 +116,7 @@ class Entry(_db.NuclideDatabaseEntry):
     s-wave neutron resonance spacings and discrete level data.
 
     Attributes:
-        n: Target nucleus (Nuclide object with Z, A, N properties)
+        n: Nucleus whose level density is tabulated (Nuclide object with Z, A, N properties)
         Io: Ground state spin of target nucleus
         Bn: Neutron binding energy [MeV]
         Do: Average s-wave resonance spacing [eV]
@@ -149,7 +149,7 @@ class Entry(_db.NuclideDatabaseEntry):
 
     # Field descriptions for help/info display
     _field_info: _ClassVar[dict] = {
-        'n': 'Target nucleus',
+        'n': 'Nucleus whose level density is tabulated',
         'Io': 'Ground state spin of target nucleus',
         'Bn': 'Neutron binding energy [MeV]',
         'Do': 'Average s-wave resonance spacing [eV]',

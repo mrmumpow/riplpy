@@ -284,7 +284,7 @@ class Entry(_db.NuclideDatabaseEntry):
     """An entry in a BSkG3 fission saddle/well level-density database.
 
     Attributes:
-        n: Target nucleus
+        n: Fissioning nucleus
         Z: Charge number
         A: Mass number
         label: Saddle/well label (Max1, Max2, Max3, Min1, Min2)
@@ -300,7 +300,7 @@ class Entry(_db.NuclideDatabaseEntry):
     negative_parity: ParityData = None
 
     _field_info: _ClassVar[dict] = {
-        'n':               'Target nucleus',
+        'n':               'Fissioning nucleus',
         'Z':               'Charge number',
         'A':               'Mass number',
         'label':           'Saddle/well label (Max1/Max2/Max3/Min1/Min2)',

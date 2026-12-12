@@ -13,7 +13,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nucleus whose level density is tabulated |
 | `positive_parity` | riplpy.densities.hfb.ParityData | Level density data for positive parity states |
 | `negative_parity` | riplpy.densities.hfb.ParityData | Level density data for negative parity states |
 
@@ -21,7 +21,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nucleus whose level density is tabulated |
 | `positive_parity` | riplpy.densities.hfb.ParityData | Level density data for positive parity states |
 | `negative_parity` | riplpy.densities.hfb.ParityData | Level density data for negative parity states |
 
@@ -32,7 +32,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nucleus whose level density is tabulated |
 | `Io` | float | Ground state spin of target nucleus |
 | `Bn` | float | Neutron binding energy / Qn [MeV] |
 | `Do` | float | Experimental s-wave resonance spacing Dobs [keV] |
@@ -61,7 +61,7 @@ _(no field metadata)_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nucleus whose level density is tabulated |
 | `positive_parity` | riplpy.densities.hfb.ParityData | Level density data for positive parity states |
 | `negative_parity` | riplpy.densities.hfb.ParityData | Level density data for negative parity states |
 
@@ -82,7 +82,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nucleus whose level density is tabulated |
 | `positive_parity` | riplpy.densities.hfb.ParityData | Level density data for positive parity states |
 | `negative_parity` | riplpy.densities.hfb.ParityData | Level density data for negative parity states |
 
@@ -92,7 +92,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Fissioning nucleus |
 | `inner` | dict | Inner barrier {E[MeV], B20, B22, B30} |
 | `outer1` | dict | First outer barrier {E[MeV], B20, B22, B30} |
 | `outer2` | dict | Second outer barrier {E[MeV], B20, B22, B30} |
@@ -103,7 +103,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Fissioning nucleus |
 | `inner` | dict | Inner barrier {E[MeV], B20, B22, B30} |
 | `outer` | dict | Outer barrier {E[MeV], B20, B22, B30} |
 
@@ -111,7 +111,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Fissioning nucleus |
 | `symmetry` | str | Saddle point symmetry designation |
 | `Va` | float | First barrier height [MeV] |
 | `hwa` | float | First barrier curvature [MeV] |
@@ -125,7 +125,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Fissioning nucleus |
 | `s` | str | Element symbol |
 | `syma` | str | Inner saddle-point symmetry (S/GA/MA) |
 | `Va` | float | Inner barrier height [MeV] |
@@ -142,7 +142,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Fissioning nucleus |
 | `s` | str | Element symbol |
 | `syma` | str | Inner saddle-point symmetry (S/GA/MA) |
 | `Va` | float | Inner barrier height [MeV] |
@@ -166,7 +166,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Fissioning nucleus |
 | `Z` | int | Charge number |
 | `A` | int | Mass number |
 | `sym` | str | Element symbol from the title line |
@@ -183,7 +183,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Fissioning nucleus |
 | `Z` | int | Charge number |
 | `A` | int | Mass number |
 | `label` | str | Saddle/well label (Max1/Max2/Max3/Min1/Min2) |
@@ -194,7 +194,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Fissioning nucleus |
 | `Z` | int | Charge number |
 | `A` | int | Mass number |
 | `sym` | str | Element symbol from the header |
@@ -420,7 +420,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nuclide whose photon strength is tabulated |
 | `U` | list | Photon-energy grid [MeV] |
 | `fE1` | list | Cold-nucleus (T=0) E1 photon strength function [MeV^-3] |
 | `T` | list | Temperature/excitation column labels [MeV] |
@@ -430,7 +430,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nuclide whose photon strength is tabulated |
 | `E` | list | Photon energy grid [MeV] |
 | `f` | list | Photon strength function [MeV^-3] |
 | `rows` | list | Raw numeric data table (one list per data line) |
@@ -442,7 +442,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nuclide whose photon strength is tabulated |
 | `U` | list | Photon-energy grid [MeV] |
 | `fE1` | list | Cold-nucleus (T=0) E1 photon strength function [MeV^-3] |
 | `fE1_T` | list | Per-temperature E1 strength rows (rows = U, cols = T) [MeV^-3] |
@@ -456,7 +456,7 @@ _legacy/absent in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nuclide whose photon strength is tabulated |
 | `U` | list | Photon-energy grid [MeV] |
 | `fE1` | list | Cold-nucleus (T=0) M1 photon strength function [MeV^-3] |
 | `T` | list | Strength column labels (T=0, T>0) |
@@ -470,7 +470,7 @@ _(no field metadata)_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nuclide whose photon strength is tabulated |
 | `U` | list | Photon-energy grid [MeV] |
 | `fE1` | list | E1 dipole strength function [MeV^-3] |
 | `fE1_T` | list | Full per-nucleus strength rows (rows = U) [MeV^-3] |
@@ -484,7 +484,7 @@ _(no field metadata)_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Target nucleus |
+| `n` | Nuclide | Nucleus whose level density is tabulated |
 | `T` | float | Nuclear temperature [MeV] |
 | `dT` | float | Uncertainty on T [MeV] |
 | `U0` | float | Back-shift energy [MeV] |
@@ -509,7 +509,7 @@ _(no field metadata)_
 |-------|------|-------------|
 | `nucleus` | Nuclide | Target nucleus |
 | `levels` | list | List of discrete levels (ordered by energy) |
-| `gammas` | dict | Dict of gamma transitions by level index |
+| `gammas` | dict | Dict of gamma transitions by one-based source level number |
 | `extras` | list | Additional ENSDF metadata |
 
 ## masses

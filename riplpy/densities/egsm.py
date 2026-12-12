@@ -193,7 +193,7 @@ class Entry(_db.NuclideDatabaseEntry):
     the superfluid model below BCS critical energy with the Fermi gas model.
 
     Attributes:
-        n: Target nucleus (Nuclide object with Z, A, N properties)
+        n: Nucleus whose level density is tabulated (Nuclide object with Z, A, N properties)
         Io: Ground state spin of target nucleus
         Bn: Neutron binding energy [MeV]
         Do: Experimental s-wave resonance spacing [keV]
@@ -220,7 +220,7 @@ class Entry(_db.NuclideDatabaseEntry):
 
     # Field descriptions for help/info display
     _field_info: _ClassVar[dict] = {
-        'n': 'Target nucleus',
+        'n': 'Nucleus whose level density is tabulated',
         'Io': 'Ground state spin of target nucleus',
         'Bn': 'Neutron binding energy / Qn [MeV]',
         'Do': 'Experimental s-wave resonance spacing Dobs [keV]',

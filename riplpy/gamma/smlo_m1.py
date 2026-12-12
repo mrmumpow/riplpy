@@ -43,7 +43,7 @@ class Entry(_db.PacketEntry):
     """
 
     _field_info = {
-        'n': 'Target nucleus',
+        'n': 'Nuclide whose photon strength is tabulated',
         'U': 'Photon-energy grid [MeV]',
         'fM1': 'Cold-nucleus (T=0) M1 photon strength function [MeV^-3]',
         'fM1_T': 'M1 strength rows (rows = U, cols = T=0 / T>0) [MeV^-3]',

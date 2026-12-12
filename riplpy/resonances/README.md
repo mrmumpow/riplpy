@@ -122,57 +122,24 @@ for Z in [26, 28, 29, 50, 82, 92]:
             pass
 ```
 
-### Calculate Level Density at Bn
+### Level Density from Resonance Spacing
+
+The reciprocal of the s-wave spacing, `1 / D₀`, gives the level density
+summed over the spin and parity channels populated by s-wave capture. For
+a target with spin `I₀` and parity `π₀`, those channels in the compound
+nucleus have spin `I₀ ± 1/2` (only `1/2` for `I₀ = 0`) and parity `π₀`.
+Inferring the total level density requires a spin and parity distribution.
 
 ```python
-import riplpy
-import riplpy.resonances as resonances
-from riplpy import Nuclide
-import math
+from riplpy import Nuclide, resonances
 
-resonances.load(riplpy.get_path())
-
-def level_density_at_Bn(Z, A):
-    """
-    Calculate level density at neutron separation energy from resonance spacing.
-
-    The relationship is:
-        ρ(B_n, J, π) = 1 / (D_0 × (2J+1))
-
-    For s-wave neutrons on even-even target (I_0 = 0):
-        ρ_tot(B_n) ≈ 2 / D_0
-
-    Args:
-        Z: Target atomic number
-        A: Target mass number
-
-    Returns:
-        Level density at B_n [MeV^-1]
-    """
-    n = Nuclide(Z=Z, A=A)
-    swave = resonances.db.swave.get(n)
-
-    D0_eV  = swave.D       # Resonance spacing in eV
-    D0_MeV = D0_eV * 1e-6  # Convert to MeV
-    I0 = swave.Io  # Target spin
-
-    # For s-wave, compound nucleus has J = I_0 ± 1/2
-    # Level density includes both spin states
-    rho = 2.0 / D0_MeV  # Approximate total level density
-
-    return rho, swave.Bn
-
-# Calculate for several nuclei
-print("Level density at neutron separation energy:")
-print(f"{'Nucleus':>10} {'B_n (MeV)':>12} {'ρ (MeV^-1)':>15}")
-
-for Z, A in [(26, 56), (50, 120), (82, 208), (92, 238)]:
-    try:
-        rho, Bn = level_density_at_Bn(Z, A)
-        n = Nuclide(Z=Z, A=A)
-        print(f"{n.sym}-{n.A:3d}:   {Bn:12.3f} {rho:15.2e}")
-    except KeyError:
-        pass
+resonances.load()
+target = Nuclide(Z=26, A=56)
+entry = resonances.db.swave.get(target)
+if entry.D is not None and entry.D > 0:
+    accessible_density = 1e6 / entry.D  # D is in eV; density is in MeV^-1
+    print(f"Fe-57 at B_n = {entry.Bn:.3f} MeV: "
+          f"{accessible_density:.2f} levels/MeV in the s-wave channels")
 ```
 
 ### Radiative Widths
@@ -224,53 +191,6 @@ print(f"\nNuclei with S_0 > 2 × 10^-4: {len(large_S0.data)}")
 
 for n, entry in list(large_S0.data.items())[:5]:
     print(f"  {n.sym}-{n.A}: S_0 = {entry.Str:.2f} × 10^-4")
-```
-
-### Estimate Capture Cross Section
-
-```python
-import riplpy
-import riplpy.resonances as resonances
-from riplpy import Nuclide
-import math
-
-resonances.load(riplpy.get_path())
-
-def thermal_capture_estimate(Z, A):
-    """
-    Rough estimate of thermal neutron capture cross section.
-
-    Uses: σ_th ≈ 2.608 × 10^6 × (Γ_n × Γ_γ) / (D × E_n)
-
-    This is a very rough approximation!
-    """
-    n = Nuclide(Z=Z, A=A)
-    swave = resonances.db.swave.get(n)
-
-    # Parameters
-    D0 = swave.D                  # Resonance spacing [eV]
-    Gam_gamma = swave.Gam         # Radiative width [eV]
-    S0 = swave.Str * 1e-4         # Strength function (file value × 10^-4)
-
-    # Estimate neutron width at thermal energy (0.0253 eV)
-    E_th = 0.0253  # eV
-    A_target = A
-    Gam_n = 2 * S0 * E_th**0.5  # Approximate
-
-    # Very rough cross section estimate
-    sigma_approx = 2.608e6 * (Gam_n * Gam_gamma) / (D0 * E_th)
-
-    return sigma_approx
-
-# Note: This is just for illustration - real calculations are more complex
-print("Rough thermal capture cross section estimates:")
-for Z, A in [(26, 56), (50, 120), (92, 238)]:
-    try:
-        sigma = thermal_capture_estimate(Z, A)
-        n = Nuclide(Z=Z, A=A)
-        print(f"  {n.sym}-{n.A}: σ_th ≈ {sigma:.1f} barn (rough estimate)")
-    except KeyError:
-        pass
 ```
 
 ## Entry Fields

@@ -161,7 +161,7 @@ class Entry(_db.PacketEntry):
     """An experimental photon strength function (PSF) dataset entry."""
 
     _field_info = {
-        'n': 'Target nucleus',
+        'n': 'Nuclide whose photon strength is tabulated',
         'E': 'Photon energy grid [MeV]',
         'f': 'Photon strength function [MeV^-3]',
         'rows': 'Raw numeric data table (one list per data line)',

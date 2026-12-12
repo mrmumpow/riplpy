@@ -6,6 +6,9 @@ Fission barrier heights and parameters for actinide and transactinide nuclei.
 
 The fission section provides fission barrier data from both experimental compilations and theoretical calculations. Barriers are crucial for calculating fission cross sections and fission probabilities.
 
+Barrier tables are keyed by the fissioning nucleus. For neutron-induced
+fission of U-235, look up U-236.
+
 **RIPL-4 Models (GitHub release + full distribution):**
 - **Empirical** - RIPL-4 empirical barrier heights (`empirical-barriers-ripl4.dat`)
 - **Empirical (New)** - Alias of the RIPL-4 empirical compilation

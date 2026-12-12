@@ -158,7 +158,7 @@ class Entry(_db.NuclideDatabaseEntry):
     """An entry in an RMF fission-path database.
 
     Attributes:
-        n: Target nucleus
+        n: Fissioning nucleus
         Z: Charge number (trusted from the header)
         A: Mass number
         sym: Element symbol from the header
@@ -186,7 +186,7 @@ class Entry(_db.NuclideDatabaseEntry):
     Mu    : list = _field(default_factory=list)
 
     _field_info: _ClassVar[dict] = {
-        'n':      'Target nucleus',
+        'n':      'Fissioning nucleus',
         'Z':      'Charge number',
         'A':      'Mass number',
         'sym':    'Element symbol from the header',

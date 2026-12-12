@@ -25,6 +25,46 @@ def test_level_fit_writer_preserves_chi_precision(tmp_path):
     assert levels.ct.load(file_path=str(output)).data == db.data
 
 
+def test_level_scheme_uses_source_numbers_and_preserves_ascii_fields(tmp_path, monkeypatch):
+    from riplpy.db import _DbAccessor
+
+    source = tmp_path / 'levels' / 'z026.dat'
+    source.parent.mkdir()
+    # Three source levels. Level 3 has two transitions and two band assignments.
+    level_rows = [
+        '  1   0.000000   0.0  1 -1.000E+00  0 u                      0+  0',
+        '  2   0.846778   2.0  1  6.070E-12  1 u                      2+  0',
+        '  3   2.085105   4.0  0  6.400E-13  2 u                          0',
+    ]
+    source.write_text(
+        ' 56Fe   56   26    3    3    3    2   11.197060   10.183592\n'
+        + level_rows[0] + '\n' + level_rows[1] + '\n'
+        + '                                          1     0.8468  9.997E-01  1.000E+00  2.960E-04\n'
+        + level_rows[2].ljust(286) + '  0.031100  2 3\n'
+        + '                                          1     2.0851  4.000E-01  4.000E-01  0.000E+00\n'
+        + '                                          2     1.2383  6.000E-01  6.000E-01  0.000E+00\n'
+    )
+    iron = Nuclide(Z=26, A=56)
+    monkeypatch.setattr(levels, 'db', _DbAccessor())
+    levels.load(directory=str(tmp_path))
+    assert len(levels.db.constant_temperature) == 0
+    db = levels.db.discrete_levels
+    scheme = db.get(iron)
+    transition = scheme.gammas[2][0]
+    assert transition.to_level_number == 1
+    assert scheme.levels[transition.to_level_index].energy == 0.0
+    assert scheme.total_number_gammas == 3
+    assert scheme.levels[2].parity_label == '?'
+    assert (scheme.levels[2].shift, scheme.levels[2].band,
+            scheme.levels[2].additional_bands) == (0.0311, 2, (3,))
+
+    db.save(str(source))
+    saved = source.read_text().splitlines()
+    assert int(saved[0][20:25]) == 3
+    assert saved[4][286:301] == '  0.031100  2 3'
+    assert levels.discrete.load_element(26, directory=str(tmp_path)).get(iron) == scheme
+
+
 class TestLevelsCT:
     """Tests for the Constant Temperature fit parameters database."""
 

@@ -30,7 +30,7 @@ level_scheme = levels.db.discrete_levels.get(fe56)
 print(f"Fe-56 has {level_scheme.num_levels} discrete levels")
 # Ground state is the first level (index 0)
 gs = level_scheme.levels[0]
-parity = '+' if gs.parity > 0 else '-'
+parity = gs.parity_label
 print(f"Ground state: J^π = {gs.spin}{parity}")
 ```
 
@@ -56,7 +56,7 @@ print(f"\nFirst 10 levels:")
 print(f"{'#':>3} {'E (MeV)':>10} {'J':>6} {'π':>3}")
 
 for i, level in enumerate(scheme.levels[:10]):
-    parity = '+' if level.parity > 0 else '-'
+    parity = level.parity_label
     spin = f"{level.spin:.1f}" if level.spin is not None else "?"
     print(f"{i:3d} {level.energy:10.4f} {spin:>6} {parity:>3}")
 ```
@@ -85,7 +85,7 @@ for Z, A, name in nuclei:
     try:
         scheme = levels.db.discrete_levels.get(n)
         gs = scheme.levels[0]  # Ground state is first level
-        parity = '+' if gs.parity > 0 else '-'
+        parity = gs.parity_label
         print(f"  {name:>10}: J^π = {gs.spin}{parity}")
     except KeyError:
         print(f"  {name:>10}: Not available")
@@ -100,7 +100,7 @@ from riplpy import Nuclide
 
 levels.load(riplpy.get_path())
 
-# Get gamma-ray transitions in Co-60 decay
+# Get gamma-ray transitions between levels of Co-60
 co60 = Nuclide(Z=27, A=60)
 scheme = levels.db.discrete_levels.get(co60)
 
@@ -114,7 +114,8 @@ for idx, level in enumerate(scheme.levels[1:5], start=1):  # skip ground state
         continue
     print(f"\nLevel at {level.energy:.4f} MeV (J = {level.spin}):")
     for gamma in transitions:
-        print(f"  → E_γ = {gamma.energy:.4f} MeV, prob = {gamma.prob_g:.4f}")
+        destination = scheme.levels[gamma.to_level_index]
+        print(f"  → Level at {destination.energy:.4f} MeV, E_γ = {gamma.energy:.4f} MeV")
 ```
 
 ### Find Isomeric States
@@ -133,7 +134,7 @@ scheme = levels.db.discrete_levels.get(hf178)
 print("Hf-178 isomeric states (T_1/2 > 1 μs):")
 for level in scheme.levels:
     if level.halflife is not None and level.halflife > 1e-6:
-        parity = '+' if level.parity > 0 else '-'
+        parity = level.parity_label
         print(f"  E = {level.energy:.4f} MeV, J^π = {level.spin}{parity}, T_1/2 = {level.halflife:.2e} s")
 ```
 
@@ -249,8 +250,13 @@ level = scheme.levels[1]
 print(f"Pb-208 first excited state:")
 print(f"  Energy: {level.energy:.4f} MeV")
 print(f"  Spin: {level.spin}")
-print(f"  Parity: {'+' if level.parity > 0 else '-'}")
-print(f"  Half-life: {level.halflife} s" if level.halflife else "  Half-life: stable")
+print(f"  Parity: {level.parity_label}")
+if level.halflife is None:
+    print("  Half-life: unknown")
+elif level.halflife == -1:
+    print("  Half-life: stable")
+else:
+    print(f"  Half-life: {level.halflife} s")
 print(f"  Spin flag: {level.jflag}")
 print(f"  Number of gammas: {level.num_gammas}")
 ```
@@ -263,24 +269,28 @@ print(f"  Number of gammas: {level.num_gammas}")
 | `nucleus` | Nuclide object |
 | `num_levels` | Total number of discrete levels |
 | `levels` | List of level objects (ground state is `levels[0]`) |
-| `gammas` | List of all gamma transitions |
+| `gammas` | Gamma transitions keyed by one-based source level number |
 | `extras` | Additional nuclear data |
 
 ### Discrete Level Object
 | Field | Description |
 |-------|-------------|
 | `energy` | Excitation energy [MeV] |
-| `spin` | Spin J (float or None) |
-| `parity` | Parity (+1 or -1) |
-| `halflife` | Half-life [s] or None |
+| `spin` | Spin J, with -1.0 for unknown |
+| `parity` | +1 positive, -1 negative, 0 unknown |
+| `parity_label` | Display label (`+`, `-`, or `?`) |
+| `halflife` | Half-life [s], with `None` for unknown and -1.0 for stable |
 | `jflag` | Spin estimation flag |
 | `num_gammas` | Number of outgoing gamma transitions (transitions live on `scheme.gammas[level_number]`) |
 | `decay_modes` | List of DecayMode objects |
+| `shift` | Energy assigned to an unknown band offset [MeV], when supplied |
+| `band`, `additional_bands` | Band assignments from the level record |
 
 ### Gamma Transition Object
 | Field | Description |
 |-------|-------------|
-| `to_level_number` | Final level index |
+| `to_level_number` | One-based destination level number from RIPL |
+| `to_level_index` | Zero-based destination index for `scheme.levels[gamma.to_level_index]` |
 | `energy` | Transition energy [MeV] |
 | `prob_g` | Gamma emission probability |
 | `prob_em` | EM transition probability |

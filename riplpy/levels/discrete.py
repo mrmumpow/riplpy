@@ -161,10 +161,17 @@ def parse_ascii_dict(data: dict) -> dict:
             modes = []
             for m in range(n_modes):
                 dpm     = lvl[10+m*offset].strip()
-                percent = float(lvl[11+m*offset])
+                percent = lvl[11+m*offset]
                 mode    = lvl[12+m*offset].strip()
                 modes.append(_core.DecayMode(mode, dpm, percent))
-            recasted_levels.append(_core.DiscreteLevelInfo(e, spin, parity, t12, ng, jflag, unc, jpistr, modes))
+            shift, band, second_band, third_band = lvl[40:44]
+            additional_bands = (second_band, third_band)
+            if third_band is None:
+                additional_bands = () if second_band is None else (second_band,)
+            recasted_levels.append(_core.DiscreteLevelInfo(
+                e, spin, parity, t12, ng, jflag, unc, jpistr, modes,
+                shift, band, additional_bands,
+            ))
 
         # Recast the gammas into objects
         recasted_gammas = _defaultdict(list)
@@ -203,15 +210,15 @@ def write_ascii_file(fpath: str, data: dict) -> None:
 
             # Write each nuclear level
             for i,level in enumerate(entry.levels):
-                glist = list(entry.gammas.keys())
                 level_id = i + 1
+                transitions = entry.gammas.get(level_id, ())
                 level_data = [
                     level_id,                 # Level index
                     level.energy,             # Energy of the level
                     level.spin,               # Spin value
                     level.parity,             # Parity
                     level.halflife,           # Half-life
-                    level.num_gammas,         # Number of gamma transitions
+                    len(transitions),        # Number of gamma transitions
                     level.jflag,              # J-flag
                     level.unc,                # Uncertainty flag
                     level.jpistr,             # Spin-parity string
@@ -225,6 +232,9 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                         dm.percent, # Decay probability percentage
                         dm.mode,    # Decay mode description
                     ])
+
+                level_data.extend([None] * (3 * (10 - level.number_decay_modes)))
+                level_data.extend([level.shift, level.band, *level.additional_bands])
 
                 # Write level record to file
                 level_line = _db.write_fortran_record(level_writer, level_data)
@@ -240,17 +250,16 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                     level_line = level_line[:start] + field + level_line[start + 10:]
                 fp.write(level_line + '\n')
 
-                if len(entry.gammas) > 0 and level_id in glist:
-                    for gamma in entry.gammas[level_id]:
-                        gamma_data = [
-                            gamma.to_level_number,  # Gamma transition index
-                            gamma.energy,          # Gamma energy
-                            gamma.prob_g,          # Photon probability
-                            gamma.prob_em,         # Probability of the electromagnetic transition (photon, conversion electron, pair creation)
-                            gamma.cc               # Internal conversion coefficient of the transition
-                        ]
-                    
-                        fp.write(_db.write_fortran_record(gamma_writer, gamma_data) + '\n')
+                for gamma in transitions:
+                    gamma_data = [
+                        gamma.to_level_number,
+                        gamma.energy,
+                        gamma.prob_g,
+                        gamma.prob_em,
+                        gamma.cc,
+                    ]
+                    fp.write(_db.write_fortran_record(gamma_writer, gamma_data) + '\n')
+
 
 @_dataclass
 class GammaEntry(_core.DiscreteNuclearLevel, _db.NuclideDatabaseEntry):
@@ -263,7 +272,7 @@ class GammaEntry(_core.DiscreteNuclearLevel, _db.NuclideDatabaseEntry):
         jflag: Spin assignment method flag
         unc: Uncertain energy flag
         jpistr: Original ENSDF spin-parity string
-        gammas: Dict of gamma transitions keyed by level index
+        gammas: Dict of gamma transitions keyed by one-based source level number
         decay_modes: List of decay modes
         shift: Uncertain energy offset (X value)
         band: Rotational band assignment
@@ -324,7 +333,7 @@ class LevelEntry(_db.NuclideDatabaseEntry):
     _field_info: _ClassVar[dict] = {
         'nucleus': 'Target nucleus',
         'levels': 'List of discrete levels (ordered by energy)',
-        'gammas': 'Dict of gamma transitions by level index',
+        'gammas': 'Dict of gamma transitions by one-based source level number',
         'extras': 'Additional ENSDF metadata',
     }
 
@@ -339,7 +348,7 @@ class LevelEntry(_db.NuclideDatabaseEntry):
 
     @property
     def total_number_gammas(self, ) -> int:
-        return len((self.gammas.keys()))
+        return sum(len(transitions) for transitions in self.gammas.values())
 
 
 class Database(_db.NuclideDatabase):
@@ -364,7 +373,8 @@ class Database(_db.NuclideDatabase):
         # Loop over the element numbers
         for Z in range(1, 119):
             fpath = _os.path.join(directory, local_data_dir, f"z{Z:03d}.dat")
-            self.load(fpath)
+            if _os.path.isfile(fpath):
+                self.load(fpath)
 
     def load_element(self, Z: int, directory: str) -> None:
         """Read the database entry for element with proton number (Z). """

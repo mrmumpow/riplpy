@@ -57,7 +57,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: IAEA-NDS/RIPL-4
-          ref: main
+          # Keep the source-file regression checks on a known RIPL revision.
+          ref: 54afc19a4f7c861d28237c1da812d4cf385b528d
           path: ripl-data
           # actions/checkout is depth-1 by default. 0.67 GB packed / 4.5 GB
           # unpacked. Deliberately NOT cached: an actions/cache entry this

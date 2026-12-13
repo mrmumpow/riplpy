@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### New since 0.6.6
+
+- `RiplLibrary` queries a chosen installation without loading whole sections.
+  Each result carries its units, citation and source-file checksum, and a manifest
+  that can be replayed.
+- RIPL-3 and RIPL-4 directories are both read. The release is detected, or chosen
+  with `version=`.
+- The `riplpy` command queries data sets, replays manifests and writes tables or
+  JSON Lines.
+- `compare_chain()` compares mass models along an isotope chain and writes a
+  bundle that can be verified later (`riplpy[analysis]`).
+- Function tools and an MCP server give AI agents the same queries
+  (`riplpy[mcp]`).
+- Nuclides can be given as `'68Ge'`, `'Ge-68'`, `32068`, `(32, 68)` or
+  `{'sym': 'Ge', 'N': 36}`.
+- `to_dataframe()`, `to_csv()`, `to_json()`, `to_list()`, `to_numpy()` and
+  `to_records()` return every source fit of a nuclide, not only the first. The
+  RIPL-4 table of SLO fits with uncertainties gives 478 rows instead of 163. Pass
+  `all_fits=False` for one row per nuclide.
+
+### Corrections
+
 - RIPLpy 0.6.6 and the previous 1.0 candidate lost the minus sign on
   `beta4` in 3,119 Myers–Swiatecki shell-correction rows from the RIPL-4
   GitHub table. Reload the source data and regenerate affected exports with

@@ -54,4 +54,4 @@ version = { attr = "riplpy.__version__" }
 include = ["riplpy*"]
 
 [tool.setuptools.package-data]
-riplpy = ["skills/*/SKILL.md"]
+riplpy = ["skills/*/SKILL.md", "*/README.md"]

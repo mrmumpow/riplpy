@@ -184,7 +184,7 @@ client discovers tools by their previous names. Inspect the versioned
 contract with `riplpy tool-schemas --format contract` or the
 `riplpy://tools/contract` MCP resource.
 
-The [portable RIPL research skill](riplpy/skills/ripl-research/SKILL.md) is
+The [portable RIPL research skill](https://github.com/mrmumpow/riplpy/blob/main/riplpy/skills/ripl-research/SKILL.md) is
 available as `riplpy://skills/ripl-research` over MCP. From an installed
 wheel, `riplpy skill` prints it and `riplpy skill export DIRECTORY` creates
 `DIRECTORY/ripl-research/SKILL.md`. Use the skills directory configured in
@@ -588,13 +588,13 @@ fe.to_json('bsk14_fe.json')
 
 Each section has its own README with detailed examples:
 
-- [Masses Section](riplpy/masses/README.md) - Evaluated masses and mass models
-- [Densities Section](riplpy/densities/README.md) - Level density parameters
-- [Fission Section](riplpy/fission/README.md) - Fission barrier data
-- [Gamma Section](riplpy/gamma/README.md) - GDR and gamma strength functions
-- [Levels Section](riplpy/levels/README.md) - Discrete nuclear levels
-- [Resonances Section](riplpy/resonances/README.md) - Neutron resonance data
-- [Optical Section](riplpy/optical/README.md) - Optical model potentials
+- [Masses Section](https://github.com/mrmumpow/riplpy/blob/main/riplpy/masses/README.md) - Evaluated masses and mass models
+- [Densities Section](https://github.com/mrmumpow/riplpy/blob/main/riplpy/densities/README.md) - Level density parameters
+- [Fission Section](https://github.com/mrmumpow/riplpy/blob/main/riplpy/fission/README.md) - Fission barrier data
+- [Gamma Section](https://github.com/mrmumpow/riplpy/blob/main/riplpy/gamma/README.md) - GDR and gamma strength functions
+- [Levels Section](https://github.com/mrmumpow/riplpy/blob/main/riplpy/levels/README.md) - Discrete nuclear levels
+- [Resonances Section](https://github.com/mrmumpow/riplpy/blob/main/riplpy/resonances/README.md) - Neutron resonance data
+- [Optical Section](https://github.com/mrmumpow/riplpy/blob/main/riplpy/optical/README.md) - Optical model potentials
 
 ## Examples
 

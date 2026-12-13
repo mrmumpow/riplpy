@@ -234,7 +234,7 @@ fe56 = Nuclide(Z=26, A=56)
 pkt = fe_e1.get(fe56)
 print(f"Fe-56 D1M E1: {len(pkt['U'])} energy points; "
       f"U[:3] = {pkt['U'][:3]} MeV, fE1[:3] = {pkt['fE1'][:3]} MeV^-3")
-print(f"  temperature/excitation labels: {pkt['T'][:3]} ...")
+print(f"  column labels: {pkt['T'][:3]} ...")
 
 # Per-nucleus SMLO E1 photoabsorption table (header carries Er1/Wr1/S1/beta)
 o16 = Nuclide(Z=8, A=16)
@@ -266,8 +266,12 @@ Notes:
 - Each heavy module also exposes `load_all(directory)`, but loading every file
   is very slow; prefer the per-element / per-nucleus loaders.
 - D1M / SMLO E1 packages are dicts/entries with `U` (photon-energy grid),
-  `fE1` (cold-nucleus column), `T` (temperature labels), and `fE1_T` (full 2-D
-  array).
+  `fE1` (cold-nucleus column), `T` (column labels), and `fE1_T` (full 2-D
+  array). D1M M1 packages use `fM1` and `fM1_T`.
+- The meaning of the `T` labels depends on the table. D1M E1 columns are
+  initial excitation energies (`U=000MeV` to `U=100MeV`). D1M M1 has two
+  columns, `T=0` for photoabsorption and `T>0` for decay. SMLO columns are
+  nuclear temperatures in MeV.
 - Archives are unpacked once, into a cache directory named after the checksum
   of the archive. PSF datasets carry `E`, `f`, `rows`, `columns`, `source`,
   `filename`; multiple datasets per nucleus are stored as a list.
@@ -353,7 +357,7 @@ distribution that still ships `gamma/gdr-parameters-theor.dat`.
 | `n` | Nuclide object |
 | `U` | Photon-energy grid [MeV] |
 | `fE1` | Cold-nucleus strength column [MeV^-3] |
-| `T` | Temperature / excitation column labels |
+| `T` | Column labels: excitation energy (D1M E1), `T=0`/`T>0` (D1M M1), or temperature in MeV (SMLO, TLO) |
 | `fE1_T` | Full 2-D strength array (rows = energy, cols = `T`) |
 | `Er1`, `Wr1`, `S1`, `Er2`, `Wr2`, `S2`, `beta` | Lorentzian parameters from the SMLO E1 header. The second peak is `None` for single-peak nuclei |
 | `beta`, `gamma`, `mode` | TLO deformation and `EFF`/`INTER` mode flag (TLO only) |

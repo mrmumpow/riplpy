@@ -149,11 +149,12 @@ class Entry(_db.PacketEntry):
     _field_info = {
         'n': 'Nuclide whose photon strength is tabulated',
         'U': 'Photon-energy grid [MeV]',
-        'fE1': 'Cold-nucleus (T=0) E1 photon strength function [MeV^-3]',
-        'fE1_T': 'Per-temperature E1 strength rows (rows = U, cols = T) [MeV^-3]',
-        'fM1': 'Cold-nucleus (T=0) M1 photon strength function [MeV^-3]',
-        'fM1_T': 'Per-temperature M1 strength rows (rows = U, cols = T) [MeV^-3]',
-        'T': 'Temperature/excitation column labels [MeV]',
+        'fE1': 'E1 photon strength function for an initial state at zero excitation energy [MeV^-3]',
+        'fE1_T': 'E1 strength, one row per photon energy and one column per label in T [MeV^-3]',
+        'fM1': 'M1 photon strength function at zero temperature [MeV^-3]',
+        'fM1_T': 'M1 strength, one row per photon energy and one column per label in T [MeV^-3]',
+        'T': 'Column labels as printed. E1: excitation energy of the initial state, e.g. U=002MeV. '
+             'M1: T=0 and T>0',
     }
 
 

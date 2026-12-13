@@ -225,6 +225,15 @@ def _schema_fields(entry):
     return result
 
 
+# Meaning and unit of the column labels in the T field of photon strengths.
+_STRENGTH_COLUMNS = {
+    'gamma.d1m_e1': ('initial_excitation_energy', 'MeV'),
+    'gamma.d1m_m1': ('temperature_limit', None),
+    'gamma.smlo_e1': ('nuclear_temperature', 'MeV'),
+    'gamma.smlo_m1': ('temperature_limit', None),
+}
+
+
 def _schema(spec, dataset):
     entry = _ENTRY_TYPES.get(spec.parser) or getattr(spec.parser, 'entry', None)
     result = _schema_fields(entry)
@@ -241,7 +250,7 @@ def _partition_selectors(patterns):
     return [key for key in ('Z', 'A') if any(f'{{{key}:' in path for path in patterns)]
 
 
-def _axes(schema, present=None):
+def _axes(dataset, schema, present=None):
     blocks = [name for name in ('positive_parity', 'negative_parity')
               if name in schema and (present is None or name in present)]
     if blocks:
@@ -253,7 +262,8 @@ def _axes(schema, present=None):
     if 'U' in schema and (present is None or 'U' in present):
         result = {'energy': {'quantity': 'photon_energy', 'unit': 'MeV', 'fields': ['U']}}
         if 'T' in schema and (present is None or 'T' in present):
-            result['columns'] = {'fields': ['T']}
+            quantity, unit = _STRENGTH_COLUMNS[dataset]
+            result['columns'] = {'fields': ['T'], 'quantity': quantity, 'unit': unit}
         return result
     return {}
 
@@ -585,7 +595,7 @@ class RiplLibrary:
                all(row.get('slice_status') == 'empty_slice' for row in records) else {}),
             'next_offset': offset + limit if len(page) > limit else None,
             'units': _units(schema, present),
-            'axes': _axes(schema, present),
+            'axes': _axes(dataset, schema, present),
             'source': source,
             'citation': citation,
             'manifest': {
@@ -743,7 +753,7 @@ class RiplDataset:
 def _describe(name, spec):
     schema = _schema(spec, name)
     releases = [release for release in ('ripl3', 'ripl4') if spec.paths(release)]
-    axes = _axes(schema)
+    axes = _axes(name, schema)
     return {
         'dataset': name, 'key': spec.key,
         'aliases': [alias for alias, target in _ALIASES.items() if target == name],

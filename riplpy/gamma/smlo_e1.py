@@ -177,7 +177,7 @@ class Entry(_db.PacketEntry):
         'U': 'Photon-energy grid [MeV]',
         'fE1': 'Cold-nucleus (T=0) E1 photon strength function [MeV^-3]',
         'fE1_T': 'Per-temperature E1 strength rows (rows = U, cols = T) [MeV^-3]',
-        'T': 'Temperature column labels (T=0.0..2.0 MeV)',
+        'T': 'Column labels of fE1_T: nuclear temperature from T=0.0 to T=2.0, in MeV',
         'Er1': 'Energy of the first SMLO peak [MeV]',
         'Wr1': 'Width of the first SMLO peak [MeV]',
         'S1': 'Strength of the first SMLO peak [TRK units]',

@@ -431,6 +431,21 @@ def test_an_uncertainty_printed_as_nan_does_not_lose_the_fit(tmp_path, capsys):
     assert exp.load_slo(file_path=str(saved), errors=True).get_fits(Nuclide(Z=23, A=51))[0].dCSp2 is None
 
 
+@pytest.mark.parametrize('dataset, quantity, unit', [
+    ('gamma.d1m_e1', 'initial_excitation_energy', 'MeV'),
+    ('gamma.d1m_m1', 'temperature_limit', None),
+    ('gamma.smlo_e1', 'nuclear_temperature', 'MeV'),
+    ('gamma.smlo_m1', 'temperature_limit', None),
+])
+def test_strength_columns_are_described_per_dataset(libraries, dataset, quantity, unit):
+    """D1M E1 columns are excitation energies (U=002MeV), not temperatures,
+    and labels such as T>0 carry no unit."""
+    _, new = libraries
+    description = new.describe_dataset(dataset)
+    assert description['axes']['columns'] == {'fields': ['T'], 'quantity': quantity, 'unit': unit}
+    assert description['fields']['T']['unit'] is None
+
+
 def test_legacy_strength_reports_one_unit(libraries):
     old, _ = libraries
     assert old.describe_dataset('gamma.gsf')['fields']['fE1']['unit'] == 'mb/MeV'

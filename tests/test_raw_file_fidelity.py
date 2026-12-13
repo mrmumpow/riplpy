@@ -596,3 +596,11 @@ class TestPotentialCitations:
         assert index.unmatched_references(references) == []
         assert set(potentials.data) <= set(index.data)
         assert 'Delaroche' in references.get(index.get(2405).ref_num).citation
+
+    def test_loading_another_tree_does_not_keep_the_previous_index(self, tmp_path):
+        _write_pair(tmp_path / 'one', 'om-summary-2026', ('omp-index.txt', 'references'), 99)
+        (tmp_path / 'two').mkdir()
+        optical.load(directory=str(tmp_path / 'one'))
+        assert 2405 in optical.db.index.data
+        optical.load(directory=str(tmp_path / 'two'))
+        assert not hasattr(optical.db, 'index')

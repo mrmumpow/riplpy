@@ -81,38 +81,22 @@ def load(directory: str = None) -> None:
     from riplpy import config as riplpy_config
     from riplpy import logger
 
-    if directory is None:
-        directory = riplpy_config.get_path()
+    directory = riplpy_config.resolve_directory(directory)
 
-    # Load the index
-    try:
-        db.index = index.load(directory=directory)
-    except FileNotFoundError as exc:
-        logger.warning("optical: index file missing, skipping: %s", exc)
-
-    # Load the main OMP library
-    try:
-        db.potentials = omp.load(directory=directory)
-    except FileNotFoundError as exc:
-        logger.warning("optical: potential parameter file missing, skipping: %s", exc)
-
-    # Load deformations
-    try:
-        db.deformations = deformations.load(directory=directory)
-    except FileNotFoundError as exc:
-        logger.warning("optical: deformations file missing, skipping: %s", exc)
-
-    # Load references
-    try:
-        db.references = references.load(directory=directory)
-    except FileNotFoundError as exc:
-        logger.warning("optical: references file missing, skipping: %s", exc)
-
-    # Load the ROP2013 (Avrigeanu revised alpha ROP) table
-    try:
-        db.rop2013 = rop2013.load(directory=directory)
-    except FileNotFoundError as exc:
-        logger.warning("optical: ROP2013za.dat missing, skipping: %s", exc)
+    for name, module, description in (
+        ('index', index, 'index file'),
+        ('potentials', omp, 'potential parameter file'),
+        ('deformations', deformations, 'deformations file'),
+        ('references', references, 'references file'),
+        ('rop2013', rop2013, 'ROP2013za.dat'),  # Avrigeanu revised alpha ROP table
+    ):
+        # Drop what an earlier load() read, possibly from another installation.
+        if hasattr(db, name):
+            delattr(db, name)
+        try:
+            setattr(db, name, module.load(directory=directory))
+        except FileNotFoundError as exc:
+            logger.warning("optical: %s missing, skipping: %s", description, exc)
 
     if hasattr(db, 'index') and hasattr(db, 'references'):
         unmatched = db.index.unmatched_references(db.references)

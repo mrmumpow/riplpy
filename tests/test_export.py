@@ -294,3 +294,11 @@ def test_element_keys_are_exported_as_number_and_symbol(ripl_path, tmp_path):
     assert next(db.iter_records(flatten=True)) == {'element.Z': 11, 'element.symbol': 'Na', 'factor': 1.027}
     page = RiplLibrary.open(ripl_path).query('densities.egsm_norm', Z=11)
     assert page['records'] == [{'element': {'Z': 11, 'symbol': 'Na'}, 'factor': 1.027}]
+
+
+def test_empty_table_replaces_an_older_csv_file(tmp_path):
+    from riplpy.masses import ame20
+    path = tmp_path / 'table.csv'
+    path.write_text('from an earlier run\n')
+    ame20.Database().to_csv(path)
+    assert path.read_text() == ''

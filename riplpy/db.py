@@ -1128,6 +1128,7 @@ class Database:
             all_fits: Export every fit. Set False to export primary fits.
         """
         if not self.data:
+            open(fpath, 'w', encoding='utf-8').close()
             return
 
         def csv_rows():

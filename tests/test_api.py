@@ -1213,3 +1213,10 @@ def test_normalization_factor_is_found_by_nuclide(ripl_path, monkeypatch):
     with pytest.raises(NucleusNotFoundError):
         riplpy.get_level_density(2, 4, model='egsm_norm')
     assert riplpy.get_level_densities([(2, 4)], model='egsm_norm', skip_missing=True) == {}
+
+
+def test_batch_gdr_options_are_keywords():
+    """The other batch functions take (nuclei, model, skip_missing). A
+    positional second argument here would be read as skip_missing."""
+    with pytest.raises(TypeError):
+        riplpy.get_gdrs([(82, 208)], 'exp_smlo')

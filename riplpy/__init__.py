@@ -1291,7 +1291,7 @@ def get_level_densities(nuclei: list, model: str = 'egsm', skip_missing: bool = 
     return result
 
 
-def get_gdrs(nuclei: list, skip_missing: bool = False, model: str = 'auto') -> dict:
+def get_gdrs(nuclei: list, *, model: str = 'auto', skip_missing: bool = False) -> dict:
     """Get Giant Dipole Resonance (GDR) parameters for multiple nuclei.
 
     Args:

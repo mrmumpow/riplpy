@@ -971,7 +971,16 @@ def get_level_density(Z_or_nuclide, A: int = None, model: str = 'egsm') -> objec
         raise NucleusNotFoundError(
             f"Level density model '{model}' database not loaded (data file missing)"
         )
-    return db.get(n)
+    return db.get(_level_density_key(n, model))
+
+
+def _level_density_key(n, model: str) -> object:
+    """Return the lookup key of a level-density model for a nuclide.
+
+    The EGSM normalization table holds one factor per element, so it is keyed
+    by element. Every other model is keyed by nuclide.
+    """
+    return collections.Element(Z=n.Z) if model == 'egsm_norm' else n
 
 
 def _gdr_database(model: str):
@@ -1272,7 +1281,7 @@ def get_level_densities(nuclei: list, model: str = 'egsm', skip_missing: bool = 
 
     for n in nuclide_list:
         try:
-            result[n] = db.get(n)
+            result[n] = db.get(_level_density_key(n, model))
         except KeyError:
             # NucleusNotFoundError subclasses KeyError; a few Database
             # subclasses still raise the plain KeyError.

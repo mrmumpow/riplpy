@@ -107,6 +107,9 @@ for Z in (20, 26, 50, 82):
         print(f"{norm.symbol} (Z={norm.Z}): normalization factor = {norm.factor:.3f}")
     except KeyError:
         print(f"Z={Z}: no normalization factor")
+
+# The top-level function accepts a nuclide and looks up its element.
+print(riplpy.get_level_density('Fe-57', model='egsm_norm').factor)
 ```
 
 ### Compare EGSM Across an Isotopic Chain

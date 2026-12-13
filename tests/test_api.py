@@ -1198,3 +1198,18 @@ class TestGdrModels:
         """Models.Gdr values are accepted as model names."""
         from riplpy import Models
         assert riplpy.get_gdr(82, 208, model=Models.Gdr.SMLO).E1 == pytest.approx(13.34)
+
+
+def test_normalization_factor_is_found_by_nuclide(ripl_path, monkeypatch):
+    """The EGSM normalization table has one factor per element."""
+    from riplpy.exceptions import NucleusNotFoundError
+
+    db = riplpy.densities.egsm_norm.load(directory=ripl_path)
+    monkeypatch.setattr(riplpy.densities.db, 'egsm_norm', db, raising=False)
+    iron = riplpy.get_level_density('Fe-57', model='egsm_norm')
+    assert (iron.Z, iron.factor) == (26, db.get(riplpy.Element(Z=26)).factor)
+    found = riplpy.get_level_densities(['Fe-57', 'Fe-58'], model='egsm_norm')
+    assert [entry is iron for entry in found.values()] == [True, True]
+    with pytest.raises(NucleusNotFoundError):
+        riplpy.get_level_density(2, 4, model='egsm_norm')
+    assert riplpy.get_level_densities([(2, 4)], model='egsm_norm', skip_missing=True) == {}

@@ -99,8 +99,6 @@ Regenerate exports that used any of these tables.
 - **Element files.** A level or level-density table with several elements cannot be
   saved as `z026.dat`, the name of the file for one element. Reopening such a folder
   listed the nuclides of the other elements twice.
-- **Failed saves.** When an entry cannot be written, `save()` raises the error and
-  leaves an existing file unchanged instead of cutting it off.
 - **Edited tables.** `set()`, `insert()`, `remove()` and `clear()` also change the
   stored fits of the experimental GDR and RIPL-3 resonance tables, so that exports and
   `save()` use the new values. Loading a GDR file again replaces the fits.
@@ -135,6 +133,12 @@ Regenerate exports that used any of these tables.
 
 ### Files
 
+- **Saving never damages an existing file.** `save()`, `to_csv()`, `to_json()` and
+  `write_config_file()` write to a temporary file in the same folder, which takes
+  the place of the old file only when all of it is on the disk. A full disk used
+  to leave a shortened file, and an entry that cannot be written an incomplete one.
+  Saving over a write-protected file raises an error. If the program is killed
+  during a save, a file that ends in `.tmp` stays behind and can be deleted.
 - Unpacked gamma archives are cached under the checksum of the archive. Two RIPL
   installations no longer share one cache entry. Folders left in the cache by
   earlier versions are not used and can be deleted.

@@ -6,8 +6,9 @@ Python 3.10+ is expected to run this code properly.
 """
 
 # OS
-import io as _io
+import errno as _errno
 import os as _os
+import shutil as _shutil
 
 # CSV
 import csv as _csv
@@ -20,9 +21,10 @@ from math import isfinite as _isfinite
 
 # Mapping and lock for tables read one element at a time
 from collections.abc import MutableMapping as _MutableMapping
-from contextlib import contextmanager as _contextmanager
+from contextlib import contextmanager as _contextmanager, suppress as _suppress
 from numbers import Integral as _Integral, Real as _Real
 from threading import RLock as _RLock
+from uuid import uuid4 as _uuid4
 
 # Dataclasses
 from dataclasses import dataclass as _dataclass, fields as _fields, is_dataclass as _is_dataclass
@@ -81,15 +83,39 @@ def table_lines(fp) -> list[str]:
 
 
 @_contextmanager
-def open_output(fpath: str):
-    """Open a text file that is written only when the whole table could be formatted.
+def open_output(fpath: str, newline: str | None = None):
+    """Open a text file for writing without putting an existing file at risk.
 
-    An entry that cannot be written raises an error and leaves an existing file as it was.
+    The text goes to a temporary file in the same folder. It takes the place of an
+    existing file only after all of it has reached the disk. If an entry cannot be
+    written, the disk is full or the program is interrupted, the existing file stays
+    as it was.
     """
-    text = _io.StringIO()
-    yield text
-    with open(fpath, 'w', encoding='utf-8') as fp:
-        fp.write(text.getvalue())
+    target = _os.path.realpath(fpath)
+    existing = _os.path.exists(target)
+    if existing and not _os.path.isfile(target):
+        # A device such as /dev/stdout holds no data. A folder raises an error here.
+        with open(fpath, 'w', encoding='utf-8', newline=newline) as fp:
+            yield fp
+        return
+    if existing and not _os.access(target, _os.W_OK):
+        raise PermissionError(_errno.EACCES, _os.strerror(_errno.EACCES), str(fpath))
+    if not _os.path.isdir(_os.path.dirname(target)):
+        raise FileNotFoundError(_errno.ENOENT, _os.strerror(_errno.ENOENT), str(fpath))
+
+    temporary = f'{target}.{_uuid4().hex}.tmp'
+    try:
+        with open(temporary, 'x', encoding='utf-8', newline=newline) as fp:
+            yield fp
+            fp.flush()
+            _os.fsync(fp.fileno())
+        if existing:
+            _shutil.copymode(target, temporary)
+        _os.replace(temporary, target)
+    except BaseException:
+        with _suppress(FileNotFoundError):
+            _os.unlink(temporary)
+        raise
 
 
 def warn_unreadable_rows(fpath: str, count: int) -> None:
@@ -1197,8 +1223,8 @@ class Database:
             all_fits: Export every fit. Set False to export primary fits.
         """
         if not self.data:
-            open(fpath, 'w', encoding='utf-8').close()
-            return
+            with open_output(fpath):
+                return
 
         def csv_rows():
             for mapping in self._iter_export_rows(all_fits):
@@ -1221,7 +1247,7 @@ class Database:
         sorted_cols.extend(sorted(all_columns))
 
         # Write CSV
-        with open(fpath, 'w', newline='', encoding='utf-8') as fp:
+        with open_output(fpath, newline='') as fp:
             writer = _csv.DictWriter(fp, fieldnames=sorted_cols, extrasaction='ignore')
             writer.writeheader()
             for row in csv_rows():
@@ -1236,11 +1262,11 @@ class Database:
             all_fits: Export every fit. Set False to export primary fits.
         """
         if not self.data:
-            with open(fpath, 'w', encoding='utf-8') as fp:
+            with open_output(fpath) as fp:
                 _json.dump([], fp)
             return
 
-        with open(fpath, 'w', encoding='utf-8') as fp:
+        with open_output(fpath) as fp:
             fp.write('[')
             first = True
             for entry in self.iter_records(all_fits=all_fits):

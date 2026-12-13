@@ -178,3 +178,11 @@ def test_a_file_of_one_element_does_not_take_another(module, folder, name, ripl_
     with pytest.warns(UserWarning, match='other elements'):
         assert {n.Z for n in damaged.data} == {26}
     assert all(n in damaged for n in damaged.data)
+
+
+def test_temporary_file_of_a_killed_save_is_not_read(tree):
+    """It stays beside the table when the process is killed during save()."""
+    folder = tree / 'densities' / 'total' / 'bsk14-comb'
+    (folder / 'z026.tab.0123456789abcdef.tmp').write_text('half a ta')
+    db = bsk14_comb.load_all(str(tree))
+    assert len([n for n in db.data if n.Z == 26]) == len(bsk14_comb.load_element(26, str(tree)).data)

@@ -25,6 +25,7 @@ import sys
 
 import riplpy
 from riplpy import Nuclide
+from riplpy.db import open_output
 
 OUT_JSON = os.path.join(os.path.dirname(__file__), os.pardir, 'SCHEMA.json')
 OUT_MD = os.path.join(os.path.dirname(__file__), os.pardir, 'CATALOG.md')
@@ -137,7 +138,7 @@ def main() -> int:
             if entry is None:
                 catalog[section][db_name]['status'] = 'no data in this release'
 
-    with open(OUT_JSON, 'w') as fp:
+    with open_output(OUT_JSON) as fp:
         json.dump(catalog, fp, indent=2, sort_keys=True)
 
     lines = [
@@ -178,7 +179,7 @@ def main() -> int:
                 lines.append("_(no field metadata)_")
             lines.append("")
 
-    with open(OUT_MD, 'w') as fp:
+    with open_output(OUT_MD) as fp:
         fp.write("\n".join(lines))
 
     print(f"Wrote {OUT_JSON} and {OUT_MD}")

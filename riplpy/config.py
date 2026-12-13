@@ -288,9 +288,11 @@ def write_config_file(path: str) -> None:
     if not os.path.isdir(path):
         raise ValueError(f"Path does not exist or is not a directory: {path}")
 
-    with open(_CONFIG_FILE, 'w', encoding='utf-8') as f:
-        f.write(f"# RIPLpy configuration file\n")
-        f.write(f"# Generated automatically\n")
+    from riplpy.db import open_output
+
+    with open_output(_CONFIG_FILE) as f:
+        f.write("# RIPLpy configuration file\n")
+        f.write("# Generated automatically\n")
         f.write(f"RIPL_PATH = {path}\n")
 
 

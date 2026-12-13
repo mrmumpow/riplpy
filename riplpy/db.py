@@ -16,6 +16,7 @@ import re as _re
 # JSON
 import json as _json
 import warnings as _warnings
+from math import isfinite as _isfinite
 
 # Mapping and lock for tables read one element at a time
 from collections.abc import MutableMapping as _MutableMapping
@@ -34,6 +35,19 @@ from riplpy.collections import Element, NucleusBase, Nuclide as _Nuclide
 from riplpy.exceptions import NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError
 
 __all__ = ('DatabaseEntry', 'NuclideDatabaseEntry', 'PacketEntry', 'Database', 'NuclideDatabase', 'ElementDatabase', '_DbAccessor', 'load')
+
+
+def read_number(text: str, kind: type = float):
+    """Read one field of a fixed-width table. Text that is not a number raises ValueError.
+
+    A blank field gives None, and so do NaN and the asterisks that Fortran prints
+    for a number that does not fit. RIPL-4 has one of each among its dipole resonances.
+    """
+    text = text.strip()
+    if not text.strip('*'):
+        return None
+    value = kind(text)
+    return value if _isfinite(value) else None
 
 
 def read_density_row(line: str, spins: int) -> list[float] | None:
@@ -83,6 +97,17 @@ def warn_unreadable_rows(fpath: str, count: int) -> None:
     if count:
         _warnings.warn(f"{count} row{'s' if count > 1 else ''} of {fpath} could not be read and "
                        "are left out. Compare the file with the RIPL original.", UserWarning, stacklevel=2)
+
+
+def warn_unreadable_file(fpath: str, error: Exception) -> None:
+    """Warn that a data file was left out."""
+    _warnings.warn(f"{fpath} could not be read and is left out: {error}", UserWarning, stacklevel=2)
+
+
+def warn_cut_text(fpath: str, lines: list[str]) -> None:
+    """Warn that a file with free text, where no row length is known, was cut off."""
+    if lines and not lines[-1].endswith('\n'):
+        _warnings.warn(f"{fpath} ends inside a line, so it may be incomplete", UserWarning, stacklevel=3)
 
 
 def table_symbol(nucleus) -> str:

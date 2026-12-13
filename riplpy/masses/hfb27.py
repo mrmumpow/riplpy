@@ -26,9 +26,6 @@ from typing import ClassVar as _ClassVar
 # Functools
 from functools import partial as _partial
 
-# Logging
-import logging as _logging
-
 # Fortran format
 import fortranformat as _ff
 
@@ -37,9 +34,6 @@ import riplpy.config as _config
 import riplpy.collections as _c
 import riplpy.db as _db
 from . import core as _core
-
-# Module logger
-_logger = _logging.getLogger(__name__)
 
 # ========================
 
@@ -68,6 +62,7 @@ UNREPORTED_STRUCTURE = (-99.999, -99.999, 0.0)
 def read_ascii_file(fpath: str) -> dict:
     """Read data from an ASCII file and return a dictionary."""
     data_dict = {}
+    unreadable = 0
 
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
         for line in _db.table_lines(fp):
@@ -92,8 +87,9 @@ def read_ascii_file(fpath: str) -> dict:
                     'Rch': structure[2],
                 }
                 data_dict[n] = package
-            except Exception as e:
-                _logger.warning("Failed to parse line: %s. Error: %s", line.strip(), e)
+            except (ValueError, TypeError):
+                unreadable += 1
+    _db.warn_unreadable_rows(fpath, unreadable)
     return data_dict
 
 

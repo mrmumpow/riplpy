@@ -31,7 +31,7 @@ import pytest
 import riplpy.masses as masses
 import riplpy.densities as densities
 from riplpy.collections import Nuclide
-from riplpy import optical, resonances
+from riplpy import levels, optical, resonances
 from riplpy.fission import empire
 from riplpy.optical import coupled_channel
 
@@ -661,3 +661,62 @@ class TestMassTablePlaceholders:
         assert min(e.beta20 for e in hfb27 if e.beta20 is not None) > -1
         assert min(e.Rch for e in hfb27 if e.Rch is not None) > 2
         assert all(e.Esh is None for e in masses.ws4.load(directory=ripl_path).data.values())
+
+
+# ---------------------------------------------------------------------------
+# Inserting a discrete level
+# ---------------------------------------------------------------------------
+
+class TestInsertLevel:
+
+    @pytest.fixture
+    def db(self):
+        level, gamma = levels.core.DiscreteLevelInfo, levels.core.DiscreteGamma
+        db = levels.discrete.Database()
+        n = Nuclide(Z=26, A=56)
+        db.data[n] = levels.discrete.LevelEntry(
+            n, [level(energy=e, spin=0.0, parity=1, jflag='', unc='', jpistr='') for e in (0.0, 0.8468, 2.0851)],
+            {2: [gamma(1, 0.8468, 1.0, 1.0, 0.0)], 3: [gamma(2, 1.2383, 1.0, 1.0, 0.0)]},
+            [3, 2, 11.2, 10.2])
+        return db
+
+    @staticmethod
+    def _transitions(entry):
+        return {(entry.levels[source - 1].energy, entry.levels[g.to_level_index].energy): g.energy
+                for source, gammas in entry.gammas.items() for g in gammas}
+
+    @pytest.mark.parametrize('energy, position', [(0.5, 1), (1.5, 2), (2.0, 2), (3.0, 3)])
+    def test_gamma_rays_stay_with_their_levels(self, db, tmp_path, energy, position):
+        n = Nuclide(Z=26, A=56)
+        before = self._transitions(db.data[n])
+        new = levels.core.DiscreteLevelInfo(energy=energy, spin=2.0, parity=1, jflag='', unc='', jpistr='')
+        db.insert_level(n, new)
+
+        entry = db.data[n]
+        assert entry.levels[position] is new
+        assert entry.level_energies == sorted(entry.level_energies)
+        assert self._transitions(entry) == before
+        # The completeness limits are level numbers and follow their levels.
+        assert entry.extras[:2] == [3 + (position < 3), 2 + (position < 2)]
+
+        saved = tmp_path / 'z026.dat'
+        db.save(str(saved))
+        again = levels.discrete.Database()
+        again.load(str(saved))
+        assert self._transitions(again.data[n]) == before
+
+    def test_a_level_at_a_known_energy_is_replaced(self, db):
+        n = Nuclide(Z=26, A=56)
+        new = levels.core.DiscreteLevelInfo(energy=0.8468, spin=2.0, parity=1)
+        db.insert_level(n, new)
+        assert db.data[n].levels[1] is new and db.data[n].num_levels == 3
+
+    def test_a_new_nuclide_can_be_saved_and_read(self, db, tmp_path):
+        n = Nuclide(Z=26, A=80)
+        db.insert_level(n, levels.core.DiscreteLevelInfo(
+            energy=0.0, spin=0.0, parity=1, jflag='', unc='', jpistr='0+'))
+        saved = tmp_path / 'z026.dat'
+        db.save(str(saved))
+        again = levels.discrete.Database()
+        again.load(str(saved))
+        assert again.data[n].level_energies == [0.0]

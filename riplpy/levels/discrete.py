@@ -8,6 +8,7 @@ import os as _os
 from collections import defaultdict as _defaultdict
 from dataclasses import dataclass as _dataclass
 from dataclasses import field as _field
+from dataclasses import replace as _replace
 
 # Typing
 from typing import ClassVar as _ClassVar
@@ -408,25 +409,37 @@ class Database(_db.NuclideDatabase):
         return lst
 
     def insert_level(self, n: _c.Nuclide, new_level: _core.DiscreteLevelInfo) -> None:
-        """Insert a new level into the database for the provided nuclide. """
-        # Check if nucleus is already in the database
-        if n in self.data.keys():
-            # Nucleus is in the database
-            # Grab existing energies
-            energies = [x.energy for x in self.levels(n)]
-            # Check if the level is already in the database via the energy of the level
-            new_energy = new_level.energy
-            if new_level.energy in energies:
-                # Replace the existing level with the new level
-                i = energies.index(new_energy)
-                self.data[n].levels[i] = new_level
-            else:
-                # Find the nearest energy level and insert there
-                i = min(range(len(energies)), key=lambda x: abs(new_level.energy - energies[x]))
-                self.data[n].levels.insert(i, new_level)
-        else:
-            # We can easily add since the nucleus is not in the database
-            self.data[n] = LevelEntry(n, new_level, [])
+        """Insert a level in energy order, or replace the level at the same energy.
+
+        Gamma transitions and the two completeness limits in ``extras`` refer to
+        levels by one-based number. They are renumbered so that each keeps
+        pointing at the level it described before the insertion.
+        """
+        if n not in self.data:
+            self.data[n] = LevelEntry(n, [new_level], {}, [None] * 4)
+            return
+
+        entry = self.data[n]
+        if new_level.energy in entry.level_energies:
+            entry.levels[entry.level_energies.index(new_level.energy)] = new_level
+            return
+
+        position = next((i for i, energy in enumerate(entry.level_energies)
+                         if energy > new_level.energy), entry.num_levels)
+        entry.levels.insert(position, new_level)
+
+        def renumber(level_number):
+            if level_number is None or level_number <= position:
+                return level_number
+            return level_number + 1
+
+        entry.gammas = _defaultdict(list, {
+            renumber(source): [_replace(gamma, to_level_number=renumber(gamma.to_level_number))
+                               for gamma in gammas]
+            for source, gammas in entry.gammas.items()
+        })
+        # Nmax and Nc come first, followed by two separation energies.
+        entry.extras = [*map(renumber, entry.extras[:2]), *entry.extras[2:]]
 
 
 def load_all(directory: str) -> Database:

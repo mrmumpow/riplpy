@@ -62,7 +62,10 @@ local_data_dir = _os.path.join("gamma", "gamma-strength-micro")
 
 # ========================
 
-FILE_HEADER = "  U[MeV]  fE1[mb/MeV]\n"
+LEGACY_UNIT = 'mb/MeV'  # RIPL-3 gamma-strength-micro
+D1M_UNIT = 'MeV^-3'     # RIPL-4 D1M+QRPA tables used in its place
+
+FILE_HEADER = f"  U[MeV]  fE1[{LEGACY_UNIT}]\n"
 FORTRAN_FORMAT = '(f9.3,e12.3)'
 reader   = _ff.FortranRecordReader(FORTRAN_FORMAT)
 writer   = _ff.FortranRecordWriter(FORTRAN_FORMAT)
@@ -94,11 +97,13 @@ def read_ascii_file(fpath: str) -> dict:
                 Z = int(parts[1])
                 A = int(parts[3])
                 current_nuclide = _c.Nuclide(z=Z, a=A)
-                package = {'U': [], 'fE1': []}
+                package = {'U': [], 'fE1': [], 'fE1_unit': LEGACY_UNIT}
                 continue
 
             # Skip header line
             if "U[MeV]" in line or "fE1" in line:
+                if package is not None and f'[{D1M_UNIT}]' in line:
+                    package['fE1_unit'] = D1M_UNIT
                 continue
 
             # Parse data line
@@ -136,12 +141,13 @@ def write_ascii_file(fpath: str, data: dict, n: _c.Nuclide = None) -> None:
         for nuclide, entry in entries:
             # Write nucleus header
             fp.write(f" Z=  {nuclide.Z:2d} A=  {nuclide.A:2d} {nuclide.element_symbol}\n")
-            # Write column header
-            fp.write(FILE_HEADER)
-            # Write data
             energies, strengths = (entry.U, entry.fE1) if hasattr(entry, 'U') else (
                 entry['U'], entry['fE1']
             )
+            unit = (entry.get('fE1_unit') if isinstance(entry, dict)
+                    else getattr(entry, 'fE1_unit', None)) or LEGACY_UNIT
+            # Write column header
+            fp.write(FILE_HEADER.replace(LEGACY_UNIT, unit))
             for u, fE1 in zip(energies, strengths):
                 # Use a normalized mantissa as in the source (1.484E-05).
                 # Fortran E output starts with 0 and keeps one fewer digit.
@@ -160,7 +166,8 @@ class PacketEntry(_db.PacketEntry):
 
     _field_info = {
         'U': 'Photon-energy grid [MeV]',
-        'fE1': 'E1 strength column [mb/MeV for legacy gamma-strength-micro files; MeV^-3 for the D1M+QRPA fallback]',
+        'fE1': 'E1 strength in the unit given by fE1_unit',
+        'fE1_unit': 'mb/MeV for RIPL-3 gamma-strength-micro files, MeV^-3 for the RIPL-4 D1M+QRPA tables',
     }
 
 
@@ -228,7 +235,8 @@ class Database(_db.Database):
                 continue
             for n, pkt in pkts.items():
                 # Keep only the schema the legacy GSF database exposed
-                self.data[n] = PacketEntry({'U': pkt['U'], 'fE1': pkt['fE1']})
+                self.data[n] = PacketEntry(
+                    {'U': pkt['U'], 'fE1': pkt['fE1'], 'fE1_unit': D1M_UNIT})
 
     def save(self, fpath: str, entry: _c.Nuclide = None) -> None:
         """Save entries to a file.
@@ -306,5 +314,5 @@ def load_nucleus(n: _c.Nuclide, directory: str = None) -> Database:
         return d
     pkts = _d1m.read_ascii_file(d1m_file)
     if n in pkts:
-        d.data[n] = PacketEntry({'U': pkts[n]['U'], 'fE1': pkts[n]['fE1']})
+        d.data[n] = PacketEntry({'U': pkts[n]['U'], 'fE1': pkts[n]['fE1'], 'fE1_unit': D1M_UNIT})
     return d

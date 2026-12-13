@@ -382,7 +382,9 @@ exp_only.to_csv('slo_exp_only.csv')
 fe = gamma.d1m.load_element(Z=26, multipolarity='e1')
 fe.to_dataframe().to_csv('d1m_fe_e1.csv', index=False)   # U / fE1 / fE1_T
 
-# The legacy GSF database can also lay itself out on disk as RIPL did:
+# The legacy GSF database can also lay itself out on disk as RIPL did.
+# The header of each file gives the unit: mb/MeV for the RIPL-3 tables and
+# MeV^-3 when the values come from D1M (RIPL-4). See entry.fE1_unit.
 gamma.load(riplpy.get_path(), include_heavy=True)
 gamma.db.gsf.save_all('out/gsf_by_Z')                    # per-element files
 gamma.db.gsf.save_entries_by_Z('out/gsf_by_nuc')         # per-nucleus files

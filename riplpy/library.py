@@ -232,6 +232,8 @@ def _schema(spec, dataset):
         other_strength = 'fM1' if dataset == 'gamma.d1m_e1' else 'fE1'
         result.pop(other_strength, None)
         result.pop(f'{other_strength}_T', None)
+    elif spec.parser is gamma.gsf.Database:
+        result['fE1']['unit'] = gamma.gsf.LEGACY_UNIT  # This dataset is RIPL-3 only.
     return result
 
 

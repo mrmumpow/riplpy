@@ -429,3 +429,8 @@ def test_an_uncertainty_printed_as_nan_does_not_lose_the_fit(tmp_path, capsys):
     saved = tmp_path / 'saved.dat'
     exp.load_slo(file_path=str(source), errors=True).save(str(saved))
     assert exp.load_slo(file_path=str(saved), errors=True).get_fits(Nuclide(Z=23, A=51))[0].dCSp2 is None
+
+
+def test_legacy_strength_reports_one_unit(libraries):
+    old, _ = libraries
+    assert old.describe_dataset('gamma.gsf')['fields']['fE1']['unit'] == 'mb/MeV'

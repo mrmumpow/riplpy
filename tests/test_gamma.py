@@ -23,6 +23,30 @@ def test_legacy_strength_writer_preserves_source_significant_digits(tmp_path):
     assert gamma.gsf.read_ascii_file(str(saved)) == gamma.gsf.read_ascii_file(str(source))
 
 
+def test_saved_strength_states_the_unit_of_its_values(tmp_path):
+    """The D1M tables are in MeV^-3, the RIPL-3 tables in mb/MeV."""
+    table = tmp_path / 'ripl4/gamma/d1m/z026_e1'
+    table.parent.mkdir(parents=True)
+    table.write_text(' Z=  26 A=  56 E1 PSF in MeV-3\n    E[MeV]   U=000MeV\n     1.000   2.000E-08\n')
+    db = gamma.gsf.load_all(directory=str(tmp_path / 'ripl4'))
+    iron = Nuclide(Z=26, A=56)
+    assert db.data[iron]['fE1_unit'] == 'MeV^-3'
+
+    saved = tmp_path / 'saved.dat'
+    db.filter(lambda entry: True).save(str(saved))
+    assert 'fE1[MeV^-3]' in saved.read_text()
+    again = gamma.gsf.Database()
+    again.load(str(saved))
+    assert (again.data[iron]['fE1'], again.data[iron]['fE1_unit']) == ([2e-8], 'MeV^-3')
+
+    legacy = tmp_path / 'z008.dat'
+    legacy.write_text(' Z=   8 A=  17 O\n  U[MeV]  fE1[mb/MeV]\n    0.200   1.484E-05\n')
+    old = gamma.gsf.Database()
+    old.load(str(legacy))
+    old.save(str(saved))
+    assert 'fE1[mb/MeV]' in saved.read_text()
+
+
 @pytest.mark.parametrize('load', [gamma.exp.load_slo, gamma.exp.load_mlo])
 def test_compact_ripl3_gdr_retains_repeated_fits_and_uncertainties(tmp_path, load):
     source = tmp_path / 'compact.dat'

@@ -34,6 +34,8 @@ _ROW_FIELDS = (
 _UNITS = {name: 'MeV' for name in _ROW_FIELDS[4:] if not name.endswith('_status')}
 _OUTPUTS = {'README.md', 'manifest.json', 'comparison.csv', 'comparison.parquet', 'residuals.png'}
 
+_REPRODUCED = _OUTPUTS - {'residuals.png'}
+
 
 def _digest(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
@@ -50,6 +52,33 @@ def _file_digest(path):
 
 def _write_json(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n', encoding='utf-8')
+
+
+def _parquet_schema(pa, manifest_sha256):
+    return pa.schema([
+        (name, pa.int64() if name in ('Z', 'A', 'm') else
+         pa.string() if name == 'element' or name.endswith('_status') else pa.float64())
+        for name in _ROW_FIELDS
+    ], metadata={
+        b'riplpy.units': json.dumps(_UNITS, sort_keys=True).encode(),
+        b'riplpy.manifest.sha256': manifest_sha256.encode(),
+    })
+
+
+def _check_parquet(path, rows, manifest_sha256):
+    """Compare every column, unit and row of the saved table with ``rows``."""
+    try:
+        import pyarrow as pa
+        from pyarrow import parquet
+    except ImportError as exc:
+        raise QueryError('missing_dependency', 'Install riplpy[analysis] to verify comparison.parquet.') from exc
+    try:
+        table = parquet.read_table(path)
+    except (OSError, pa.ArrowException) as exc:
+        raise QueryError('invalid_bundle', 'Could not read comparison.parquet.') from exc
+    expected = pa.Table.from_pylist(rows, schema=_parquet_schema(pa, manifest_sha256))
+    if not table.equals(expected, check_metadata=True):
+        raise QueryError('result_changed', 'comparison.parquet differs from the rows reconstructed from the sources.')
 
 
 def _csv_bytes(rows):
@@ -199,14 +228,7 @@ class AnalysisResult:
                 staged.mkdir()
                 _write_json(staged / 'manifest.json', manifest)
                 (staged / 'comparison.csv').write_bytes(_csv_bytes(self.rows))
-                schema = pa.schema([
-                    (name, pa.int64() if name in ('Z', 'A', 'm') else
-                     pa.string() if name == 'element' or name.endswith('_status') else pa.float64())
-                    for name in _ROW_FIELDS
-                ], metadata={
-                    b'riplpy.units': json.dumps(_UNITS, sort_keys=True).encode(),
-                    b'riplpy.manifest.sha256': _file_digest(staged / 'manifest.json').encode(),
-                })
+                schema = _parquet_schema(pa, _file_digest(staged / 'manifest.json'))
                 parquet.write_table(pa.Table.from_pylist(self.rows, schema=schema), staged / 'comparison.parquet')
                 figure = Figure(figsize=(8.8, 4.2), layout='constrained')
                 FigureCanvasAgg(figure)
@@ -322,9 +344,15 @@ class AnalysisBundle:
         return value
 
     def verify(self, sources):
-        """Verify the artifacts and reproduce the logical rows against source installations.
+        """Rebuild the comparison from the sources and check the saved files against it.
 
         Supply RiplLibrary objects or paths keyed by release or input role.
+
+        The manifest, both tables and the summary are compared with the
+        reconstruction; the result lists them under ``reproduced``. The figure
+        and the optional RO-Crate file can only be compared with the checksums
+        in ``bundle.json`` and are listed under ``checksum_only``. Reading the
+        Parquet table needs ``riplpy[analysis]``.
         """
         index = self._load_json('bundle.json').get('artifacts')
         if not isinstance(index, dict) or set(index) not in (_OUTPUTS, _OUTPUTS | {'ro-crate-metadata.json'}):
@@ -342,10 +370,9 @@ class AnalysisBundle:
         manifest = self._load_json('manifest.json')
         if manifest.get('reader_version') != __version__:
             raise QueryError('reader_mismatch', f"Use RIPLpy {manifest.get('reader_version')} to verify this bundle.")
-        return self._verify_rows(manifest, sources, index)
+        return self._verify_contents(manifest, sources, index)
 
-    @staticmethod
-    def _verify_rows(manifest, sources, artifacts):
+    def _verify_contents(self, manifest, sources, artifacts):
         try:
             recipe, traces = manifest['recipe'], manifest['inputs']
             specs = recipe['inputs']
@@ -374,10 +401,17 @@ class AnalysisBundle:
             if (_digest(rows) != manifest['rows_sha256']
                     or sha256(_csv_bytes(rows)).hexdigest() != artifacts['comparison.csv']):
                 raise QueryError('result_changed', 'The reconstructed rows differ from the saved result.')
+            result = AnalysisResult(recipe, traces, rows)
+            if any(manifest.get(name) != value for name, value in result.as_dict().items() if name != 'rows'):
+                raise QueryError('result_changed', 'The manifest summary or units differ from the saved result.')
+            _check_parquet(self.path / 'comparison.parquet', rows, artifacts['manifest.json'])
+            if (self.path / 'README.md').read_text(encoding='utf-8') != result._readme():
+                raise QueryError('result_changed', 'README.md differs from the summary of the reconstructed rows.')
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             raise QueryError('invalid_bundle', 'The bundle manifest has invalid fields.') from exc
         return {'verified_artifacts': len(artifacts), 'verified_rows': len(rows),
-                'rows_sha256': manifest['rows_sha256']}
+                'rows_sha256': manifest['rows_sha256'],
+                'reproduced': sorted(_REPRODUCED), 'checksum_only': sorted(set(artifacts) - _REPRODUCED)}
 
 
 def _ro_crate(artifacts):

@@ -132,8 +132,11 @@ AnalysisBundle('germanium').verify({'ripl3': r3, 'ripl4': r4})
 The directory contains CSV and Parquet tables, a residual figure, a summary,
 and a manifest with the pinned query inputs, citations, and logical row
 checksum. A separate index verifies the artifact files. You can view the
-outputs offline. Verification checks artifact checksums and reconstructs the
-table using the original RIPL source bytes and recorded reader version.
+outputs offline. Verification repeats the analysis from the RIPL sources and
+compares the manifest, CSV and Parquet tables, and summary with the result. The
+figure and the optional provenance metadata are compared with their stored
+checksums only. The report lists both groups as `reproduced` and
+`checksum_only`.
 `--ro-crate` adds interoperable provenance metadata.
 
 ## Agent integrations

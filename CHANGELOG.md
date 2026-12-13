@@ -21,3 +21,77 @@
   the convenience getters. Ambiguous positional arguments and fractional
   proton or mass numbers raise an error. Reloading a partial installation
   no longer leaves tables from the previous installation accessible.
+
+### Results that change
+
+Regenerate exports that used any of these tables.
+
+- **D1M strength functions.** In RIPLpy 0.6.6, `gamma.gsf.load_all()` (also run by
+  `gamma.load(include_heavy=True)`) read the D1M E1 and M1 files into the same
+  `fE1` field, and the file read last won. For Fe-56 the first value could be
+  4.305e-13 MeV^-3 (M1) instead of 2.59e-12 MeV^-3 (E1). It now reads E1 only.
+  `gamma.d1m.load_element(..., multipolarity='m1')` also returned M1 strength as
+  `fE1`; the fields are now `fM1` and `fM1_T`.
+- **Unreported values.** The previous 1.0 candidate read dashes in the RIPL-3
+  p-wave resonance table as 0.0. The spacings of Tc-99, Nd-146 and Nd-148 are now
+  `None`. The RIPL-4 table of SLO fits with uncertainties prints one V-51
+  uncertainty as `NaN`. It is now `None`, and queries and JSON Lines exports of
+  that table no longer fail.
+- **Mass-table placeholders.** `Rch` is `None` in the 2217 D1M rows that print
+  9.999. The deformations and radius are `None` in 196 HFB-27 rows that print
+  -99.999 and 0.000. `Esh` is `None` in the RIPL-4 WS4 table, whose column
+  repeats the binding energy with opposite sign. `Esh_column` holds the number
+  as printed. Saving a table writes the original numbers back.
+- **Optical deformations.** Rows for the same nuclide, level and multipole are
+  kept. Earlier versions returned 1423 of the 1643 rows in the RIPL-4 table.
+  `get_deformations()` and `deformations.get_all()` return every row.
+  `get_deformation()` still returns the first row in the file.
+- **Optical references.** The index and the reference list are read from
+  `optical/om-summary-2026/`. The pair used before gave a wrong author for 467 of
+  581 index entries. `optical.load()` warns if a tree has only the older pair.
+- **Optical potentials.** Level columns of the rigid-soft and soft-deformed
+  coupled-channel potentials are read in the documented order. Earlier versions
+  misread 135 of 221 levels. `fermi_energy` is `None` when the source gives it as
+  a function of mass; use `fermi_energy_at(A)`. A potential that cannot be read
+  is reported in a warning.
+- **SMLO E1 strength.** The second resonance in the file header is available as
+  `Er2`, `Wr2` and `S2`.
+- **Density lookups.** `get_density_at_energy()` and `get_total_density()` raise
+  `ValueError` for an energy outside the table. They returned the value at the
+  nearest end.
+
+### Queries and analysis bundles
+
+- A query manifest records a checksum of the returned values and units. Replay
+  stops with `result_changed` when they differ, and reports its checks in
+  `verification`. Manifests without this checksum still replay, with
+  `verification.result` set to `not_recorded`.
+- `bundle verify` rebuilds the manifest, CSV, Parquet table and summary and
+  compares them with the stored files. An altered Parquet table with an updated
+  checksum no longer passes. The report lists files checked only by checksum.
+- The column labels of D1M and SMLO strength arrays are described with their
+  quantity and unit. D1M E1 columns are excitation energies, not temperatures.
+
+### Interface
+
+- `get_level_density()` and `get_level_densities()` accept
+  `model='egsm_norm'`, which has one factor for each element.
+- `get_gdrs()` takes `model` and `skip_missing` as keywords only. The order of
+  the positional arguments differed from the other batch functions.
+- Loading a directory that does not exist raises `RiplFileNotFoundError`, a
+  `FileNotFoundError`. Tables missing from an existing directory are still
+  skipped with a warning.
+- `insert_level()` inserts in energy order and renumbers the gamma transitions
+  and completeness limits, so each still refers to the same level.
+
+### Files
+
+- Unpacked gamma archives are cached under the checksum of the archive. Two RIPL
+  installations no longer share one cache entry. Folders left in the cache by
+  earlier versions are not used and can be deleted.
+- Saved EGSM and spin-dependent density tables use the published column
+  positions. Earlier versions wrote wider columns that fixed-format readers
+  would misread.
+- Saved strength files state the unit of their values, also available as
+  `fE1_unit`.
+- The wheel and the source archive contain the section guides.

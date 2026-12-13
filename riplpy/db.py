@@ -112,12 +112,73 @@ def write_fortran_record(writer, values) -> str:
     return line
 
 
+# Columns of each Fortran format read so far: (kind, start, end, scale factor).
+_FIELD_COLUMNS = {}
+
+
+def _field_columns(reader) -> list | None:
+    """Return the columns of a format, or None if it is not a plain list of fields."""
+    if reader.format not in _FIELD_COLUMNS:
+        columns, position, scale = [], 0, 0
+        for descriptor in getattr(reader, '_eds', None) or ():
+            kind = type(descriptor).__name__
+            if kind == 'X':
+                position += descriptor.num_chars
+            elif kind == 'P':
+                scale = descriptor.scale
+            elif kind in ('A', 'I', 'F', 'E', 'D') and descriptor.width:
+                for _ in range(descriptor.repeat or 1):
+                    columns.append((kind, position, position + descriptor.width, scale))
+                    position += descriptor.width
+            else:
+                columns = None
+                break
+        _FIELD_COLUMNS[reader.format] = columns or None
+    return _FIELD_COLUMNS[reader.format]
+
+
+def _read_plain_record(columns, line) -> list | None:
+    """Read a record by slicing it, or return None if a field needs Fortran's rules.
+
+    Those rules cover implied decimal points, blanks inside a number, exponents
+    without a letter and scale factors.
+    """
+    parts = line.splitlines()
+    if len(parts) != 1:
+        return None
+    record, values = parts[0], []
+    for kind, start, end, scale in columns:
+        field = record[start:end]
+        if kind == 'A':
+            values.append(field.ljust(end - start))
+            continue
+        field = field.strip(' ')
+        if not field.strip('-'):
+            values.append(None)
+            continue
+        if kind != 'I' and ('.' not in field or (scale and 'E' not in field)):
+            return None
+        try:
+            values.append(int(field) if kind == 'I' else float(field))
+        except ValueError:
+            return None
+    return values
+
+
 def read_fortran_record(reader, line) -> list:
     """Read a record while distinguishing unreported numeric fields from zeroes.
 
     A blank field and a field holding only dashes both mean that the source
-    reports no value. ``fortranformat`` returns zero for either.
+    reports no value. ``fortranformat`` returns zero for either. It is also slow,
+    so it only reads the records that need it.
     """
+    columns = _field_columns(reader)
+    values = _read_plain_record(columns, line) if columns else None
+    return _read_any_record(reader, line) if values is None else values
+
+
+def _read_any_record(reader, line) -> list:
+    """Read a record with ``fortranformat``, with None for unreported numbers."""
     values = reader.read(line)
     descriptors = getattr(reader, '_eds', None)
     if not descriptors:

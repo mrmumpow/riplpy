@@ -152,20 +152,8 @@ def read_ascii_file(fpath: str) -> dict:
                     current_data[name].append(value)
                 current_data['rho_J'].append(values[5:])
 
-            # Check if we've reached the end of a parity block
-            # This happens when we encounter a new header or end of file
-            if current_data is not None and len(current_data['U']) > 0:
-                if current_parity == 1:
-                    d[current_nuclide]['positive_parity'] = current_data.copy()
-                else:
-                    d[current_nuclide]['negative_parity'] = current_data.copy()
-
-    # Finalize the last block
-    if current_data is not None and len(current_data['U']) > 0 and current_nuclide is not None:
-        if current_parity == 1:
-            d[current_nuclide]['positive_parity'] = current_data
-        else:
-            d[current_nuclide]['negative_parity'] = current_data
+                # A block is kept once it has a readable row
+                d[current_nuclide]['positive_parity' if current_parity == 1 else 'negative_parity'] = current_data
     _db.warn_unreadable_rows(fpath, unreadable)
 
     return d

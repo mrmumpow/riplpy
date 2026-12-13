@@ -106,30 +106,22 @@ def read_ascii_file(fpath: str) -> dict:
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:    
         # Begin reading data directly from the first line
         for line in _db.table_lines(fp):
-            # Parse the given line
-            try:
+            if not line.strip():
+                continue
+            if line[:39].isspace():
+                # A gamma transition of the last level read
+                gammas[int(level[0])].append(_db.read_fortran_record(gamma_reader, line))
+            elif '.' in line[5:10]:
+                # The energy of a level, where a header has the mass number
+                level = read_level_record(line)
+                levels.append(level)
+            else:
                 header     = _db.read_fortran_record(ident_reader, line)
                 nucleus    = header[0]
                 num_levels = int(header[3])
-                num1       = header[5]
-                num2       = header[6]
-                num3       = header[7]
-                num4       = header[8]
-                extras     = [num1, num2, num3, num4]
+                extras     = header[5:9]
                 levels     = []
                 gammas     = _defaultdict(list)
-            except ValueError:
-                if "                                      " in line[0:40]:
-                    # Find appropriate level to attach to
-                    lvl = int(level[0])
-                    # Parse data
-                    gamma = _db.read_fortran_record(gamma_reader, line)
-                    #print(nucleus, lvl, gamma)
-                    gammas[lvl].append(gamma)
-                else:
-                    # Parse data
-                    level = read_level_record(line)
-                    levels.append(level)
             # Check if we save data to the dictionary
             if len(levels) == num_levels:
                 d[nucleus] = (header, levels, gammas, extras)

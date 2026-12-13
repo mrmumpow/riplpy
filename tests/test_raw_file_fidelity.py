@@ -28,6 +28,7 @@ import re
 
 import pytest
 
+import riplpy.db as _db
 import riplpy.masses as masses
 import riplpy.densities as densities
 from riplpy.collections import Nuclide
@@ -856,3 +857,24 @@ class TestInsertLevel:
         again = levels.discrete.Database()
         again.load(str(saved))
         assert again.data[n].level_energies == [0.0]
+
+
+@pytest.mark.parametrize('line', [
+    '  26  56 Fe   1.25000 1.250E+00 1.250E+00', '  26  56 Fe   1.25000', '  26', '', '\n',
+    '  26  56 Fe       125 1.250E+00 1.250E+00',  # decimal point implied by the format
+    '  26  56 Fe   1.25000   1.25000   1.25000',  # the scale factor applies without an exponent
+    '  26  56 Fe   1.25000 1.250D+00   1.250+1',  # other ways to write an exponent
+    '  26  5 6Fe   1 .2500 1.250E+00 1.250E+00',  # blanks inside a number
+    '  -6  +6 Fe  -1.25000 1.250E+00         .',
+])
+def test_fast_record_reader_follows_the_fortran_rules(line):
+    import fortranformat
+    reader = fortranformat.FortranRecordReader('(2i4,1x,a2,f10.5,1p,2e10.3)')
+    assert _db.read_fortran_record(reader, line) == _db._read_any_record(reader, line)
+
+
+def test_fast_record_reader_refuses_text_in_a_number():
+    import fortranformat
+    reader = fortranformat.FortranRecordReader('(2i4)')
+    with pytest.raises(ValueError):
+        _db.read_fortran_record(reader, '  26  Fe')

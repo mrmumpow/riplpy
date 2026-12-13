@@ -362,8 +362,13 @@ class Nuclide(NucleusBase):
         else:
             raise Exception("Nucleus is not valid: requires (Z, A), (Z, N), or (N, A).")
 
-        # Sanity check on nucleus
-        assert self.Z + self.N == self.A, "Sanity check failed: Z + N != A."
+        # Two fields define the nuclide. Any others must agree with them.
+        if len(reserved_keys) > 2:
+            elements = [value for value in (symbol, sym, name) if value is not None]
+            if (z not in (None, self.Z) or n not in (None, self.N) or a not in (None, self.A)
+                    or any(Elements.element(value) != self.Z for value in elements)):
+                given = ', '.join(f'{key}={kwargs[key]!r}' for key in reserved_map.values())
+                raise ValueError(f'The nuclide fields contradict each other: {given}.')
 
         # Set any additional attributes from remaining kwargs
         for k in other_keys:

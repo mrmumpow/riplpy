@@ -219,3 +219,18 @@ class TestVersion:
         """Test that version is defined."""
         assert hasattr(riplpy, "__version__")
         assert riplpy.__version__ is not None
+
+
+@pytest.mark.parametrize('fields', [
+    {'Z': 82, 'N': 126, 'A': 200}, {'sym': 'Pb', 'Z': 81, 'A': 208},
+    {'symbol': 'Pb', 'Z': 81, 'N': 126}, {'name': 'Lead', 'N': 126, 'A': 200}])
+def test_contradictory_nuclide_fields_are_refused(fields):
+    """Nuclide(Z=82, N=126, A=200) was accepted as Pb-200."""
+    with pytest.raises(ValueError, match='[Cc]ontradict'):
+        Nuclide(**fields)
+
+
+def test_redundant_nuclide_fields_that_agree_are_accepted():
+    lead = Nuclide(Z=82, A=208)
+    assert Nuclide(Z=82, N=126, A=208) == Nuclide(sym='Pb', Z=82, N=126) == lead
+    assert Nuclide(name='Lead', sym='Pb', N=126, A=208) == lead

@@ -111,6 +111,8 @@ Regenerate exports that used any of these tables.
 - Exported EGSM normalization factors give the element as `Z` and `symbol`
   instead of the text `<Element(z=11, symbol=Na, name=Sodium)>`.
 - `python -m riplpy` runs the command line.
+- `Nuclide()` raises a `ValueError` when its fields contradict each other, such
+  as `Z=82, N=126, A=200`.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
   and completeness limits, so each still refers to the same level.
 

@@ -514,6 +514,20 @@ def _strength(**coefficients):
 
 class TestStrengthForms:
 
+    def test_fermi_energy_includes_the_mass_term(self):
+        """Koning-Delaroche neutrons: EF = -11.2814 + 0.02646 A."""
+        strength = _strength(k18=-11.2814, k19=0.02646, k24=1.0)
+        assert strength.fermi_energy is None
+        assert strength.fermi_energy_at(208) == pytest.approx(-5.77772)
+
+    def test_constant_and_unspecified_fermi_energies(self):
+        assert _strength(k18=-6.2).fermi_energy == -6.2
+        assert _strength(k18=-6.2).fermi_energy_at(238) == -6.2
+        assert _strength().fermi_energy is None
+        # om_retrieve.f then derives EF from separation energies, even if
+        # pot(19) is set.
+        assert _strength(k19=0.02).fermi_energy_at(238) is None
+
     def test_only_one_form_applies(self):
         """om_retrieve.f tests pot(24), then pot(23), then pot(22)."""
         koning = _strength(k22=1.65, k23=56.0, k24=1.0)
@@ -526,3 +540,7 @@ class TestStrengthForms:
         """Potential 4108: pot(25) is set but the standard form applies."""
         assert _strength(k2=-0.32, k25=0.84).energy_dep == -0.32
         assert _strength(k2=-0.32, k24=1.0).energy_dep is None
+
+    def test_koning_delaroche_lead_fermi_energy(self, ripl_path):
+        omp = optical.omp.load(directory=ripl_path).get(2405)
+        assert omp.components[0].energy_ranges[0].strength.fermi_energy_at(208) == pytest.approx(-5.77772)

@@ -141,9 +141,20 @@ class PotentialStrength:
 
     @property
     def fermi_energy(self) -> Optional[float]:
-        """Fermi energy if explicitly specified [MeV]."""
-        ef = self.values[17]
-        return ef if ef != 0.0 else None
+        """Fermi energy [MeV] when the source gives one value for all targets.
+
+        None when the source gives no value, or when the value depends on the
+        target mass. Use :meth:`fermi_energy_at` for the latter.
+        """
+        return self.values[17] if self.values[17] != 0.0 and self.values[18] == 0.0 else None
+
+    def fermi_energy_at(self, A: int) -> Optional[float]:
+        """Tabulated Fermi energy [MeV] for a target of mass number ``A``.
+
+        This is pot(18) + pot(19)*A. None means that the source gives no value;
+        the reference code then derives it from separation energies.
+        """
+        return self.values[17] + self.values[18] * A if self.values[17] != 0.0 else None
 
 
 @_dataclass

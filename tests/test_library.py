@@ -399,3 +399,33 @@ def test_hfb_spin_slice_uses_source_labels(libraries):
     assert block['rho_J'] == [[3.5]]
     assert block['spin_labels'] == ['03/2']
     assert block['rho_tot'] == [669.0]
+
+
+# Copied from RIPL-4 gamma/gdr_parameters&errors_exp_slo.dat, where the last
+# uncertainty of the 1969Gor fit is printed as NaN.
+V51_FIT = (
+    '  23  51 V  4b    18.38    3.93   0.597   73.27  110.63   47.90   0.000    0.00   0.597  11.0 - 24.5  1969Gor\n'
+)
+V51_ERRORS = (
+    '                   0.02    0.05   0.006    1.19  197.90   73.79   0.141     NaN   0.141\n'
+)
+
+
+def test_an_uncertainty_printed_as_nan_does_not_lose_the_fit(tmp_path, capsys):
+    from riplpy.cli import main
+    from riplpy.gamma import exp
+
+    source = tmp_path / config.DATA_FILES['gdr_parameters_errors_exp_slo']
+    source.parent.mkdir(parents=True)
+    source.write_text('#  Values and errors. Second line for each isotope is uncertainties of\n' + V51_FIT + V51_ERRORS)
+    page = RiplLibrary.open(tmp_path, 'ripl4').query('gamma.experiment_slo_errors', nuclide='V-51')
+    (fit,) = page['records']
+    assert (fit['reference'], fit['Er2'], fit['dCSp2']) == ('1969Gor', 110.63, None)
+    assert (fit['dWr1'], fit['dEr2']) == (.05, 197.9)
+    assert main(['--path', str(tmp_path), '--release', 'ripl4', 'query',
+                 'gamma.experiment_slo_errors', '--jsonl']) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 1
+
+    saved = tmp_path / 'saved.dat'
+    exp.load_slo(file_path=str(source), errors=True).save(str(saved))
+    assert exp.load_slo(file_path=str(saved), errors=True).get_fits(Nuclide(Z=23, A=51))[0].dCSp2 is None

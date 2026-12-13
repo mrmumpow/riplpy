@@ -29,6 +29,7 @@ import os as _os
 
 # Logging
 import logging as _logging
+from math import isfinite as _isfinite
 
 # RIPLpy
 import riplpy.collections as _c
@@ -134,14 +135,20 @@ SMLO_ERRORS_FILE_HEADER = SLO_ERRORS_FILE_HEADER.replace('(SLO)', '(SMLO)')
 
 
 def _safe_float(s: str) -> float | None:
-    """Parse a float from a fixed-width field, returning None for blank fields."""
+    """Parse a float from a fixed-width field.
+
+    Blank fields and values that are not finite give None. The RIPL-4 table
+    prints NaN for one uncertainty that the fit could not determine (V-51,
+    1969Gor); that is an unreported number, not a reason to lose the fit.
+    """
     s = s.strip()
     if not s:
         return None
     try:
-        return float(s)
+        value = float(s)
     except ValueError:
         return None
+    return value if _isfinite(value) else None
 
 
 def _parse_recommended_line(line: str) -> dict:

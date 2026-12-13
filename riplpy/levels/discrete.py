@@ -187,6 +187,8 @@ def parse_ascii_dict(data: dict) -> dict:
 def write_ascii_file(fpath: str, data: dict) -> None:
     """"Write the discrete level information to file. This method assumes parse_ascii_dict has been called on the dictionary. """
 
+    # Read everything first: fpath may be a source file that is not read yet.
+    data = dict(data)
     # Note: there is no file header
     with open(fpath, 'w', encoding='utf-8') as fp:
 

@@ -304,10 +304,11 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         fpath: Path to the output file.
         data: Dictionary of Entry objects keyed by Nuclide.
     """
-    with open(fpath, 'w', encoding='utf-8') as fp:
-        # Sort entries by Z then A
-        sorted_entries = sorted(data.values(), key=lambda e: (e.n.Z, e.n.A))
+    # Sort entries by Z then A. This also reads every entry before fpath, which
+    # may be a source file that is not read yet, is opened for writing.
+    sorted_entries = sorted(data.values(), key=lambda e: (e.n.Z, e.n.A))
 
+    with open(fpath, 'w', encoding='utf-8') as fp:
         for entry in sorted_entries:
             Z, A = entry.n.Z, entry.n.A
             symbol = entry.n.element_symbol

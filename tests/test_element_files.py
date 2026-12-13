@@ -129,3 +129,20 @@ def test_listed_nuclides_are_those_in_the_table(name, ripl_path):
     for Z in (26, 92):
         read = module.load_element(Z, ripl_path).nuclei
         assert [n for n in db.nuclei if n.Z == Z] == read
+
+
+@pytest.mark.parametrize('module, folder, name', [
+    (discrete, 'levels', 'z026.dat'), (bsk14_comb, 'densities/total/bsk14-comb', 'z026.tab')])
+def test_saving_over_a_source_file_keeps_its_element(module, folder, name, ripl_path, tmp_path):
+    """Opening the file for writing empties it, so it must have been read before that."""
+    import shutil
+    copied = tmp_path / folder
+    copied.mkdir(parents=True)
+    for source in (name, name.replace('26', '27')):
+        shutil.copy(f'{ripl_path}/{folder}/{source}', copied)
+    db = module.load_all(str(tmp_path))
+    db.save(str(copied / name))
+    assert len(db.filter(Z=26)) > 20
+    saved = module.Database()
+    saved.load(str(copied / name))
+    assert saved.data == db.data

@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import __version__
+from .collections import _plain_integer
 from .elements import Elements, MAX_Z
 from .exceptions import ElementNotFoundError
 from .library import QueryError, RiplLibrary
@@ -91,7 +92,7 @@ def _csv_bytes(rows):
 
 def _element_number(element):
     try:
-        Z = Elements.element(element.strip()) if isinstance(element, str) else element
+        Z = Elements.element(element.strip()) if isinstance(element, str) else _plain_integer(element)
     except ElementNotFoundError as exc:
         raise QueryError('invalid_query', f'Unknown element {element!r}.') from exc
     if type(Z) is not int or not 1 <= Z <= MAX_Z:

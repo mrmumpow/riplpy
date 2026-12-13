@@ -105,6 +105,19 @@ def _record_checksum(bundle, name):
     (bundle / 'bundle.json').write_text(json.dumps(index))
 
 
+@pytest.mark.parametrize('kind', ['int64', 'int32', 'uint8'])
+def test_element_accepts_a_numpy_integer(mass_installations, kind):
+    numpy = pytest.importorskip('numpy')
+    old, new = mass_installations
+    tables = ('masses.frdm2012', 'masses.frdm1995')
+    result = compare_chain(new, *tables, element=getattr(numpy, kind)(32), other_library=old)
+    assert result.rows == compare_chain(new, *tables, element=32, other_library=old).rows
+    assert type(result.recipe['Z']) is int
+    for wrong in (True, 32.0, numpy.float64(32), numpy.int64(0)):
+        with pytest.raises(QueryError, match='proton number'):
+            compare_chain(new, *tables, element=wrong, other_library=old)
+
+
 @pytest.fixture
 def bundle(mass_installations, tmp_path):
     pytest.importorskip('pyarrow.parquet')

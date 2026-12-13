@@ -145,7 +145,7 @@ def read_ascii_file(filepath: str) -> dict:
     density_data = {}
     unreadable = 0
 
-    with open(filepath, 'r', encoding='utf-8', errors='replace') as file:
+    with _db.open_input(filepath) as file:
         lines = iter(_db.table_lines(file))
         for line in lines:
             try:

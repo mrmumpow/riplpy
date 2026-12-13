@@ -7,8 +7,10 @@ Python 3.10+ is expected to run this code properly.
 
 # OS
 import errno as _errno
+import io as _io
 import os as _os
 import shutil as _shutil
+from hashlib import sha256 as _sha256
 
 # CSV
 import csv as _csv
@@ -33,6 +35,7 @@ from dataclasses import dataclass as _dataclass, fields as _fields, is_dataclass
 from typing import ClassVar as _ClassVar
 
 # RIPLpy
+from riplpy import integrity as _integrity
 from riplpy.collections import Element, NucleusBase, Nuclide as _Nuclide
 from riplpy.exceptions import (
     NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError, RIPLPyError)
@@ -99,15 +102,89 @@ def note_left_out(fpath: str) -> None:
         _not_fully_read[path] = _file_state(path)
 
 
+def open_input(fpath: str):
+    """Open a data file for reading, and warn if it is not as it was published or saved.
+
+    A missing row or a file cut after a row cannot be seen in the table itself.
+    """
+    with open(fpath, 'rb') as fp:
+        data = fp.read()
+    _integrity.warn_if_damaged(fpath, data)
+    stream = _io.BytesIO(data)
+    stream.name = str(fpath)
+    return _io.TextIOWrapper(stream, encoding='utf-8', errors='replace')
+
+
+def warn_missing_files(folder: str) -> None:
+    """Warn if files of a published folder of tables are not there."""
+    try:
+        missing = _integrity.missing_files(folder, _os.listdir(folder))
+    except OSError:
+        return
+    if missing:
+        listed = ', '.join(missing[:10]) + (', ...' if len(missing) > 10 else '')
+        _integrity.warn(f"{len(missing)} file{'s' if len(missing) > 1 else ''} of RIPL "
+                        f"{'are' if len(missing) > 1 else 'is'} missing in {folder}: {listed}")
+
+
+class _ChecksumWriter(_io.RawIOBase):
+    """Pass bytes on to a file and keep the checksum of all of them."""
+
+    def __init__(self, fp):
+        self._fp, self.checksum = fp, _sha256()
+
+    def writable(self):
+        return True
+
+    def fileno(self):
+        return self._fp.fileno()
+
+    def write(self, data):
+        if not self._fp.closed:  # Text left after an error is dropped with the file.
+            self.checksum.update(data)
+            self._fp.write(data)
+        return len(data)
+
+
+def _replace_text(target: str, text: str) -> None:
+    """Replace a small text file in one step."""
+    temporary = f'{target}.{_uuid4().hex}.tmp'
+    try:
+        with open(temporary, 'x', encoding='utf-8', newline='\n') as fp:
+            fp.write(text)
+            fp.flush()
+            _os.fsync(fp.fileno())
+        _os.replace(temporary, target)
+    except BaseException:
+        with _suppress(FileNotFoundError):
+            _os.unlink(temporary)
+        raise
+
+
+def _sha256_of(fpath: str) -> str:
+    checksum = _sha256()
+    with open(fpath, 'rb') as fp:
+        for chunk in iter(lambda: fp.read(1 << 20), b''):
+            checksum.update(chunk)
+    return checksum.hexdigest()
+
+
 @_contextmanager
-def open_output(fpath: str, newline: str | None = None):
+def open_output(fpath: str, newline: str | None = None, checksum: bool = True):
     """Open a text file for writing without putting an existing file at risk.
 
-    The text goes to a temporary file in the same folder. It takes the place of an
-    existing file only after all of it has reached the disk. If an entry cannot be
-    written, the disk is full or the program is interrupted, the existing file stays
-    as it was. A file with rows that were left out when it was read is not replaced,
-    because those rows would be lost.
+    The text goes to a temporary file in the same folder, which is read back and
+    compared. It takes the place of an existing file only after all of it has
+    reached the disk. If an entry cannot be written, the disk is full or the program
+    is interrupted, the existing file stays as it was.
+
+    A file with rows that were left out when it was read is not replaced, because
+    those rows would be lost. Neither is a file that is not as it was published or
+    saved, because rows may be missing in the table that was read from it.
+
+    The checksum of the new file is written to ``<fpath>.sha256``, which later shows
+    if the file was damaged. With ``checksum=False`` this is only done if there is
+    such a file already.
     """
     target = _os.path.realpath(fpath)
     existing = _os.path.exists(target)
@@ -121,18 +198,45 @@ def open_output(fpath: str, newline: str | None = None):
     if existing and _not_fully_read.get(target) == _file_state(target):
         raise RIPLPyError(f"{fpath} has rows that could not be read. Writing over the file would delete them. "
                           "Save under another name, or repair the file and load it again.")
+    if existing:
+        status, message = _integrity.check(target, label=str(fpath))
+        if status == 'changed':
+            raise RIPLPyError(f"{message} Writing over it could delete data. Save under another name, or move the "
+                              "file away first.")
     if not _os.path.isdir(_os.path.dirname(target)):
         raise FileNotFoundError(_errno.ENOENT, _os.strerror(_errno.ENOENT), str(fpath))
 
+    name, listing = _os.path.basename(target), target + _integrity.SUFFIX
+    had_listing = _os.path.exists(listing)
     temporary = f'{target}.{_uuid4().hex}.tmp'
     try:
-        with open(temporary, 'x', encoding='utf-8', newline=newline) as fp:
+        with open(temporary, 'xb') as raw:
+            writer = _ChecksumWriter(raw)
+            fp = _io.TextIOWrapper(writer, encoding='utf-8', newline=newline)
             yield fp
             fp.flush()
-            _os.fsync(fp.fileno())
+            raw.flush()
+            _os.fsync(raw.fileno())
+        digest = writer.checksum.hexdigest()
+        if _sha256_of(temporary) != digest:
+            raise OSError(_errno.EIO, 'The file on the disk differs from what was written', str(fpath))
         if existing:
             _shutil.copymode(target, temporary)
-        _os.replace(temporary, target)
+        record = f'{digest}  {name}\n'
+        if checksum or had_listing:
+            # The table and its checksum cannot be replaced in one step. Until the
+            # table is replaced, the old one is listed as well.
+            _replace_text(listing, record + (f'{_sha256_of(target)}  {name}\n' if existing else ''))
+        try:
+            _os.replace(temporary, target)
+        except Exception:
+            if not had_listing:
+                with _suppress(OSError):
+                    _os.unlink(listing)
+            raise
+        if existing and (checksum or had_listing):
+            with _suppress(OSError):
+                _replace_text(listing, record)
     except BaseException:
         with _suppress(FileNotFoundError):
             _os.unlink(temporary)
@@ -1248,7 +1352,7 @@ class Database:
             all_fits: Export every fit. Set False to export primary fits.
         """
         if not self.data:
-            with open_output(fpath):
+            with open_output(fpath, checksum=False):
                 return
 
         def csv_rows():
@@ -1272,7 +1376,7 @@ class Database:
         sorted_cols.extend(sorted(all_columns))
 
         # Write CSV
-        with open_output(fpath, newline='') as fp:
+        with open_output(fpath, checksum=False, newline='') as fp:
             writer = _csv.DictWriter(fp, fieldnames=sorted_cols, extrasaction='ignore')
             writer.writeheader()
             for row in csv_rows():
@@ -1287,11 +1391,11 @@ class Database:
             all_fits: Export every fit. Set False to export primary fits.
         """
         if not self.data:
-            with open_output(fpath) as fp:
+            with open_output(fpath, checksum=False) as fp:
                 _json.dump([], fp)
             return
 
-        with open_output(fpath) as fp:
+        with open_output(fpath, checksum=False) as fp:
             fp.write('[')
             first = True
             for entry in self.iter_records(all_fits=all_fits):
@@ -1723,6 +1827,11 @@ class NuclideDatabase(Database):
         A file with another name is read at once, and so is every file if the
         database already holds entries.
         """
+        for folder in sorted({_os.path.dirname(path) for path in paths}):
+            warn_missing_files(folder)
+        for path in paths:
+            if not _os.path.getsize(path):
+                open_input(path).close()  # Warns if the published file is not empty.
         paths = [path for path in paths if _os.path.getsize(path)]
         files = {}
         if not self.data:

@@ -404,7 +404,7 @@ def read_index(filepath: str) -> OMPIndex:
 
     data = {}
     unreadable = 0
-    with open(filepath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(filepath) as fp:
         for line in _db.table_lines(fp):
             entry = _parse_index_line(line)
             if entry is not None:

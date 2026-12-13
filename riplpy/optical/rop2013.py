@@ -32,7 +32,7 @@ import re as _re
 from dataclasses import dataclass as _dataclass, field as _field
 from typing import Dict as _Dict, List as _List, Optional as _Optional, Tuple as _Tuple
 
-from riplpy.db import Database as _Database, warn_cut_text as _warn_cut_text, warn_unreadable_rows as _warn_unreadable_rows
+from riplpy.db import Database as _Database, open_input as _open_input, warn_cut_text as _warn_cut_text, warn_unreadable_rows as _warn_unreadable_rows
 
 
 # =============================================================================
@@ -158,7 +158,7 @@ def read(path: str) -> ROP2013Database:
         raise FileNotFoundError(
             "ROP2013za.dat not found: {p}".format(p=path))
 
-    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
+    with _open_input(path) as fh:
         lines = fh.readlines()
     _warn_cut_text(path, lines)
 

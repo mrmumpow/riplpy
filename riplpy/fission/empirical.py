@@ -70,7 +70,7 @@ def read_ascii_file(fpath: str) -> dict:
         return _read_ripl3_new_file(fpath)
     d = {}
     unreadable = 0
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             if line.lstrip().startswith('#'):
                 continue
@@ -120,7 +120,7 @@ def _ripl3_format(fpath: str) -> str | None:
 
     header = []
     try:
-        with open(fpath, 'r', encoding='utf-8', errors='replace') as stream:
+        with _db.open_input(fpath) as stream:
             for line in stream:
                 if line.lstrip().startswith('#'):
                     header.append(line.lower())
@@ -140,7 +140,7 @@ def _read_ripl3_file(fpath: str) -> dict:
     """Read the original RIPL-3 empirical fission barrier table."""
     d = {}
     unreadable = 0
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             if line.lstrip().startswith('#'):
                 continue
@@ -172,7 +172,7 @@ def _read_ripl3_new_file(fpath: str) -> dict:
     """Read the second RIPL-3 barrier table, including optional third humps."""
     d = {}
     unreadable = 0
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             tokens = line.split()
             three_humped = tokens[0] == '*'

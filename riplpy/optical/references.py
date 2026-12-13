@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass as _dataclass
 from typing import Dict, Optional, ClassVar as _ClassVar
 
-from riplpy.db import Database, warn_cut_text as _warn_cut_text
+from riplpy.db import Database, open_input as _open_input, warn_cut_text as _warn_cut_text
 from . import config
 
 
@@ -210,7 +210,7 @@ def read_references(filepath: str) -> ReferenceDatabase:
     current_ref_num = None
     current_citation = []
 
-    with open(filepath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _open_input(filepath) as fp:
         lines = fp.readlines()
         _warn_cut_text(filepath, lines)
         for line in lines:

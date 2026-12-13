@@ -16,7 +16,7 @@ from dataclasses import dataclass as _dataclass
 from typing import Dict, List, Optional, Tuple, ClassVar as _ClassVar
 
 from riplpy.collections import Nuclide
-from riplpy.db import Database, table_lines as _table_lines, warn_unreadable_rows as _warn_unreadable_rows
+from riplpy.db import Database, open_input as _open_input, table_lines as _table_lines, warn_unreadable_rows as _warn_unreadable_rows
 from . import config
 
 
@@ -350,7 +350,7 @@ def read_deformations(filepath: str) -> DeformationDatabase:
     if not _os.path.exists(filepath):
         raise FileNotFoundError(f"Deformations file not found: {filepath}")
 
-    with open(filepath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _open_input(filepath) as fp:
         entries = [_parse_deformation_line(line) for line in _table_lines(fp) if not line.startswith('#')]
     _warn_unreadable_rows(filepath, entries.count(None))
     return DeformationDatabase.from_rows(entry for entry in entries if entry is not None)

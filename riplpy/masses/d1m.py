@@ -63,7 +63,7 @@ def read_ascii_file(fpath: str) -> dict:
     data_dict = {}
     unreadable = 0
 
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             # Skip header or empty lines
             if line.startswith("#") or not line.strip():

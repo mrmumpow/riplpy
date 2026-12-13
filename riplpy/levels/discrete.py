@@ -113,7 +113,7 @@ def read_ascii_file(fpath: str) -> dict:
             incomplete.append(nucleus.strip())
 
     # RIPL discrete level files have no headers
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         # A row that cannot be read is missing from the scheme, so finish() leaves the nuclide out.
         for line in _db.table_lines(fp):
             try:

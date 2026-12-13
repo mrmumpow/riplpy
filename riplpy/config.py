@@ -290,7 +290,7 @@ def write_config_file(path: str) -> None:
 
     from riplpy.db import open_output
 
-    with open_output(_CONFIG_FILE) as f:
+    with open_output(_CONFIG_FILE, checksum=False) as f:
         f.write("# RIPLpy configuration file\n")
         f.write("# Generated automatically\n")
         f.write(f"RIPL_PATH = {path}\n")

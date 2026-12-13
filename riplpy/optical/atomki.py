@@ -31,7 +31,7 @@ import os as _os
 from dataclasses import dataclass as _dataclass, field as _field
 from typing import List as _List, Optional as _Optional
 
-from riplpy.db import table_lines as _table_lines, warn_unreadable_rows as _warn_unreadable_rows
+from riplpy.db import open_input as _open_input, table_lines as _table_lines, warn_unreadable_rows as _warn_unreadable_rows
 
 
 # =============================================================================
@@ -192,7 +192,7 @@ def load_nucleus(Z: int, A: int, directory: _Optional[str] = None) -> AtomkiAlph
             "ATOMKI alpha-OMP file not found for Z={Z}, A={A}: {p}".format(
                 Z=Z, A=A, p=path))
 
-    with open(path, 'r', encoding='utf-8', errors='replace') as fh:
+    with _open_input(path) as fh:
         lines = _table_lines(fh)
 
     if len(lines) < 4:

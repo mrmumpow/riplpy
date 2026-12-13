@@ -21,6 +21,7 @@ import logging as _logging
 import riplpy.db as _db
 from riplpy.config import resolve_directory as _resolve_directory
 from riplpy.gamma import _layout as _layout
+from riplpy.integrity import is_checksum_file as _is_checksum_file
 from . import d1m as _d1m
 
 # Module logger
@@ -74,7 +75,7 @@ class Database(_d1m.Database):
             _logger.warning(f"SMLO M1 data directory not found: {db_loc}")
             return
         for fn in sorted(_os.listdir(db_loc)):
-            if fn.startswith('.') or fn.endswith('.tmp'):
+            if fn.startswith('.') or fn.endswith('.tmp') or _is_checksum_file(fn):
                 continue
             fpath = _os.path.join(db_loc, fn)
             if _os.path.isfile(fpath):

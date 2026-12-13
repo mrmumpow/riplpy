@@ -10,6 +10,7 @@ from pathlib import Path
 
 import riplpy.levels as levels
 from riplpy.collections import Nuclide
+from tests.checksums import accept
 
 
 def test_level_fit_writer_preserves_chi_precision(tmp_path):
@@ -64,6 +65,7 @@ def test_level_scheme_uses_source_numbers_and_preserves_ascii_fields(tmp_path, m
         + '                                          1     2.0851  4.000E-01  4.000E-01  0.000E+00\n'
         + '                                          2     1.2383  6.000E-01  6.000E-01  0.000E+00\n'
     )
+    accept(tmp_path)
     iron = Nuclide(Z=26, A=56)
     monkeypatch.setattr(levels, 'db', _DbAccessor())
     levels.load(directory=str(tmp_path))

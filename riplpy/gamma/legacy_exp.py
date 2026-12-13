@@ -36,7 +36,7 @@ def read_ascii_file(fpath: str) -> dict:
     """Return ``Nuclide -> [fit records]`` from the fixed-width table."""
     records = {}
     unreadable = 0
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as stream:
+    with _db.open_input(fpath) as stream:
         for line in _db.table_lines(stream):
             if line.lstrip().startswith('#'):
                 continue

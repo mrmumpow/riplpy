@@ -46,6 +46,7 @@ import riplpy.config as _config
 import riplpy.db as _db
 from riplpy.config import resolve_directory as _resolve_directory
 from riplpy.gamma import _layout as _layout
+from riplpy.integrity import is_checksum_file as _is_checksum_file
 from . import core as _core
 
 # Module logger
@@ -79,7 +80,7 @@ def read_ascii_file(fpath: str) -> dict:
     package = None
     unreadable = 0
 
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             if line.lstrip().startswith('#'):
                 continue
@@ -203,7 +204,7 @@ class Database(_db.Database):
             db_loc = None
         if db_loc is not None:
             for fn in sorted(_os.listdir(db_loc)):
-                if fn.startswith('.') or fn.endswith('.tmp'):
+                if fn.startswith('.') or fn.endswith('.tmp') or _is_checksum_file(fn):
                     continue
                 fpath = _os.path.join(db_loc, fn)
                 self.load(fpath)

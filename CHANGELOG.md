@@ -144,11 +144,17 @@ Regenerate exports that used any of these tables.
   to leave a shortened file, and an entry that cannot be written an incomplete one.
   Saving over a write-protected file raises an error. If the program is killed
   during a save, a file that ends in `.tmp` stays behind and can be deleted.
+- **Damage that cannot be seen in a table is found.** A missing row, or a file cut
+  exactly after a row, leaves a shorter table that reads without an error. Every file
+  is now compared with the checksums of all published RIPL files, and a difference
+  gives a warning with the number of lines. `save()` writes a checksum file,
+  `<name>.sha256`, which protects saved tables in the same way. A file that fails the
+  check is not overwritten. Missing files of a folder of tables are named.
 - **Rows that were left out are not deleted.** A table with damaged rows can no longer
   be saved over its own file, which would remove those rows. Save it under another name.
 - Unpacked gamma archives are cached under the checksum of the archive. Two RIPL
-  installations no longer share one cache entry. Folders left in the cache by
-  earlier versions are not used and can be deleted.
+  installations no longer share one cache entry. Each folder has a list of checksums.
+  Folders left in the cache by earlier versions are not used and can be deleted.
 - Saved EGSM and spin-dependent density tables use the published column
   positions. Earlier versions wrote wider columns that fixed-format readers
   would misread.

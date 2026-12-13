@@ -237,7 +237,7 @@ def read_recommended_file(fpath: str) -> dict:
     """Read a single-line RIPL-4 recommended SLO/SMLO data file."""
     d = {}
     unreadable = 0
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             if line.lstrip().startswith('#'):
                 continue
@@ -259,7 +259,7 @@ def read_errors_records(fpath: str) -> list:
     calls the first record for each nuclide the recommended one.
     """
     records = []
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         all_lines = _db.table_lines(fp)
     legacy = any('7F8.3' in ln.replace(' ', '') for ln in all_lines if ln.lstrip().startswith('#'))
     compact = any(_is_compact_ripl3_header(ln) for ln in all_lines)
@@ -580,7 +580,7 @@ class SLO_Database(_db.NuclideDatabase):
         self.data, self.fits = {}, {}
         self.errors_layout = self.legacy_errors_layout = False
         # Try the errors format first if the file has the 'dEr1' marker
-        with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+        with _db.open_input(fpath) as fp:
             head = fp.read(2048)
         self.compact_ripl3_layout = any(map(_is_compact_ripl3_header, head.splitlines()))
         if self.compact_ripl3_layout:

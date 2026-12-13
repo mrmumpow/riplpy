@@ -10,6 +10,7 @@ from riplpy import QueryError, RiplLibrary
 from riplpy.analysis import AnalysisBundle, compare_chain
 from riplpy.cli import main
 from riplpy.masses import ame20, frdm12, frdm95
+from tests.checksums import accept
 
 
 @pytest.fixture
@@ -29,6 +30,7 @@ def mass_installations(tmp_path):
         ame20.writer.write([32, A, 'Ge', flag, mass, error]) + '\n'
         for A, flag, mass, error in [(68, 2, -67.0, 0.002), (69, 1, -63.5, 0.04)]
     ))
+    accept(tmp_path)
     return RiplLibrary.open(old), RiplLibrary.open(new)
 
 

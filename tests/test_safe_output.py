@@ -12,6 +12,7 @@ import riplpy
 from riplpy import Nuclide, masses
 from riplpy.db import open_output
 from riplpy.exceptions import RIPLPyError
+from tests.checksums import accept
 
 ROW = '  26  {0} Fe 2   -60.607     0.000\n'
 WRITERS = {'save': lambda db, path: db.save(path), 'to_csv': lambda db, path: db.to_csv(path),
@@ -160,6 +161,7 @@ def test_other_files_in_a_folder_of_tables_are_not_read(tmp_path, module, folder
     (tables / name).write_text(text)
     (tables / '.DS_Store').write_bytes(b'\0\1Bud1')
     (tables / f'{name}.0123456789abcdef.tmp').write_text(text.replace('56', '57').replace('1.000', '1.0x'))
+    accept(tmp_path)
     db = getattr(riplpy.gamma, module).Database()
     with warnings.catch_warnings():
         warnings.simplefilter('error')

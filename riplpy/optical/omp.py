@@ -10,7 +10,7 @@ import os as _os
 import warnings as _warnings
 from typing import Dict, List, Optional, Iterator, Union
 
-from riplpy.db import Database
+from riplpy.db import Database, open_input as _open_input
 from . import config
 from .spherical import SphericalOMP, parse_spherical_omp
 from .coupled_channel import CoupledChannelOMP, parse_coupled_channel_omp
@@ -366,7 +366,7 @@ def _parse_single_omp_file(filepath: str) -> Optional[OMPType]:
     Returns:
         SphericalOMP or CoupledChannelOMP, or None if parsing fails
     """
-    with open(filepath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _open_input(filepath) as fp:
         lines = fp.readlines()
 
     # Clean up lines

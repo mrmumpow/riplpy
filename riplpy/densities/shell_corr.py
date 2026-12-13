@@ -73,7 +73,7 @@ def read_mk_ascii_file(fpath: str) -> dict:
     unreadable = 0
 
     # Read data from file
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for i, line in enumerate(_db.table_lines(fp)):
             # Skip the header line(s)
             if "#" in line[0]:
@@ -106,7 +106,7 @@ def read_ms_ascii_file(fpath: str) -> dict:
     unreadable = 0
 
     # Read data from file
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for i, line in enumerate(_db.table_lines(fp)):
             # Skip the header line(s)
             if "#" in line[0]:

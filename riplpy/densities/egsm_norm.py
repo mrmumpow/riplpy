@@ -60,7 +60,7 @@ def read_ascii_file(fpath: str) -> dict:
     unreadable = 0
 
     # Read data from file
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             # Normalize line endings (handle CRLF) and skip blanks / comments
             stripped = line.strip()

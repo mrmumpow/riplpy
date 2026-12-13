@@ -138,7 +138,7 @@ def main() -> int:
             if entry is None:
                 catalog[section][db_name]['status'] = 'no data in this release'
 
-    with open_output(OUT_JSON) as fp:
+    with open_output(OUT_JSON, checksum=False) as fp:
         json.dump(catalog, fp, indent=2, sort_keys=True)
 
     lines = [
@@ -179,7 +179,7 @@ def main() -> int:
                 lines.append("_(no field metadata)_")
             lines.append("")
 
-    with open_output(OUT_MD) as fp:
+    with open_output(OUT_MD, checksum=False) as fp:
         fp.write("\n".join(lines))
 
     print(f"Wrote {OUT_JSON} and {OUT_MD}")

@@ -92,7 +92,7 @@ def _read_ripl4_records(fpath: str) -> list:
     records = []
     unreadable = 0
 
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             if line.lstrip().startswith('#'):
                 continue
@@ -127,7 +127,7 @@ def _source_layout(fpath, default_wave=1):
     name = _os.path.basename(fpath).lower()
     wave = {'resonances0.dat': 0, 'resonances1.dat': 1}.get(name, default_wave)
     legacy_name = name in ('resonances0.dat', 'resonances1.dat')
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in fp:
             stripped = line.strip()
             if not stripped:
@@ -176,7 +176,7 @@ def _read_ripl3_records(fpath: str, wave: int) -> list:
     """Read every RIPL-3 row in file order, including duplicate nuclides."""
     records = []
     unreadable = 0
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             if line.lstrip().startswith('#'):
                 continue

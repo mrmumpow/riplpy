@@ -10,6 +10,7 @@ import pytest
 
 from riplpy import Nuclide, QueryError, RiplLibrary, ZNTuple, config
 from riplpy import library as library_module
+from tests.checksums import accept
 
 
 @pytest.fixture
@@ -22,6 +23,7 @@ def libraries(tmp_path):
         ' 13 Al  27  2.5   7.725  5.50E+01  6.00E+00   2.30  1.30  1600  400  07I\n'
     )
     (new / 'resonances/resonances_L0.dat').touch()
+    accept(tmp_path)
     return RiplLibrary.open(old), RiplLibrary.open(new)
 
 
@@ -128,6 +130,7 @@ def test_replay_accepts_legacy_manifests_and_relocated_installations(libraries, 
     copied_file = root / relative
     copied_file.parent.mkdir(parents=True)
     copied_file.write_bytes((old.path / relative).read_bytes())
+    accept(root)
     relocated = RiplLibrary.open(root)
     assert relocated.replay(manifest) == {**page, 'verification': REPLAYED}
 
@@ -381,6 +384,7 @@ def test_archive_query_matches_loose_member_and_reports_checksum(libraries):
     with ZipFile(archive, 'w') as bundle:
         bundle.writestr(member, payload)
         bundle.writestr('../unrelated', b'not extracted')
+    accept(archive.parent)
     assert library.describe_dataset('gamma.d1m_m1')['status'] == 'available'
     page = library.query('gamma.d1m_m1', Z=26, A=56, energy=(1.5, 2.5))
     assert page['records'][0]['U'] == [2.0]
@@ -394,6 +398,7 @@ def test_archive_query_matches_loose_member_and_reports_checksum(libraries):
     with ZipFile(archive, 'w') as bundle:
         bundle.writestr(member, payload)
         bundle.writestr('elsewhere', b'different archive bytes')
+    accept(archive.parent)
     assert library.replay(page['manifest']) == {**page, 'verification': REPLAYED}
     with ZipFile(archive, 'w') as bundle:
         bundle.writestr(member, b'unreadable replacement')

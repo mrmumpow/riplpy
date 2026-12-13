@@ -92,7 +92,7 @@ def read_ascii_file(fpath: str, multipolarity: str = None) -> dict:
         raise ValueError("multipolarity must be 'e1' or 'm1'")
     strength_field = f'f{multipolarity.upper()}'
     d: dict = {}
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         lines = _db.table_lines(fp)
 
     n = None

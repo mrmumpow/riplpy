@@ -112,7 +112,7 @@ def read_ascii_file(fpath: str) -> dict:
     # PSF files carry free-text author/reference headers that occasionally
     # contain Latin-1 bytes (e.g. a non-breaking space \xa0). Decode
     # permissively so a stray byte cannot drop an entire dataset.
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         raw_lines = fp.readlines()
 
     Z, A, col_labels = _parse_header(raw_lines)

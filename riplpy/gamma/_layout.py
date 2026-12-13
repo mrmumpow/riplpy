@@ -21,7 +21,8 @@ cache directory -- ``$RIPLPY_CACHE``, else ``~/.cache/riplpy``. Each entry is
 named after the SHA-256 checksum of its archive, so installations with
 different contents never share an entry and a changed archive gets a new one.
 Entries are published by renaming a finished directory, so an interrupted or
-concurrent extraction is never visible to a reader. Old entries are not
+concurrent extraction is never visible to a reader. Each folder of an entry has a
+list of checksums, so that later damage to an unpacked table is noticed. Old entries are not
 deleted; remove the cache directory to reclaim the space.
 """
 
@@ -38,6 +39,9 @@ import logging as _logging
 
 # Zip archives
 import zipfile as _zipfile
+
+# RIPLpy
+from riplpy import integrity as _integrity
 
 # ========================
 
@@ -103,15 +107,31 @@ def _payload(entry: str, expect: str) -> str:
     return folder if _os.path.isdir(folder) else entry
 
 
+def _write_checksums(top: str) -> None:
+    """List the checksums of the files in each folder below ``top``."""
+    for folder, _, names in _os.walk(top):
+        lines = []
+        for name in sorted(names):
+            with open(_os.path.join(folder, name), 'rb') as fh:
+                lines.append(f'{_hashlib.sha256(fh.read()).hexdigest()}  {name}\n')
+        if lines:
+            with open(_os.path.join(folder, _integrity.FOLDER_LIST), 'w', encoding='utf-8', newline='\n') as fh:
+                fh.writelines(lines)
+
+
 def _extract_archive(archive: str, dest_parent: str, expect: str) -> str | None:
     """Unpack ``archive`` beneath ``dest_parent`` and return the payload directory.
 
-    The cache entry is ``<expect>-<sha256 of the archive>``. An existing entry
+    The cache entry is ``<expect>-<sha256 of the archive>-v2``. An existing entry
     is complete and belongs to this exact archive, so it is returned as is.
     """
     try:
         signature = _signature(archive)
-        entry = _os.path.join(dest_parent, f'{expect}-{_archive_digest(archive, signature)}')
+        digest = _archive_digest(archive, signature)
+        status, message = _integrity.check(archive, digest=digest)
+        if status == 'changed':
+            _integrity.warn(message)
+        entry = _os.path.join(dest_parent, f'{expect}-{digest}-v2')
         if _os.path.isdir(entry):
             return _payload(entry, expect)
 
@@ -126,6 +146,7 @@ def _extract_archive(archive: str, dest_parent: str, expect: str) -> str | None:
                 if skipped:
                     _logger.warning(f"{archive}: skipped {skipped} unsafe archive member(s)")
                 zf.extractall(staged, members=members)
+            _write_checksums(staged)
             if _signature(archive) != signature:
                 raise OSError('the archive changed while it was being unpacked')
             if not _os.listdir(staged):

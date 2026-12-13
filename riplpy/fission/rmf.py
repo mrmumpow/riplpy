@@ -107,7 +107,7 @@ def read_ascii_file(fpath: str) -> dict:
     cur = None
     unreadable = 0
 
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for raw in _db.table_lines(fp):
             line = raw.rstrip("\n")
             stripped = line.strip()
@@ -211,6 +211,7 @@ class Database(_db.Database):
         if not _os.path.isdir(directory):
             _logger.warning(f"RMF fission-path directory not found: {directory}")
             return
+        _db.warn_missing_files(directory)
         for fn in sorted(_os.listdir(directory)):
             if fn.endswith('.dat'):
                 self.load(_os.path.join(directory, fn))

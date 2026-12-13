@@ -97,7 +97,7 @@ def read_ascii_file(fpath: str) -> dict:
     current_data = None
     in_data_section = False
 
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             line_stripped = line.strip()
 
@@ -371,7 +371,7 @@ class Database(_db.NuclideDatabase):
     @staticmethod
     def nuclides_in(fpath: str) -> list:
         """List the nuclides of a file from its block titles, without reading the densities."""
-        with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+        with _db.open_input(fpath) as fp:
             titles = [line.strip() for line in fp if 'Z=' in line and 'A=' in line]
         found = (parse_header(title) for title in titles if title.startswith('*'))
         return list(dict.fromkeys(_c.Nuclide(Z=Z, A=A) for Z, A, _ in found))

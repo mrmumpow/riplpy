@@ -155,7 +155,7 @@ def read_ascii_file(fpath: str, label: str) -> dict:
             'rho_J': cur_data['rho_J'],
         }
 
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for raw in _db.table_lines(fp):
             stripped = raw.strip()
             if not stripped:
@@ -338,6 +338,7 @@ class Database(_db.Database):
         if not _os.path.isdir(sub):
             _logger.warning(f"Fission NLD directory not found: {sub}")
             return
+        _db.warn_missing_files(sub)
         for fn in sorted(_os.listdir(sub)):
             if fn.startswith('z') and (fn.endswith('.dat') or '.' not in fn):
                 self.load_file(_os.path.join(sub, fn), label)

@@ -154,7 +154,7 @@ def read_ascii_file(fpath: str) -> dict:
     nbeta_expected = 0
     unreadable = 0
 
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for raw in _db.table_lines(fp):
             line = raw.rstrip("\n")
             stripped = line.strip()
@@ -267,6 +267,7 @@ class Database(_db.Database):
         if not _os.path.isdir(directory):
             _logger.warning(f"HFB fission-path directory not found: {directory}")
             return
+        _db.warn_missing_files(directory)
         for fn in sorted(_os.listdir(directory)):
             if fn.endswith('.dat') and fn.startswith('z'):
                 self.load(_os.path.join(directory, fn))
@@ -289,7 +290,7 @@ def read_ripl3_hfb2007_file(fpath: str) -> dict:
     current = None
     fields = None
     unreadable = 0
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as stream:
+    with _db.open_input(fpath) as stream:
         for line in _db.table_lines(stream):
             tokens = line.split()
             try:

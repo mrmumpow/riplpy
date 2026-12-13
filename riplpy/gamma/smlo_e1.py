@@ -34,6 +34,7 @@ import riplpy.collections as _c
 import riplpy.db as _db
 from riplpy.config import resolve_directory as _resolve_directory
 from riplpy.gamma import _layout as _layout
+from riplpy.integrity import is_checksum_file as _is_checksum_file
 
 # Module logger
 _logger = _logging.getLogger(__name__)
@@ -110,7 +111,7 @@ def _parse_temperature_labels(line: str) -> list[str]:
 
 def read_ascii_file(fpath: str) -> dict:
     """Read a single SMLO E1 per-nucleus file."""
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         lines = _db.table_lines(fp)
 
     Z = A = None
@@ -201,7 +202,7 @@ class Database(_db.NuclideDatabase):
             _logger.warning(f"SMLO E1 data directory not found: {db_loc}")
             return
         for fn in sorted(_os.listdir(db_loc)):
-            if fn.startswith('.') or fn.endswith('.tmp'):
+            if fn.startswith('.') or fn.endswith('.tmp') or _is_checksum_file(fn):
                 continue
             fpath = _os.path.join(db_loc, fn)
             if _os.path.isfile(fpath):

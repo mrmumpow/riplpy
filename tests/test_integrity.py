@@ -1,0 +1,229 @@
+"""Damage that leaves a table readable is found by comparing checksums.
+
+A row that is gone, or a file cut exactly after a row, looks like a shorter table.
+"""
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import warnings
+from pathlib import Path
+
+import pytest
+
+import riplpy
+from riplpy import Nuclide, integrity, levels, masses
+from riplpy.exceptions import RIPLPyError
+
+ROWS = ''.join(f'  26  {A} Fe 2   -60.607     0.000\n' for A in range(45, 75))
+DAMAGE = {
+    'row missing': lambda t: t[:t.rstrip('\n').rfind('\n', 0, len(t) // 2) + 1] + t[t.index('\n', len(t) // 2) + 1:],
+    'cut after a row': lambda t: t[:t.rindex('\n', 0, len(t) * 3 // 4) + 1],
+    'one digit changed': lambda t: t[:len(t) // 2] + t[len(t) // 2:].replace('1', '7', 1),
+}
+
+
+def _load(path, reader=masses.ame20.Database):
+    db = reader()
+    db.load(str(path))
+    return db
+
+
+def _saved(tmp_path):
+    source = tmp_path / 'source.dat'
+    source.write_text(ROWS)
+    path = tmp_path / 'table.dat'
+    _load(source).save(str(path))
+    return path
+
+
+@pytest.fixture
+def published(ripl_path, tmp_path):
+    """A copy of one published table in the folder it belongs to."""
+    path = tmp_path / 'masses' / 'mass-ame20.dat'
+    path.parent.mkdir()
+    shutil.copyfile(Path(ripl_path) / 'masses' / 'mass-ame20.dat', path)
+    return path
+
+
+@pytest.mark.parametrize('damage', DAMAGE)
+def test_damaged_published_table_gives_a_warning_and_is_not_overwritten(published, damage):
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        _load(published)
+    before = DAMAGE[damage](published.read_text())
+    published.write_text(before)
+    with pytest.warns(UserWarning, match='mass-ame20.dat differs from the published RIPL-4 file'):
+        db = _load(published)
+    for write in (db.save, db.to_csv, db.to_json):
+        with pytest.raises(RIPLPyError, match='another name'):
+            write(str(published))
+    assert published.read_text() == before
+
+
+def test_warning_gives_the_number_of_lines(published):
+    text = published.read_text()
+    published.write_text(DAMAGE['cut after a row'](text))
+    with pytest.warns(UserWarning, match=fr"It has {published.read_text().count(chr(10))} lines, and the "
+                                         fr"published file {text.count(chr(10))}"):
+        _load(published)
+
+
+@pytest.mark.parametrize('damage', DAMAGE)
+def test_damaged_saved_table_gives_a_warning_and_is_not_overwritten(tmp_path, damage):
+    path = _saved(tmp_path)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        db = _load(path)
+    before = DAMAGE[damage](path.read_text())
+    path.write_text(before)
+    with pytest.warns(UserWarning, match=r'table.dat has changed since its checksum was saved'):
+        _load(path)
+    with pytest.raises(RIPLPyError, match='another name'):
+        db.save(str(path))
+    assert path.read_text() == before
+
+
+def test_saved_table_has_a_standard_checksum_file(tmp_path):
+    path = _saved(tmp_path)
+    text = path.with_name('table.dat.sha256').read_text()
+    assert text == f'{hashlib.sha256(path.read_bytes()).hexdigest()}  table.dat\n'
+
+
+def test_edited_table_can_be_saved_again_and_again(published):
+    """An edited RIPL table is no longer the published file, but it is what was saved."""
+    for A in (200, 201):
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            db = _load(published)
+            db.remove(next(n for n in db.data if n.A == A))
+            db.save(str(published))
+    assert len(_load(published).data) == len(db.data)
+
+
+def test_intended_change_is_accepted_without_its_checksum_file(tmp_path):
+    path = _saved(tmp_path)
+    path.write_text(path.read_text().replace('-60.607', '-60.608', 1))
+    path.with_name('table.dat.sha256').unlink()
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        _load(path).save(str(path))
+
+
+def test_restored_original_is_accepted_beside_an_old_checksum_file(published, ripl_path):
+    db = _load(published)
+    db.remove(next(iter(db.data)))
+    db.save(str(published))
+    shutil.copyfile(Path(ripl_path) / 'masses' / 'mass-ame20.dat', published)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        _load(published)
+
+
+def test_windows_line_ends_are_not_damage(published):
+    """Git for Windows can check out text files with CRLF."""
+    published.write_bytes(published.read_bytes().replace(b'\n', b'\r\n'))
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        _load(published)
+
+
+def test_folder_checksums_protect_files_that_riplpy_does_not_know(tmp_path):
+    """The list that shasum -a 256 * > SHA256SUMS writes."""
+    path = tmp_path / 'own.dat'
+    path.write_text(ROWS)
+    (tmp_path / 'SHA256SUMS').write_text(f'{hashlib.sha256(path.read_bytes()).hexdigest()} *./own.dat\n')
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        _load(path)
+    path.write_text(DAMAGE['row missing'](ROWS))
+    with pytest.warns(UserWarning, match='own.dat has changed'):
+        _load(path)
+
+
+def test_damaged_checksum_file_is_reported(tmp_path):
+    path = _saved(tmp_path)
+    path.with_name('table.dat.sha256').write_text('12ab')
+    with pytest.warns(UserWarning, match=r'table\.dat\.sha256 holds no checksum'):
+        _load(path)
+
+
+def test_export_over_a_saved_table_keeps_its_checksum_right(tmp_path):
+    path = _saved(tmp_path)
+    _load(path).to_json(str(path))
+    digest = path.with_name('table.dat.sha256').read_text().split()[0]
+    assert digest == hashlib.sha256(path.read_bytes()).hexdigest()
+    _load(tmp_path / 'source.dat').to_csv(str(tmp_path / 'new.csv'))
+    assert not (tmp_path / 'new.csv.sha256').exists()
+
+
+def test_disk_that_changes_the_data_is_noticed_before_the_old_file_is_replaced(tmp_path, monkeypatch):
+    path = _saved(tmp_path)
+    before, db = path.read_bytes(), _load(path)
+    fsync = os.fsync
+
+    def corrupt(descriptor):
+        os.pwrite(descriptor, b'9', 200)
+        fsync(descriptor)
+    monkeypatch.setattr(os, 'fsync', corrupt)
+    with pytest.raises(OSError, match='differs from what was written'):
+        db.save(str(path))
+    assert path.read_bytes() == before
+    assert not [name for name in os.listdir(tmp_path) if name.endswith('.tmp')]
+
+
+@pytest.mark.parametrize('step', range(1, 4))
+def test_interrupted_save_leaves_a_table_that_agrees_with_its_checksum(tmp_path, monkeypatch, step):
+    """The table and its checksum are two files. A stop between the two must not look like damage."""
+    path = _saved(tmp_path)
+    db = _load(path)
+    db.remove(Nuclide(Z=26, A=50))
+    replace, calls = os.replace, []
+
+    class Killed(BaseException):
+        pass
+
+    def stop(*args):
+        calls.append(args)
+        if len(calls) == step:
+            raise Killed
+        replace(*args)
+    monkeypatch.setattr(os, 'replace', stop)
+    with pytest.raises(Killed):
+        db.save(str(path))
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert len(_load(path).data) in (29, 30)
+
+
+def test_missing_file_of_an_element_is_reported(ripl_path, tmp_path):
+    folder = tmp_path / 'levels'
+    folder.mkdir()
+    for source in (Path(ripl_path) / 'levels').glob('z*.dat'):
+        if source.name != 'z026.dat':
+            (folder / source.name).symlink_to(source)
+    with pytest.warns(UserWarning, match=r'1 file of RIPL is missing in .*levels: z026\.dat'):
+        levels.discrete.load_all(str(tmp_path))
+
+
+def test_no_reader_opens_a_file_without_the_check():
+    """All readers go through db.open_input, or a damaged file could pass."""
+    package = Path(riplpy.__file__).parent
+    allowed = {'config.py', 'db.py', 'integrity.py', 'analysis.py', 'library.py', 'cli.py', '_layout.py', 'test.py'}
+    for path in package.rglob('*.py'):
+        if path.name not in allowed:
+            code = path.read_text(encoding='utf-8')
+            assert ' open(' not in code and '(open(' not in code, path
+            assert '.read_text(' not in code and '.read_bytes(' not in code, path
+
+
+def test_checksum_list_matches_the_readers():
+    """Every dataset of the current RIPL-4 release has its files in the list."""
+    known = integrity.published_files('ripl4')
+    for name, spec in riplpy.library._DATASETS.items():
+        paths = [p.format(Z=26, A=56) for p in spec.paths('ripl4')]
+        if spec.archive4:
+            paths = [spec.archive4]
+        if paths and name != 'gamma.tlo':  # not part of the RIPL-4 repository
+            assert any(path in known for path in paths), name

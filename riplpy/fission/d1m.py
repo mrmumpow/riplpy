@@ -56,7 +56,7 @@ def read_ascii_file(fpath: str) -> dict:
     """Read data from the D1M LEP ASCII file and return a dictionary."""
     d = {}
     unreadable = 0
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+    with _db.open_input(fpath) as fp:
         for line in _db.table_lines(fp):
             # Two lines of column labels
             if line.lstrip().startswith('#') or 'Inner' in line or 'Binner' in line:

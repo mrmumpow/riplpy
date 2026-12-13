@@ -534,3 +534,13 @@ def test_loading_the_gdr_fits_again_replaces_them(ripl_path, tmp_path):
     db.save(saved)
     db.load(saved)
     assert db.fits == exp.load_slo(directory=ripl_path, errors=True).fits
+
+
+def test_photon_strength_is_not_taken_from_a_wide_energy_bin(tmp_path):
+    """Two photonuclear files start with a bin wider than 1 MeV, which was returned as strength."""
+    path = tmp_path / 'fe1_exp_002_004_photoabs_1957Gor.dat'
+    path.write_text('# Z =  2, A =  4\n# Col 1: photon energy E in MeV\n# Col 2: bin width dE in MeV\n'
+                    '# Col 3: dipole strength f1 in MeV^-3\n# Col 4: uncertainty df1 in MeV^-3\n'
+                    '    21.200     2.400    1.230E-08    2.000E-09\n')
+    entry = gamma.psf.read_ascii_file(str(path))[Nuclide(Z=2, A=4)]
+    assert entry['f'] == [1.23e-8]

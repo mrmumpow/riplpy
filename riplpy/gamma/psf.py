@@ -140,12 +140,14 @@ def read_ascii_file(fpath: str) -> dict:
     E = [r[0] for r in rows] if rows else []
     f = None
     if rows:
-        # Try the second column first (most files report `E dE f df` or `E f df`).
-        # If the second column looks like a small bin-width (<1 typically), use
-        # column index 2 (f); otherwise use index 1.
-        idx_strength = 1
-        if len(rows[0]) >= 3 and abs(rows[0][1]) < 1.0:
-            idx_strength = 2
+        # The files of the 2024 release label the second column as the bin width
+        # and give the strength in the third. Without labels, a small number in
+        # the second column is taken for a bin width.
+        if len(col_labels) > 1:
+            has_width = 'width' in col_labels[1].lower()
+        else:
+            has_width = len(rows[0]) >= 3 and abs(rows[0][1]) < 1.0
+        idx_strength = 2 if has_width and len(rows[0]) >= 3 else 1
         f = [r[idx_strength] if idx_strength < len(r) else None for r in rows]
 
     n = _c.Nuclide(Z=Z, A=A)

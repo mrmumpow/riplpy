@@ -3,6 +3,7 @@
 
 # OS
 import os as _os
+import warnings as _warnings
 
 # Collections
 from collections import defaultdict as _defaultdict
@@ -99,11 +100,12 @@ def read_ascii_file(fpath: str) -> dict:
     """Read data into the database object from a single ASCII file. """
     # Placeholder for data
     d = {}
+    nucleus = None
 
     # RIPL discrete level files have no headers
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:    
         # Begin reading data directly from the first line
-        for line in fp.readlines():
+        for line in _db.table_lines(fp):
             # Parse the given line
             try:
                 header     = _db.read_fortran_record(ident_reader, line)
@@ -132,7 +134,10 @@ def read_ascii_file(fpath: str) -> dict:
             if len(levels) == num_levels:
                 d[nucleus] = (header, levels, gammas, extras)
 
-        return d
+    if nucleus is not None and nucleus not in d:
+        _warnings.warn(f"{nucleus.strip()} is left out because {fpath} ends before its last level. "
+                       "Compare the file with the RIPL original.", UserWarning, stacklevel=2)
+    return d
 
 
 def parse_ascii_dict(data: dict) -> dict:

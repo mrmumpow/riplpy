@@ -65,6 +65,16 @@ def test_level_scheme_uses_source_numbers_and_preserves_ascii_fields(tmp_path, m
     assert levels.discrete.load_element(26, directory=str(tmp_path)).get(iron) == scheme
 
 
+def test_a_nuclide_cut_off_at_the_end_of_the_file_is_left_out(tmp_path):
+    source = tmp_path / 'z026.dat'
+    level = '{:3d}   {:f}   0.0  1 -1.000E+00  0 u                      0+  0\n'.format
+    header = ' {0}Fe   {0}   26    2    0    2    2   11.197060   10.183592\n'.format
+    source.write_text(header(56) + level(1, 0.) + level(2, .8) + header(57) + level(1, 0.))
+    with pytest.warns(UserWarning, match='57Fe .*z026.dat'):
+        data = levels.discrete.read_ascii_file(str(source))
+    assert list(data) == [' 56Fe']
+
+
 class TestLevelsCT:
     """Tests for the Constant Temperature fit parameters database."""
 

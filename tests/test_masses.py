@@ -29,6 +29,21 @@ def test_symbol_column_is_written_as_ripl_prints_it(module, row, tmp_path):
     assert [line[:13] for line in written] == [row[:13]]
 
 
+def test_a_row_cut_off_at_the_end_of_the_file_is_left_out(tmp_path):
+    """An interrupted download must not add a nuclide with a shortened mass."""
+    rows = [' 135 338 35 0                       351.600    -5.240   0.422   0.000  -0.089  -0.017',
+            ' 135 339 35 0                       352.480    -5.300   0.422   0.000  -0.089  -0.017']
+    source = tmp_path / 'mass.dat'
+    source.write_text(rows[0] + '\n' + rows[1][:41])
+    with pytest.warns(UserWarning, match='1 row of .*mass.dat could not be read'):
+        db = masses.frdm12.load(file_path=str(source))
+    assert [n.A for n in db.data] == [338]
+
+    # A complete last row needs no final newline.
+    source.write_text('\n'.join(rows))
+    assert [n.A for n in masses.frdm12.load(file_path=str(source)).data] == [338, 339]
+
+
 class TestAME20:
     """Tests for the AME2020 atomic mass evaluation database."""
 

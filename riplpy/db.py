@@ -40,6 +40,22 @@ def read_density_row(line: str, spins: int) -> list[float] | None:
     return values if len(values) == 5 + spins else None
 
 
+def table_lines(fp) -> list[str]:
+    """Return the lines of a fixed-width table without a last row that is cut off.
+
+    An interrupted download or copy ends in the middle of a row. That row has no
+    final newline and is as long as no other row. Its last number may be
+    shortened, so it is left out with a warning.
+    """
+    lines = fp.readlines()
+    if len(lines) > 1 and not lines[-1].endswith('\n'):
+        lengths = {len(line.rstrip('\r\n')) for line in lines[:-1] if not line.startswith('#')}
+        if lengths and len(lines[-1]) not in lengths:
+            warn_unreadable_rows(fp.name, 1)
+            lines.pop()
+    return lines
+
+
 def warn_unreadable_rows(fpath: str, count: int) -> None:
     """Warn that ``count`` rows of a data file were left out."""
     if count:

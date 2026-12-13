@@ -416,9 +416,11 @@ DATA_FILES = {
     # Optical Model Parameters
     'om_deformations': os.path.join('optical', 'om-data', 'om-deformations.dat'),
     'om_parameter_u': os.path.join('optical', 'om-data', 'om-parameter-u.dat'),
-    'om_index': os.path.join('optical', 'om-data', 'om-index.txt'),
+    # The reference numbers in om-data/om-index.txt do not refer to
+    # om-data/om-references.txt. These two files belong together.
+    'om_index': os.path.join('optical', 'om-summary-2026', 'omp-index.txt'),
     'om_index_by_z': os.path.join('optical', 'om-data', 'om-index-by-Z.txt'),
-    'om_references': os.path.join('optical', 'om-data', 'om-references.txt'),
+    'om_references': os.path.join('optical', 'om-summary-2026', 'references'),
     'om_mod_potentials_dir': os.path.join('optical', 'om-data', 'mod-potentials'),
     'om_rop2013': os.path.join('optical', 'om-data', 'ROP2013za.dat'),
     'om_atomki_dir': os.path.join('optical', 'atomki'),
@@ -467,6 +469,12 @@ RIPL3_DATA_FILES = {
     'om_index': os.path.join('optical', 'omp-index-RIPL-ID.txt'),
     'om_index_by_z': os.path.join('optical', 'omp-index-ordered-by-Z.txt'),
     'om_references': os.path.join('optical', 'references-RIPL-ID.txt'),
+}
+
+# RIPL-4 files to use when a tree lacks the preferred file in DATA_FILES.
+RIPL4_FALLBACK_FILES = {
+    'om_index': os.path.join('optical', 'om-data', 'om-index.txt'),
+    'om_references': os.path.join('optical', 'om-data', 'om-references.txt'),
 }
 
 # Directories that moved between the legacy and current trees. The values are
@@ -529,6 +537,8 @@ def resolve_data_file_path(key: str, directory: str = None, **kwargs) -> str:
     if version == 'ripl3' and key in RIPL3_DATA_FILES:
         candidates.append(RIPL3_DATA_FILES[key])
     candidates.append(DATA_FILES[key])
+    if key in RIPL4_FALLBACK_FILES:
+        candidates.append(RIPL4_FALLBACK_FILES[key])
     if key in RIPL3_DATA_FILES and RIPL3_DATA_FILES[key] not in candidates:
         candidates.append(RIPL3_DATA_FILES[key])
     candidates = [p.format(**kwargs) if '{' in p else p for p in candidates]

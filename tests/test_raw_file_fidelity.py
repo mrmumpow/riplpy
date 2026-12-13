@@ -544,3 +544,55 @@ class TestStrengthForms:
     def test_koning_delaroche_lead_fermi_energy(self, ripl_path):
         omp = optical.omp.load(directory=ripl_path).get(2405)
         assert omp.components[0].energy_ranges[0].strength.fermi_energy_at(208) == pytest.approx(-5.77772)
+
+
+# ---------------------------------------------------------------------------
+# Citations of optical-model potentials
+# ---------------------------------------------------------------------------
+
+_INDEX_HEADER = 'Lib.  Inc.  Model   Disp  Rel Z-Range  A-Range    E-Range    Ref.   First \n'
+
+
+def _write_pair(root, folder, names, number):
+    directory = root / 'optical' / folder
+    directory.mkdir(parents=True)
+    (directory / names[0]).write_text(
+        _INDEX_HEADER
+        + f'2405   n    spher.    no   yes  13-83   27-209    .0-200.0  {number:4d}  A.J.Koning\n')
+    (directory / names[1]).write_text(
+        '                       REFERENCES\n\n'
+        ' 14.  F.D.Becchetti,Jr. and G.W.Greenlees, Phys. Rev. 182, 1190 (1969)\n'
+        ' 99.  A.J.Koning and J.P.Delaroche, Nucl.Phys. A713 (2003) 231\n')
+
+
+class TestPotentialCitations:
+    """The two RIPL-4 index files number their references differently. Only
+    om-summary-2026/omp-index.txt matches a published reference list."""
+
+    @pytest.fixture(autouse=True)
+    def separate_accessor(self, monkeypatch):
+        from riplpy.db import _DbAccessor
+        monkeypatch.setattr(optical, 'db', _DbAccessor())
+
+    def test_index_and_references_come_from_the_matching_files(self, tmp_path):
+        _write_pair(tmp_path, 'om-data', ('om-index.txt', 'om-references.txt'), 14)
+        _write_pair(tmp_path, 'om-summary-2026', ('omp-index.txt', 'references'), 99)
+        index = optical.index.load(directory=str(tmp_path))
+        references = optical.references.load(directory=str(tmp_path))
+        assert 'Koning' in references.get(index.get(2405).ref_num).citation
+        assert index.unmatched_references(references) == []
+
+    def test_a_mismatched_pair_is_reported(self, tmp_path):
+        """A tree without om-summary-2026 still loads, with a warning."""
+        _write_pair(tmp_path, 'om-data', ('om-index.txt', 'om-references.txt'), 14)
+        with pytest.warns(UserWarning, match='1 of 1 .*reference number'):
+            optical.load(directory=str(tmp_path))
+        assert optical.db.index.unmatched_references(optical.db.references) == [2405]
+
+    def test_every_potential_has_its_own_citation(self, ripl_path):
+        index = optical.index.load(directory=ripl_path)
+        references = optical.references.load(directory=ripl_path)
+        potentials = optical.omp.load(directory=ripl_path)
+        assert index.unmatched_references(references) == []
+        assert set(potentials.data) <= set(index.data)
+        assert 'Delaroche' in references.get(index.get(2405).ref_num).citation

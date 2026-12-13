@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Parser for optical model references (om-references.txt).
+"""Parser for the optical model reference list (om-summary-2026/references).
 
 This module provides access to the bibliographic references for the
 optical model potentials in the RIPL library.
@@ -190,7 +190,7 @@ def read_references(filepath: str) -> ReferenceDatabase:
     Citations may span multiple lines (continuation lines are indented).
 
     Args:
-        filepath: Path to om-references.txt
+        filepath: Path to the reference list
 
     Returns:
         ReferenceDatabase with all references

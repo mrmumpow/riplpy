@@ -34,6 +34,8 @@ Example:
     >>> entry = optical.atomki.load_nucleus(Z=26, A=42)
 """
 
+import warnings as _warnings
+
 # RIPLpy
 from riplpy.db import _DbAccessor
 
@@ -111,6 +113,16 @@ def load(directory: str = None) -> None:
         db.rop2013 = rop2013.load(directory=directory)
     except FileNotFoundError as exc:
         logger.warning("optical: ROP2013za.dat missing, skipping: %s", exc)
+
+    if hasattr(db, 'index') and hasattr(db, 'references'):
+        unmatched = db.index.unmatched_references(db.references)
+        if unmatched:
+            _warnings.warn(
+                f"{len(unmatched)} of {len(db.index.data)} optical potentials have a reference number "
+                "that leads to another author's paper, because this RIPL tree lacks "
+                "optical/om-summary-2026. Take citations from the potentials themselves "
+                "(header.reference), not from the reference list.",
+                UserWarning, stacklevel=2)
 
 
 def load_modified_potentials(directory: str = None):

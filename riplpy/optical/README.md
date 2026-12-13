@@ -7,10 +7,15 @@ Optical model potentials for nuclear reaction calculations.
 The optical section provides access to the RIPL optical model potential (OMP) library, containing ~584 parameterizations for various projectile-target combinations. Optical potentials are essential for calculating elastic scattering, absorption cross sections, and transmission coefficients.
 
 **Available Databases:**
-- **index** - Metadata for all potentials (581 entries)
+- **index** - Metadata for the potentials (587 entries)
 - **potentials** - Full OMP parameters (584 potentials)
 - **deformations** - Excited-level deformation parameters (1643 rows for 1423 levels)
-- **references** - Bibliographic references (143 references)
+- **references** - Bibliographic references (147 references)
+
+The index and the reference list are read from `optical/om-summary-2026/`,
+because the index identifies papers by their number in that list. The older
+pair in `optical/om-data/` does not match: its reference list was renumbered
+and its index was not. `optical.load()` warns when a tree has only that pair.
 
 **Supported Projectiles:**
 - Neutrons (n)

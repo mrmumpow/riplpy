@@ -16,7 +16,7 @@ optical/
 │   ├── om-deformations.dat          # Excited-level deformations
 │   ├── om-deformations.readme
 │   ├── om-index-by-Z.txt
-│   ├── om-index.txt                 # 581 index entries
+│   ├── om-index.txt                 # 581 entries; fallback only, see below
 │   ├── om-parameter-u.dat           # Canonical 584-potential library
 │   ├── om-parameter-u-032013.dat    # Dated snapshot (not loaded)
 │   ├── om-parameter-u-062012.dat    # Dated snapshot (not loaded)
@@ -25,9 +25,11 @@ optical/
 │   ├── om-parameter-u-112015.dat    # Dated snapshot (not loaded)
 │   ├── om-parameter-u-May2014.dat   # Dated snapshot (not loaded)
 │   ├── om-parameter-u.readme
-│   ├── om-references.txt            # 143 bibliographic references
+│   ├── om-references.txt            # 143 references; fallback only
 │   └── ROP2013za.dat                # Avrigeanu revised alpha ROP table
 ├── om-summary-2026/                 # Summaries, tooling, source code
+│   ├── omp-index.txt                # 587 index entries (loaded)
+│   └── references                   # 147 bibliographic references (loaded)
 ├── EPJ239...pdf, JPG48...pdf, ...   # Reference PDFs (documentation)
 ```
 
@@ -36,9 +38,11 @@ optical/
 | File / directory                                | Reader                                | Status     |
 | ----------------------------------------------- | ------------------------------------- | ---------- |
 | `om-data/om-parameter-u.dat`                    | `optical.omp.load()`                  | ✅ 584/584 |
-| `om-data/om-index.txt`                          | `optical.index.load()`                | ✅ 581/581 |
+| `om-summary-2026/omp-index.txt`                 | `optical.index.load()`                | ✅ 587/587 |
+| `om-data/om-index.txt`                          | (read when the 2026 index is absent)  | ➖ fallback |
 | `om-data/om-index-by-Z.txt`                     | (same content as index, not parsed)   | ➖ alias   |
-| `om-data/om-references.txt`                     | `optical.references.load()`           | ✅ 143/143 |
+| `om-summary-2026/references`                    | `optical.references.load()`           | ✅ 147/147 |
+| `om-data/om-references.txt`                     | (read when the 2026 list is absent)   | ➖ fallback |
 | `om-data/om-deformations.dat`                   | `optical.deformations.load()`         | ✅ 1643/1643 rows, 1423 levels |
 | `om-data/mod-potentials/`                       | `optical.load_modified_potentials()`  | ✅ 7/7     |
 | `om-data/ROP2013za.dat`                         | `optical.rop2013.load()` (NEW)        | ✅ 79/79   |

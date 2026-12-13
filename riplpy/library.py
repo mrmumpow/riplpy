@@ -91,6 +91,8 @@ def _table(parser, key, *, ripl3=True, ripl4=True, flat=False, record_key='nucli
     modern = config.DATA_FILES[key]
     legacy = config.RIPL3_DATA_FILES.get(key, modern)
     modern_paths = (str(Path(modern).parent.parent / Path(modern).name), modern) if flat else (modern,)
+    if key in config.RIPL4_FALLBACK_FILES:
+        modern_paths += (config.RIPL4_FALLBACK_FILES[key],)
     return _Dataset(parser, (legacy,) if ripl3 else (), modern_paths if ripl4 else (), record_key)
 
 

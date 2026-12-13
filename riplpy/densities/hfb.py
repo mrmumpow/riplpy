@@ -324,8 +324,9 @@ def _write_parity_block(fp, Z: int, A: int, symbol: str, parity_data: "ParityDat
     """Write a single parity block to file."""
     parity_str = "Positive" if parity == 1 else "Negative"
 
-    # Write header
-    header = f"*  Z= {Z:2d} A= {A:3d}: {parity_str}-Parity Spin-dependent Level Density [MeV-1] for {symbol:2s} {A:3d}  *"
+    # Published layout: title (25x,i3,3x,i3), rows (f7.2,f7.3,1x,1p,53e9.2).
+    header = (f"*  Z={Z:3d} A={A:3d}: {parity_str}-Parity Spin-dependent Level Density [MeV-1] "
+              f"for {symbol.upper():2s}{A:3d}  *")
     border = "*" * (len(header))
     fp.write(f"                    {border}\n")
     fp.write(f"                    {header}\n")
@@ -334,27 +335,19 @@ def _write_parity_block(fp, Z: int, A: int, symbol: str, parity_data: "ParityDat
     # Write column header
     header_cols = " U[MeV]  T[MeV]  NCUMUL   RHOOBS   RHOTOT"
     labels = parity_data.spin_labels or [f'{j:02d}' for j in range(MAX_SPIN)]
-    for label in labels:
-        header_cols += f"     J={label}"
+    if any('/' in label for label in labels):
+        header_cols += ' '
+    header_cols += ''.join(f"{f'J={label}':>9s}" for label in labels)
     fp.write(header_cols + "\n")
 
     # Write data lines
     for i in range(len(parity_data.U)):
-        line = f"{parity_data.U[i]:7.2f}{parity_data.T[i]:7.3f}"
-        line += f"{parity_data.Ncumul[i]:10.2E}{parity_data.rho_obs[i]:10.2E}{parity_data.rho_tot[i]:10.2E}"
-
-        # Spin-dependent densities
-        if parity_data.rho_J and i < len(parity_data.rho_J):
-            for rho in parity_data.rho_J[i]:
-                line += f"{rho:10.2E}"
-            # Pad with zeros if needed
-            for _ in range(len(labels) - len(parity_data.rho_J[i])):
-                line += f"{0.0:10.2E}"
-        else:
-            for _ in labels:
-                line += f"{0.0:10.2E}"
-
-        fp.write(line + "\n")
+        spins = parity_data.rho_J[i] if parity_data.rho_J and i < len(parity_data.rho_J) else []
+        values = [parity_data.Ncumul[i], parity_data.rho_obs[i], parity_data.rho_tot[i],
+                  *spins, *[0.0] * (len(labels) - len(spins))]
+        fp.write(f"{parity_data.U[i]:7.2f}{parity_data.T[i]:7.3f} "
+                 + ''.join(f"{value:9.2E}" for value in values) + "\n")
+    fp.write("\n")
 
 
 class Database(_db.NuclideDatabase):

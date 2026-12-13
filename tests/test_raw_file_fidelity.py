@@ -687,6 +687,21 @@ def _tokens_by_column(line):
     return values
 
 
+def _tab_block(Z, A, symbol, parity, labels, rows):
+    """Lay out one block as in the published zXXX.tab files."""
+    title = f'*  Z={Z:3d} A={A:3d}: {parity}-Parity Spin-dependent Level Density [MeV-1] for {symbol:2s}{A:3d}  *'
+    edge = ' ' * 20 + '*' * len(title) + '\n'
+    return edge + ' ' * 20 + title + '\n' + edge + labels + ''.join(rows) + '\n'
+
+
+# Title and first rows of 160Dy, cut to three spins.
+_TAB_LABELS = ' U[MeV]  T[MeV]  NCUMUL   RHOOBS   RHOTOT     J=00     J=01     J=02\n'
+_TAB_ROWS = (
+    '   0.25  0.256  1.00E+00 1.46E+00 3.31E+00 1.00E+00 0.00E+00 4.63E-01\n',
+    '   0.50  0.362  1.00E+00 4.63E-01 2.31E+00 0.00E+00 0.00E+00 4.63E-01\n',
+)
+
+
 class TestLevelDensityWriters:
 
     @pytest.mark.parametrize('release', ['ripl4', 'ripl3'])
@@ -704,6 +719,24 @@ class TestLevelDensityWriters:
         with open(source) as before, open(saved) as after:
             raw, written = ([_tokens_by_column(line) for line in fp if line.strip() and line[0] != '#']
                             for fp in (before, after))
+        assert written == raw
+
+    def test_spin_dependent_table_is_written_as_published(self, tmp_path):
+        source, saved = tmp_path / 'z066.tab', tmp_path / 'saved.tab'
+        source.write_text(''.join(
+            _tab_block(66, 160, 'DY', parity, _TAB_LABELS, _TAB_ROWS) for parity in ('Positive', 'Negative')))
+        densities.qrpabe.load(file_path=str(source)).save(str(saved))
+        assert saved.read_text().split('\n') == source.read_text().split('\n')
+
+    @pytest.mark.parametrize('model', ['bsk14-comb', 'bskg3-comb', 'qrpabe', 'thfb-comb'])
+    def test_released_tables_keep_their_columns(self, ripl_path, tmp_path, model):
+        source = os.path.join(ripl_path, 'densities', 'total', model, 'z012.tab')
+        saved = tmp_path / 'saved.tab'
+        getattr(densities, model.replace('-', '_')).load(file_path=source).save(str(saved))
+        with open(source) as before, open(saved) as after:
+            raw, written = ([line.rstrip() for line in fp if re.match(r' *(\d|U\[)', line)]
+                            for fp in (before, after))
+        assert len(raw) > 100
         assert written == raw
 
 

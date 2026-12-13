@@ -115,9 +115,7 @@ def _parallel_load(section: str, directory: str = None) -> None:
          # Without the warning per section: _load_databases() gives one for all.
          getattr(module.load, '__wrapped__', module.load)(directory=directory)
       except Exception as exc:  # noqa: BLE001
-         logger.warning(
-            f"load(): section '{section}' could not be fully loaded: {exc}"
-         )
+         config.warn_not_loaded(section, exc)
 
 
 def load(directory: str = None, quick: bool = False,

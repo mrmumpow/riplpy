@@ -39,7 +39,7 @@ class EntryNotFoundError(RIPLPyError, KeyError):
 
 
 class MissingDataWarning(UserWarning):
-    """Issued when databases are left empty because their data files are absent.
+    """Issued when databases are left empty because their data files are absent or damaged.
 
     A subclass of ``UserWarning`` so it is shown by default (unlike a logging
     message, which needs logging to be configured) and can be filtered or

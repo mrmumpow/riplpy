@@ -583,6 +583,12 @@ def missing_in_section(module, directory: str = None) -> list:
     return sorted(missing - ignored)
 
 
+def warn_not_loaded(name: str, exc: Exception) -> None:
+    """Warn that a section or table could not be read. Logging alone is not visible."""
+    warnings.warn(f"riplpy.{name} is not completely loaded: {exc}",
+                  MissingDataWarning, stacklevel=3)
+
+
 def warns_if_missing(load):
     """Make the ``load()`` of a section warn about the databases it left empty.
 

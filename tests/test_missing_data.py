@@ -159,3 +159,19 @@ def test_a_mistyped_environment_path_is_reported(trees, monkeypatch, tmp_path):
     monkeypatch.setenv('RIPL_LOCATION', str(tmp_path / 'mistyped'))
     with pytest.warns(UserWarning, match='RIPL_LOCATION.*mistyped.*ripl4'):
         assert riplpy.get_path() == str(current)
+
+
+@pytest.mark.parametrize('quick', [False, True])
+@pytest.mark.parametrize('section, name, message', [
+    ('masses', 'mass-frdm12.dat', r'masses is not .*mass-frdm12\.dat'),
+    ('gamma', 'gdr-parameters-theor.dat', r'gamma\.theory_gdr is not completely loaded')])
+def test_load_names_a_table_that_cannot_be_read(
+        monkeypatch, tmp_path, quick, section, name, message):
+    """Its table is absent, and for masses the ones after it, so say which file it is."""
+    monkeypatch.setattr(riplpy, 'sections', (section,))
+    monkeypatch.setattr(riplpy.config, '_ripl_version_override', None)
+    monkeypatch.setattr(getattr(riplpy, section), 'db', _DbAccessor())
+    (tmp_path / section).mkdir()
+    (tmp_path / section / name).write_text(2 * ' xx yy not a table row\n')
+    with pytest.warns(MissingDataWarning, match=message):
+        riplpy.load(tmp_path, quick=quick, version='ripl4')

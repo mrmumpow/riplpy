@@ -29,6 +29,7 @@ from riplpy import logger as _logger
 # RIPLpy
 from riplpy.config import resolve_directory as _resolve_directory
 from riplpy.config import warns_if_missing as _warns_if_missing
+from riplpy.config import warn_not_loaded as _warn_not_loaded
 from riplpy.db import _DbAccessor
 from riplpy.exceptions import RiplFileNotFoundError as _RiplFileNotFoundError
 
@@ -54,7 +55,7 @@ def _safe_load(name: str, loader, *args, **kwargs):
         _logger.warning(f"Resonances: skipping {name} (data file not available): {exc}")
         return None
     except Exception as exc:  # noqa: BLE001
-        _logger.warning(f"Resonances: skipping {name} (loader error): {exc}")
+        _warn_not_loaded(f'resonances.{name}', exc)
         return None
 
 

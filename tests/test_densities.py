@@ -344,3 +344,19 @@ def test_total_density_is_not_zero_when_a_block_is_missing():
     for entry, parity in ((one, None), (one, -1), (Entry(n=nucleus), None)):
         with pytest.raises(ValueError, match='negative|positive'):
             entry.get_total_density(1.0, parity=parity)
+
+
+def test_repeated_combinatorial_table_keeps_the_first(tmp_path):
+    """thfb-comb/z097.tab prints Bk-282 twice, the second time in the place of Bk-292."""
+    from riplpy.densities import thfb_comb
+    from riplpy.densities.hfb import Entry, ParityData, write_ascii_file
+    n = Nuclide(Z=97, A=282)
+    paths = []
+    for name, density in (('first', 2.0), ('second', 5.0)):
+        block = ParityData(U=[1.0], T=[1.0], Ncumul=[1.0], rho_obs=[density], rho_tot=[density], rho_J=[[density]])
+        paths.append(tmp_path / f'{name}.tab')
+        write_ascii_file(str(paths[-1]), {n: Entry(n=n, positive_parity=block, negative_parity=block)})
+    path = tmp_path / 'z097.tab'
+    path.write_text(''.join(part.read_text() for part in paths))
+    entry = thfb_comb.load(file_path=str(path)).get(n)
+    assert entry.positive_parity.rho_obs == entry.negative_parity.rho_obs == [2.0]

@@ -152,8 +152,11 @@ def read_ascii_file(fpath: str) -> dict:
                     current_data[name].append(value)
                 current_data['rho_J'].append(values[5:])
 
-                # A block is kept once it has a readable row
-                d[current_nuclide]['positive_parity' if current_parity == 1 else 'negative_parity'] = current_data
+                # A block is kept once it has a readable row. The first one stays when a
+                # nuclide is repeated, as Bk-282 is in the T-HFB table of RIPL-4.
+                parity = 'positive_parity' if current_parity == 1 else 'negative_parity'
+                if d[current_nuclide][parity] is None:
+                    d[current_nuclide][parity] = current_data
     _db.warn_unreadable_rows(fpath, unreadable)
 
     return d

@@ -70,6 +70,8 @@ Regenerate exports that used any of these tables.
   `None`. The RIPL-4 table of SLO fits with uncertainties prints one V-51
   uncertainty as `NaN`. It is now `None`, and queries and JSON Lines exports of
   that table no longer fail.
+- **RIPL-3 strength functions.** `Str` is `None` for the 34 nuclides whose s-wave
+  strength function is printed as 0.00, as it is for the same nuclides in RIPL-4.
 - **Constant-temperature fits.** `T`, `dT`, `U0` and `dU0` are `None` for the 317
   nuclides without a fit, and `sigma` is `None` for the 2224 nuclides whose spin
   cutoff was not determined. RIPL prints zeros there. Saving a table writes the

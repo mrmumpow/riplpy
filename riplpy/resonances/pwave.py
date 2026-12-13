@@ -201,6 +201,9 @@ def _read_ripl3_records(fpath: str, wave: int) -> list:
                 values = _db.read_fortran_record(_RIPL3_READER, normalized.rstrip('\n'))
                 Z, sym, A, Io, Bn = values[:5]
                 D, Derr, Str, Serr = values[5:9]
+                # The table prints 0.00 for a strength function that is not
+                # given. The RIPL-4 table leaves the same 34 entries blank.
+                Str, Serr = Str or None, Serr or None
                 # Some release records overflow the documented F4.1 gamma
                 # fields (e.g. 1600. meV). Read those two fields as tokens at
                 # their documented columns so their leading digits survive.
@@ -358,14 +361,18 @@ def write_ripl3_ascii_file(fpath: str, data: dict, *, wave=1) -> None:
                 def field(value, width, fmt):
                     return ' ' * width if value is None else format(value, fmt)
 
+                # RIPL-3 prints zeros for an s-wave strength function that is not given.
+                Str, Serr = (0.0 if value is None and entry.L == 0 else value
+                             for value in (entry.Str, entry.Serr))
+
                 parts = [
                     f'{entry.n.Z:3d}', ' ', f'{(entry.sym or entry.n.element_symbol):<2}',
                     ' ', f'{entry.n.A:3d}', '  ', field(entry.Io, 3, '3.1f'),
                     '  ', field(entry.Bn, 6, '6.3f'), '  ',
                     field(None if entry.D is None else entry.D / 1000, 8, '8.2E'),
                     '  ', field(None if entry.Derr is None else entry.Derr / 1000, 8, '8.2E'),
-                    '   ', field(entry.Str, 4, '4.2f'), '  ',
-                    field(entry.Serr, 4, '4.2f'), '  ',
+                    '   ', field(Str, 4, '4.2f'), '  ',
+                    field(Serr, 4, '4.2f'), '  ',
                 ]
                 prefix = ''.join(parts)
                 if len(prefix) > 58:

@@ -97,7 +97,11 @@ def get_path() -> str:
 
 
 def get_version(directory: str = None) -> str | None:
-    """Return the selected or detected RIPL version (``'ripl3'``/``'ripl4'``)."""
+    """Return the selected or detected RIPL version (``'ripl3'``/``'ripl4'``).
+
+    Without a directory this describes the configured one, see get_path(). A
+    ``load('/another/path')`` does not change the configured directory.
+    """
     return config.get_version(directory)
 
 

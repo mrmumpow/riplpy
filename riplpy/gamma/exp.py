@@ -674,6 +674,10 @@ def _load_db(db_cls, directory: str = None, file_path: str = None,
             if _config.get_version(directory) == 'ripl3':
                 legacy = tuple(p for p in candidates if 'gdr-parameters-exp-' in p)
                 candidates = legacy + tuple(p for p in candidates if p not in legacy)
+            if _config.release_is_explicit(directory):
+                ripl3 = set(_config.RIPL3_DATA_FILES.values())
+                wanted = _config.get_version(directory) == 'ripl3'
+                candidates = tuple(p for p in candidates if (p in ripl3) == wanted)
             db_path = (_layout.resolve_data_file(directory, *candidates)
                        or _os.path.join(directory, candidates[0]))
     if db_path is None or not _os.path.exists(db_path):

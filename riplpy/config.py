@@ -626,12 +626,21 @@ RIPL4_DATA_DIRS = {
 }
 
 
+def release_is_explicit(directory: str = None) -> bool:
+    """Return whether the release of a tree was chosen by the user and not detected.
+
+    A tree can hold files of both releases. Files of the other release replace
+    absent ones only if the user did not choose a release.
+    """
+    return _ripl_version_override is not None and get_version(directory) == _ripl_version_override
+
+
 def resolve_data_file_path(key: str, directory: str = None, **kwargs) -> str:
     """Resolve a data-file key against a selected or detected RIPL layout.
 
-    Existing files are preferred. When a data file is absent, the path for the
-    detected version is returned so the resulting exception names the expected
-    file. ``directory`` always takes precedence over the configured root.
+    Existing files are preferred. A file of the other release is used only if
+    the release was detected and not chosen. When a data file is absent, the path
+    for the selected version is returned so the exception names the expected file. ``directory`` always takes precedence over the configured root.
     """
     if key not in DATA_FILES:
         raise KeyError(f"Data file key '{key}' not found in configuration.")
@@ -640,8 +649,10 @@ def resolve_data_file_path(key: str, directory: str = None, **kwargs) -> str:
     if root is None:
         root = _resolve_ripl_path()
     version = get_version(root)
+    explicit = release_is_explicit(root)
     if root and key in OPTICAL_FILE_SETS['ripl4'][0]:
         releases = ('ripl3', 'ripl4') if version == 'ripl3' else ('ripl4', 'ripl3')
+        releases = releases[:1] if explicit else releases
         return os.path.join(root, select_optical_files(root, releases)[key])
     candidates = []
     if version == 'ripl3' and key in RIPL3_DATA_FILES:
@@ -649,6 +660,8 @@ def resolve_data_file_path(key: str, directory: str = None, **kwargs) -> str:
     candidates.append(DATA_FILES[key])
     if key in RIPL3_DATA_FILES and RIPL3_DATA_FILES[key] not in candidates:
         candidates.append(RIPL3_DATA_FILES[key])
+    if explicit:
+        candidates = candidates[:1]
     candidates = [p.format(**kwargs) if '{' in p else p for p in candidates]
 
     if root:
@@ -675,6 +688,8 @@ def resolve_data_dir(key: str, directory: str = None) -> str:
     ripl4_paths = RIPL4_DATA_DIRS.get(key, ())
     candidates = list(ripl3_paths + ripl4_paths if version == 'ripl3'
                       else ripl4_paths + ripl3_paths)
+    if release_is_explicit(root):
+        candidates = list(ripl3_paths if version == 'ripl3' else ripl4_paths) or candidates
     if not candidates:
         raise KeyError(f"Data directory key '{key}' not found in configuration.")
     if root:

@@ -501,6 +501,26 @@ def test_legacy_strength_reports_one_unit(libraries):
     assert old.describe_dataset('gamma.gsf')['fields']['fE1']['unit'] == 'mb/MeV'
 
 
+def test_an_explicit_release_selects_the_same_files_everywhere(tmp_path, monkeypatch):
+    """A tree with part of RIPL-4 and all of RIPL-3. Without a release the RIPL-3 files may fill in."""
+    monkeypatch.setattr(config, '_ripl_version_override', None)
+    for name in ('masses/mass-ame20.dat', 'optical/om-data/om-parameter-u.dat',
+                 'optical/om-parameter-u.dat', 'optical/omp-index-RIPL-ID.txt',
+                 'optical/references-RIPL-ID.txt', 'resonances/resonances0.dat'):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text('#')
+    keys = {'om_index': 'optical.index', 'om_references': 'optical.references',
+            'om_parameter_u': 'optical.potentials', 'resonances_swave': 'resonances.swave'}
+    legacy = config.resolve_data_file_path('resonances_swave', directory=str(tmp_path))
+    assert legacy.endswith('resonances0.dat')
+    for release in ('ripl3', 'ripl4'):
+        config.set_version(release)
+        library = RiplLibrary.open(tmp_path, version=release)
+        for key, dataset in keys.items():
+            path = Path(config.resolve_data_file_path(key, directory=str(tmp_path)))
+            assert path.relative_to(tmp_path).as_posix() in library._paths(library._spec(dataset)), (release, key)
+
+
 def test_slice_of_an_unreadable_density_is_an_error(tmp_path):
     """It was an empty slice, as if the table had no grid point in the range."""
     folder = tmp_path / 'densities' / 'total' / 'bsk14-comb'

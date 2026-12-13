@@ -76,7 +76,7 @@ class Models:
     Examples:
         >>> from riplpy import Models
         >>> riplpy.get_mass(82, 208, model=Models.Mass.AME20)
-        >>> riplpy.get_level_density(26, 56, model=Models.Density.EGSM)
+        >>> riplpy.get_level_density(26, 57, model=Models.Density.EGSM)
         >>> riplpy.get_fission_barrier(92, 238, model=Models.Fission.BSKG3)
         >>> riplpy.get_resonance(82, 208, wave=Models.Wave.S)
     """

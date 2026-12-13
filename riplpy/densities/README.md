@@ -35,12 +35,11 @@ import riplpy
 import riplpy.densities as densities
 from riplpy import Nuclide
 
-# Load level density data
-densities.load(riplpy.get_path())
+# Read one table. densities.load() reads all of them and needs about 8 GB.
+egsm = densities.egsm.load(riplpy.get_path())
 
 # Get EGSM parameters for Fe-57 (RIPL-4; works with the GitHub release)
-fe57 = Nuclide(Z=26, A=57)
-entry = densities.db.egsm.get(fe57)
+entry = egsm.get(Nuclide(Z=26, A=57))
 print(f"Level density parameter a: {entry.a:.3f} MeV^-1")
 ```
 

@@ -36,7 +36,7 @@ __all__ = (
 )
 
 # Relative paths
-# RIPL-4 keeps these flat at gamma/; reorganised trees nest them under
+# RIPL-4 keeps these flat at gamma/; reorganized trees nest them under
 # gamma/gdr_parameters_exp&systematics/. Both are accepted, flat first.
 slo_local_file_path  = _os.path.join(
     'gamma', 'gdr-parameters_exp&systematics_slo.dat'

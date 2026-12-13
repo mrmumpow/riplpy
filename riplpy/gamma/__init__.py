@@ -45,7 +45,7 @@ _deferred = ()
 def _safe_load(name: str, loader, *args, **kwargs):
     """Run a sub-loader, returning ``None`` and warning if data is missing.
 
-    The github RIPL-4 release reorganises the gamma section substantially and
+    The github RIPL-4 release reorganizes the gamma section substantially and
     does not ship every legacy file. This helper lets ``load(directory)``
     populate as many databases as are available without raising.
     """

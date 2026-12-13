@@ -24,6 +24,20 @@ RIPLpy provides access to the RIPL nuclear physics database, containing evaluate
 
 ## Quick start
 
+You need RIPLpy and a copy of the RIPL data. Both are free to download, and
+Python 3.10 or later is required.
+
+```sh
+git clone https://github.com/mrmumpow/riplpy
+pip install ./riplpy
+git clone https://github.com/IAEA-NDS/RIPL-4
+```
+
+The RIPL-3 files are at <https://www-nds.iaea.org/RIPL-3/>. They are needed only
+for the older models listed above and for comparisons between releases. In the
+examples, replace `/path/to/RIPL-3` and `/path/to/RIPL-4` with your folders, or
+leave out the parts that use a release you do not have.
+
 Open each installation independently. Discovery reads the catalog and checks
 for local files. Queries load the selected table or element file on demand.
 Call `RiplLibrary.open()` to use the configured installation. Select
@@ -215,7 +229,7 @@ python -m tools.check_agent_workflows /path/to/RIPL-3 /path/to/RIPL-4
 
 To install RIPLpy please perform the following actions:
 1. Ensure your local environment is connected to the internet.
-2. Download the code from the Git repository.
+2. Download the code: `git clone https://github.com/mrmumpow/riplpy`
 3. If necessary, unzip the compressed file and switch to the top level directory (which should include this read me file).
 4. Perform the appropriate pip installation based off how you want RIPL to behave in your given environment.
 
@@ -246,7 +260,9 @@ without either. Install them via extras:
 pip install -e ".[dataframe]"     # pandas, for to_dataframe()
 pip install -e ".[numpy]"         # numpy, for to_numpy()
 pip install -e ".[dataframe,numpy]"   # both
-pip install -e ".[all]"           # all optional dependencies
+pip install -e ".[all]"           # the two above
+pip install -e ".[analysis]"      # matplotlib and pyarrow, for analysis bundles
+pip install -e ".[mcp]"           # the MCP server for AI agents
 ```
 
 (Drop the `-e` for a non-editable install.)
@@ -315,7 +331,8 @@ print(riplpy.list_sections())
 
 # List databases in a section
 print(riplpy.list_databases('masses'))
-# ['ame20', 'frdm12', 'frdm95', 'hfb14', 'hfb27', 'bskg3', 'd1m', ...]
+# ['ame20', 'bskg3', 'd1m', 'deformations', 'density_bskg3', 'density_d1m',
+#  'frdm1995', 'frdm2012', 'hfb14', 'hfb27', 'natab', 'ws4']
 
 # Check if a nucleus is in RIPL
 n = Nuclide(Z=50, A=132)
@@ -431,9 +448,15 @@ print(first_record)
 ### RIPL-4 Array Datasets
 
 In addition to the scalar parameter tables, the RIPL-4 release ships large
-per-nucleus / per-Z **array (spectral/tabular) datasets**. These are loaded on
-demand (the global `riplpy.load()` skips them by default for speed) via
-per-element / per-nucleus helpers, and every entry is a uniform
+per-nucleus / per-Z **array (spectral/tabular) datasets**.
+
+`riplpy.load()` skips the gamma strength functions, fission paths and
+saddle-point level densities. It does read the four combinatorial level-density
+tables, which take about 8 GB of memory, and needs about a minute. If you want
+one table or one element, use `RiplLibrary` (see [Quick start](#quick-start)),
+load one section such as `riplpy.masses.load()`, or call the helpers below.
+
+Every entry is a uniform
 `PacketEntry` supporting both `entry['U']` and `entry.U` access plus
 the `.as_dict` property and database `to_dataframe()` export:
 
@@ -470,8 +493,10 @@ df = d1m.to_dataframe()
 records = d1m.to_list()
 ```
 
-See `CATALOG.md` for the human-readable dataset/reader map and `SCHEMA.json`
-for a machine-readable field/units catalog.
+See [CATALOG.md](https://github.com/mrmumpow/riplpy/blob/main/CATALOG.md) for the
+human-readable dataset/reader map and
+[SCHEMA.json](https://github.com/mrmumpow/riplpy/blob/main/SCHEMA.json) for a
+machine-readable field/units catalog.
 
 ### Writing & Exporting Data
 

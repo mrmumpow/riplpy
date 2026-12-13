@@ -33,8 +33,8 @@ print(f"Neutron strength function: {swave.Str:.4f} × 10^-4")
 
 | Database | Attribute | Description |
 |----------|-----------|-------------|
-| S-wave | `swave` | S-wave (l=0) resonance parameters (~300 nuclei) |
-| P-wave | `pwave` | P-wave (l=1) resonance parameters (118 nuclides, 119 source records) |
+| S-wave | `swave` | S-wave (l=0) resonance parameters (324 nuclides in RIPL-4) |
+| P-wave | `pwave` | P-wave (l=1) resonance parameters (248 nuclides in RIPL-4; 118 in RIPL-3, with 119 source records) |
 
 ## Examples
 

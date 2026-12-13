@@ -6,13 +6,12 @@ Python 3.10+ is expected to run this code properly.
 Examples:
     (1) Load and print the D1M database::
        $ import riplpy.masses as masses
-       $ d1m = masses.frdm.load() # The D1M database
+       $ d1m = masses.d1m.load() # The D1M database
        $ print(d1m.data)
     (2) Access a particular entry of the mass database using the get method::
        $ from riplpy.collections import Nuclide
        $ n = Nuclide(z=82, a=208)
        $ print(d1m.get(n))
-    (3) 
 """
 
 # ========================

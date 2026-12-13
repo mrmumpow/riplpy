@@ -60,7 +60,7 @@ __all__ = (
 # ========================
 
 # Recommended (single-line) files
-# RIPL-4 keeps these flat at gamma/; reorganised trees nest them under
+# RIPL-4 keeps these flat at gamma/; reorganized trees nest them under
 # gamma/gdr_parameters_exp_new/. Both are accepted, flat first.
 _NESTED = 'gdr_parameters_exp_new'
 
@@ -112,7 +112,7 @@ SLO_FILE_HEADER = (
 SMLO_FILE_HEADER = SLO_FILE_HEADER.replace('(SLO)', '(SMLO)')
 MLO_FILE_HEADER  = SMLO_FILE_HEADER  # alias
 
-# The FORMAT line is what SLO_Database.load() uses to recognise the layout.
+# The FORMAT line is what SLO_Database.load() uses to recognize the layout.
 SLO_ERRORS_FILE_HEADER = (
     "#     Experimental values and uncertainties of GDR parameters (SLO)\n"
     "#     Second line for each isotope is uncertainties of\n"

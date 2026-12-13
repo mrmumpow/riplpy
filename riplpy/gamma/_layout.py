@@ -13,7 +13,7 @@ does not match the layout earlier working copies used:
 
 Readers call the helpers here with every layout they accept, newest first,
 instead of hardcoding one. Both a pristine RIPL-4 checkout and a previously
-reorganised tree therefore work, and neither is privileged.
+reorganized tree therefore work, and neither is privileged.
 
 Archives are never unpacked in place: the RIPL-4 tree may be read-only, and
 writing into it would dirty a user's checkout. They are extracted once into a

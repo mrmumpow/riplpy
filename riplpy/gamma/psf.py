@@ -9,7 +9,7 @@ experimentally measured photon strength functions from a variety of techniques:
 * ``oslo/``         -- Oslo method
 * ``pg/``           -- Primary Gamma decay
 * ``photonuclear/`` -- Photonuclear (e.g. (gamma,X)) measurements
-* ``pp/``           -- Polarised Photon / Photon Scattering
+* ``pp/``           -- Polarized Photon / Photon Scattering
 * ``RM/``           -- Resonance Method
 * ``thc/``          -- Two-step gamma cascade / thermal capture
 
@@ -51,7 +51,7 @@ __all__ = ('local_data_dir', 'CATEGORIES', 'read_ascii_file', 'Database',
 
 local_data_dir = _os.path.join('gamma', 'PSFDatabase-v2024.1')
 
-# Recognised subdirectories
+# Recognized subdirectories
 CATEGORIES = ('arcdrc', 'nrf', 'oslo', 'pg', 'photonuclear', 'pp', 'RM', 'thc')
 
 _FNAME_RE = _re.compile(r"(\d{2,3})[_ ]+(\d{2,3})")

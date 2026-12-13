@@ -241,10 +241,9 @@ print(f"  beta2: {deform.beta2:.3f}  +/- {deform.error:.3f}")
 | Field | Description |
 |-------|-------------|
 | `n` | Nuclide object |
-| `Mexp` | Experimental mass excess [MeV] |
+| `Mexp` | Mass excess [MeV] |
 | `Err` | Uncertainty [MeV] |
-| `BE` | Binding energy [MeV] |
-| `source` | Data source flag |
+| `flag` | 1 = recommended, 2 = measured |
 
 ### Theoretical Mass Entry
 | Field | Description |

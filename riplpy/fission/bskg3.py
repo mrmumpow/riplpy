@@ -150,7 +150,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
     Always emits the GitHub-release layout (Z, N, A plus five sections).
     A barrier or isomer that does not exist is written as four zeros.
     """
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         fp.write(FILE_HEADER)
         for n in data.keys():
             e = data[n]

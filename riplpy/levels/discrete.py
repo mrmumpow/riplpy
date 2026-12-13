@@ -190,7 +190,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
     # Read everything first: fpath may be a source file that is not read yet.
     data = dict(data)
     # Note: there is no file header
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
 
         for nucleus, entry in data.items():
             # Extract header information from LevelEntry

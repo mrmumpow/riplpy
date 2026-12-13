@@ -188,7 +188,7 @@ def read_ascii_file(filepath: str) -> dict:
 
 def write_ascii_file(filepath: str, data: dict) -> None:
     """Write ASCII file given a filename and data dictionary. """
-    with open(filepath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(filepath) as fp:
         for nuclide, entry in data.items():
             # Write the header for each nuclide
             Z = nuclide.Z  # Charge number

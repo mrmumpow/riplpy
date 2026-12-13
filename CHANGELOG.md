@@ -74,6 +74,8 @@ Regenerate exports that used any of these tables.
   strength function is printed as 0.00, as it is for the same nuclides in RIPL-4.
 - **Experimental photon strength.** `f` is read from the column labeled as strength.
   Two photonuclear files (He-4 and Se-78) gave the energy bin width instead.
+- **Failed saves.** When an entry cannot be written, `save()` raises the error and
+  leaves an existing file unchanged instead of cutting it off.
 - **Edited tables.** `set()`, `insert()`, `remove()` and `clear()` also change the
   stored fits of the experimental GDR and RIPL-3 resonance tables, so that exports and
   `save()` use the new values. Loading a GDR file again replaces the fits.

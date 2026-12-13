@@ -308,7 +308,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
     # may be a source file that is not read yet, is opened for writing.
     sorted_entries = sorted(data.values(), key=lambda e: (e.n.Z, e.n.A))
 
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         for entry in sorted_entries:
             Z, A = entry.n.Z, entry.n.A
             symbol = entry.n.element_symbol

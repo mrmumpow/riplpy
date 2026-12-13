@@ -275,7 +275,7 @@ def _format_value(value, fmt_type, width, decimals=None):
 def write_ascii_file(fpath: str, data: dict) -> None:
     """Write resonance data to an ASCII file in the RIPL-4 format."""
 
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         # Write header
         fp.write(FILE_HEADER)
         # Loop over data
@@ -351,7 +351,7 @@ def write_ripl3_ascii_file(fpath: str, data: dict, *, wave=1) -> None:
     if len(waves) > 1 or not waves <= {0, 1}:
         raise ValueError('A RIPL-3 resonance file must contain a single s- or p-wave table.')
     wave = next(iter(waves), wave)
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         fp.write(f'# RIPL-3 average neutron resonance parameters (L={wave})\n')
         for n, value in data.items():
             entries = value if isinstance(value, (tuple, list)) else (value,)

@@ -92,7 +92,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
     """Write a Constant Temperature (CT) ASCII file given a filename and a data dictionary. """
 
     # Write data to file
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         # Write header line
         fp.write(FILE_HEADER)
         # Loop over data

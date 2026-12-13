@@ -130,7 +130,7 @@ def write_ascii_file(fpath: str, data: dict, n: _c.Nuclide = None) -> None:
         data: Dictionary of entries keyed by Nuclide.
         n: If provided, write only this nucleus. Otherwise write all.
     """
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         # Determine which entries to write
         if n is not None:
             entries = [(n, data[n])]

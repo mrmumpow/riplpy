@@ -117,7 +117,7 @@ def write_ms_ascii_file(fpath: str, data: dict) -> None:
     """Write a shell correction ASCII file given a filename and a data dictionary. """
 
     # Write data to file
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         # Write header line
         fp.write(FILE_MS_HEADER)
         # Loop over data
@@ -130,7 +130,7 @@ def write_mk_ascii_file(fpath: str, data: dict) -> None:
     """Write a shell correction ASCII file given a filename and a data dictionary. """
 
     # Write data to file
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         # Write header line (empty for MK format)
         fp.write(FILE_MK_HEADER)
         # Keep the fixed positions of Z and N and preserve the full value.

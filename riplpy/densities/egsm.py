@@ -155,7 +155,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
     RIPL-4-only columns are written when their values are available.
     """
 
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         legacy_layout = bool(data) and all(
             all(getattr(entry, field) is None for field in
                 ('Def', 'Dcalc', 'a_sys', 'a_ratio'))

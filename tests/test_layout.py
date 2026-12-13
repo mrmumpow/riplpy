@@ -664,3 +664,20 @@ def test_ripl3_original_experimental_gdr_keeps_repeated_fits(tmp_path, monkeypat
     again = legacy_exp.load(file_path=str(out))
     assert len(again.get_fits(v51)) == 2
     assert again.get_fits(v51)[1].E2 == pytest.approx(21.22)
+
+
+def test_failed_save_leaves_the_existing_file_unchanged(tmp_path):
+    """A value that cannot be written used to leave half a table behind."""
+    from riplpy.masses import ame20
+    table = ame20.Database()
+    for A in (54, 56):
+        nucleus = riplpy.Nuclide(Z=26, A=A)
+        table.insert(nucleus, ame20.Entry(n=nucleus, flag=2, Mexp=-60.6, Err=0.1))
+    path = tmp_path / 'saved.dat'
+    table.save(path)
+    before = path.read_text()
+    assert len(before.splitlines()) > 2
+    table.get(riplpy.Nuclide(Z=26, A=56)).Mexp = 'abc'
+    with pytest.raises((TypeError, ValueError)):
+        table.save(path)
+    assert path.read_text() == before

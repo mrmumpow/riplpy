@@ -349,7 +349,7 @@ def _parse_compact_ripl3_fit(values: str, errors: str) -> dict:
 
 
 def _write_compact_ripl3_errors(fpath: str, fits: dict) -> None:
-    with open(fpath, 'w', encoding='utf-8') as stream:
+    with _db.open_output(fpath) as stream:
         stream.write(_COMPACT_RIPL3_HEADER + '\n')
         for entries in fits.values():
             for entry in entries:
@@ -465,7 +465,7 @@ def _format_errors_lines(entry) -> str:
 
 
 def _write_errors_file(fpath: str, fits: dict, header: str) -> None:
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         fp.write(header)
         for n, entries in fits.items():
             for entry in entries:
@@ -512,7 +512,7 @@ def _write_ripl3_errors_file(fpath: str, fits: dict, method: str) -> None:
         f"# Experimental values and uncertainties of GDR parameters ({method}, RIPL-3)\n"
         "# FORMAT(2I4,1X,A2,A3,2X,7F8.3,A22,/,16X,7F8.3)\n"
     )
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         fp.write(header)
         for entries in fits.values():
             for entry in entries:
@@ -531,7 +531,7 @@ def write_ripl3_smlo_errors_ascii_file(fpath: str, fits: dict) -> None:
 
 def write_slo_ascii_file(fpath: str, data: dict) -> None:
     """Write entries to a recommended-style SLO ASCII file."""
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         fp.write(SLO_FILE_HEADER)
         for n, entry in data.items():
             fp.write(_format_recommended_line(entry) + "\n")
@@ -539,7 +539,7 @@ def write_slo_ascii_file(fpath: str, data: dict) -> None:
 
 def write_smlo_ascii_file(fpath: str, data: dict) -> None:
     """Write entries to a recommended-style SMLO ASCII file."""
-    with open(fpath, 'w', encoding='utf-8') as fp:
+    with _db.open_output(fpath) as fp:
         fp.write(SMLO_FILE_HEADER)
         for n, entry in data.items():
             fp.write(_format_recommended_line(entry) + "\n")

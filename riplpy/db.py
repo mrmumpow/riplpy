@@ -6,6 +6,7 @@ Python 3.10+ is expected to run this code properly.
 """
 
 # OS
+import io as _io
 import os as _os
 
 # CSV
@@ -18,6 +19,7 @@ import warnings as _warnings
 
 # Mapping and lock for tables read one element at a time
 from collections.abc import MutableMapping as _MutableMapping
+from contextlib import contextmanager as _contextmanager
 from threading import RLock as _RLock
 
 # Dataclasses
@@ -61,6 +63,18 @@ def table_lines(fp) -> list[str]:
             warn_unreadable_rows(fp.name, 1)
             lines.pop()
     return lines
+
+
+@_contextmanager
+def open_output(fpath: str):
+    """Open a text file that is written only when the whole table could be formatted.
+
+    An entry that cannot be written raises an error and leaves an existing file as it was.
+    """
+    text = _io.StringIO()
+    yield text
+    with open(fpath, 'w', encoding='utf-8') as fp:
+        fp.write(text.getvalue())
 
 
 def warn_unreadable_rows(fpath: str, count: int) -> None:

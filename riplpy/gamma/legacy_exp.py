@@ -59,7 +59,7 @@ def read_ascii_file(fpath: str) -> dict:
 
 def write_ascii_file(fpath: str, fits: dict) -> None:
     """Write all records in RIPL-3's original fixed-width format."""
-    with open(fpath, 'w', encoding='utf-8') as stream:
+    with _db.open_output(fpath) as stream:
         stream.write(FILE_HEADER)
         for entries in fits.values():
             for entry in entries:

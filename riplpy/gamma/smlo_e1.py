@@ -201,6 +201,8 @@ class Database(_db.NuclideDatabase):
             _logger.warning(f"SMLO E1 data directory not found: {db_loc}")
             return
         for fn in sorted(_os.listdir(db_loc)):
+            if fn.startswith('.') or fn.endswith('.tmp'):
+                continue
             fpath = _os.path.join(db_loc, fn)
             if _os.path.isfile(fpath):
                 try:

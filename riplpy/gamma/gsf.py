@@ -202,7 +202,9 @@ class Database(_db.Database):
         if not _os.path.isdir(db_loc):
             db_loc = None
         if db_loc is not None:
-            for fn in _os.listdir(db_loc):
+            for fn in sorted(_os.listdir(db_loc)):
+                if fn.startswith('.') or fn.endswith('.tmp'):
+                    continue
                 fpath = _os.path.join(db_loc, fn)
                 self.load(fpath)
             return

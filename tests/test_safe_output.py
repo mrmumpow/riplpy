@@ -4,6 +4,7 @@ import os
 import stat
 import subprocess
 import sys
+import warnings
 
 import pytest
 
@@ -143,3 +144,23 @@ def test_failed_configuration_write_keeps_the_old_path(tmp_path, monkeypatch):
     with pytest.raises(OSError, match='No space left'):
         riplpy.config.write_config_file(str(tmp_path))
     assert config.read_text() == 'RIPL_PATH = /old\n'
+
+
+@pytest.mark.parametrize('module, folder, name, text', [
+    ('gsf', 'gamma-strength-micro', 'z026.dat',
+     ' Z=  26 A=  56 Fe\n  U[MeV]  fE1[mb/MeV]\n    0.100   1.000E-05\n'),
+    ('smlo_m1', 'smlo_M1', 'z026_m1', ' Z=  26 A=  56\n  U[MeV]  T=0\n    0.100   1.000E-05\n'),
+    ('smlo_e1', 'smlo_E1', 'fe1_the_026_056_photoabs_h_SMLO.dat',
+     '# Z = 26, A = 56\n#   E         T=0.0\n    0.100   0.145E-11\n')])
+def test_other_files_in_a_folder_of_tables_are_not_read(tmp_path, module, folder, name, text):
+    """macOS adds .DS_Store, and a save that was killed leaves a .tmp file."""
+    tables = tmp_path / 'gamma' / folder
+    tables.mkdir(parents=True)
+    (tables / name).write_text(text)
+    (tables / '.DS_Store').write_bytes(b'\0\1Bud1')
+    (tables / f'{name}.0123456789abcdef.tmp').write_text(text.replace('56', '57').replace('1.000', '1.0x'))
+    db = getattr(riplpy.gamma, module).Database()
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        db.load_all(str(tmp_path))
+    assert list(db.data) == [Nuclide(Z=26, A=56)]

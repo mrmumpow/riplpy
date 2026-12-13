@@ -1607,7 +1607,19 @@
           "type": ""
         },
         "f": {
-          "description": "Photon strength function [MeV^-3]",
+          "description": "Photon strength function [MeV^-3]; None if the file gives a limit or a relative strength",
+          "type": ""
+        },
+        "f_lower": {
+          "description": "Lower limit of the photon strength function [MeV^-3]",
+          "type": ""
+        },
+        "f_relative": {
+          "description": "Photon strength function in arbitrary units",
+          "type": ""
+        },
+        "f_upper": {
+          "description": "Upper limit of the photon strength function [MeV^-3]",
           "type": ""
         },
         "filename": {

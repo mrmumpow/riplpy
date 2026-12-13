@@ -544,3 +544,28 @@ def test_photon_strength_is_not_taken_from_a_wide_energy_bin(tmp_path):
                     '    21.200     2.400    1.230E-08    2.000E-09\n')
     entry = gamma.psf.read_ascii_file(str(path))[Nuclide(Z=2, A=4)]
     assert entry['f'] == [1.23e-8]
+
+
+@pytest.mark.parametrize('label, field', [
+    ('lower limit for f1 in MeV^-3 from uncertainty analysis', 'f_lower'),
+    ('upper limit for f1 in MeV^-3 from uncertainty analysis', 'f_upper'),
+    ('dipole strength f1 to diagonal 2 arbitrary units', 'f_relative'),
+    ('dipole strength f1 in MeV^-3', 'f')])
+def test_psf_limits_and_relative_strengths_are_not_strengths(tmp_path, label, field):
+    """PSFDatabase v2024.1 has 6 files of limits and 30 in arbitrary units."""
+    path = tmp_path / 'f1_exp_039_089_NRF.dat'
+    path.write_text(f"""# Z = 39, A = 89
+# Col  1: photon energy E in MeV
+# Col  2: bin width dE in MeV
+# Col  3: {label}
+# Col  4: systematic lower uncertainty df1 in MeV^-3
+     5.000     0.100   0.212E-07   0.872E-08
+     5.100     0.100   0.204E-07   0.135E-07
+""")
+    db = gamma.psf.load(file_path=str(path))
+    entry, = db.data[Nuclide(Z=39, A=89)]
+    values = {name: entry[name] for name in ('f', 'f_lower', 'f_upper', 'f_relative')}
+    assert values.pop(field) == [2.12e-8, 2.04e-8]
+    assert set(values.values()) == {None}
+    row = next(iter(db.iter_records()))
+    assert row[field] == [2.12e-8, 2.04e-8]

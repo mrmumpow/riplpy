@@ -291,6 +291,8 @@ Notes:
 - Archives are unpacked once, into a cache directory named after the checksum
   of the archive. PSF datasets carry `E`, `f`, `rows`, `columns`, `source`,
   `filename`; multiple datasets per nucleus are stored as a list.
+  A file that gives a lower limit, an upper limit or a strength in arbitrary
+  units fills `f_lower`, `f_upper` or `f_relative`, and its `f` is `None`.
 
 ## RIPL-3 legacy databases
 

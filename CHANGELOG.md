@@ -80,6 +80,8 @@ Regenerate exports that used any of these tables.
   of the projectile. It was 0.
 - **Experimental photon strength.** `f` is read from the column labeled as strength.
   Two photonuclear files (He-4 and Se-78) gave the energy bin width instead.
+  Six files give lower or upper limits and 30 give strengths in arbitrary units. These
+  are now in `f_lower`, `f_upper` and `f_relative`, and `f` is `None`.
 - **Home folder.** `~` is expanded in `RIPL_LOCATION` and in `~/.riplpyrc`.
 - **Selectors.** NumPy integers work in every selector. `in_ripl()`, `in_sections()` and
   `in_dbs()` take names and pairs such as `'Pb-208'` and `(82, 208)`, which returned

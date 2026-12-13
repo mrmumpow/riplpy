@@ -517,7 +517,10 @@ _no data in this release_
 |-------|------|-------------|
 | `n` |  | Nuclide whose photon strength is tabulated |
 | `E` |  | Photon energy grid [MeV] |
-| `f` |  | Photon strength function [MeV^-3] |
+| `f` |  | Photon strength function [MeV^-3]; None if the file gives a limit or a relative strength |
+| `f_lower` |  | Lower limit of the photon strength function [MeV^-3] |
+| `f_upper` |  | Upper limit of the photon strength function [MeV^-3] |
+| `f_relative` |  | Photon strength function in arbitrary units |
 | `rows` |  | Raw numeric data table (one list per data line) |
 | `columns` |  | Column labels parsed from the file header |
 | `source` |  | Experimental technique category (subdirectory name) |

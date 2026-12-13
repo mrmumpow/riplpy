@@ -18,8 +18,9 @@ ASCII layout where leading ``#`` lines hold the metadata (``Z``, ``A``,
 authors, format, ``Col n`` labels) and the remaining lines hold a small table.
 The first column is always the photon energy ``E`` [MeV], and the strength
 column (typically ``f`` or ``f1`` or ``fE1`` in ``MeV^-3``) is identified by
-the ``Col`` annotations. We always store at least ``E`` and ``f``; full per-row
-data is exposed via ``rows``.
+the ``Col`` annotations. Files that give a lower limit, an upper limit or a
+strength in arbitrary units fill ``f_lower``, ``f_upper`` or ``f_relative``
+instead of ``f``. The full table is in ``rows``.
 
 This is a *partial* implementation: it loads the common ``# Col`` header layout
 which covers the vast majority of the database. Files that deviate from that
@@ -138,7 +139,7 @@ def read_ascii_file(fpath: str) -> dict:
 
     # Identify the energy (first col) and strength column heuristically.
     E = [r[0] for r in rows] if rows else []
-    f = None
+    strength = {'f': None, 'f_lower': None, 'f_upper': None, 'f_relative': None}
     if rows:
         # The files of the 2024 release label the second column as the bin width
         # and give the strength in the third. Without labels, a small number in
@@ -148,11 +149,20 @@ def read_ascii_file(fpath: str) -> dict:
         else:
             has_width = len(rows[0]) >= 3 and abs(rows[0][1]) < 1.0
         idx_strength = 2 if has_width and len(rows[0]) >= 3 else 1
-        f = [r[idx_strength] if idx_strength < len(r) else None for r in rows]
+        label = col_labels[idx_strength].lower() if idx_strength < len(col_labels) else ''
+        if 'lower limit' in label:
+            field = 'f_lower'
+        elif 'upper limit' in label:
+            field = 'f_upper'
+        elif 'arbitrary' in label:
+            field = 'f_relative'
+        else:
+            field = 'f'
+        strength[field] = [r[idx_strength] if idx_strength < len(r) else None for r in rows]
 
     n = _c.Nuclide(Z=Z, A=A)
     pkt = {
-        'n': n, 'E': E, 'f': f, 'rows': rows,
+        'n': n, 'E': E, **strength, 'rows': rows,
         'columns': col_labels, 'source': _os.path.basename(_os.path.dirname(fpath)),
         'filename': _os.path.basename(fpath),
     }
@@ -165,7 +175,10 @@ class Entry(_db.PacketEntry):
     _field_info = {
         'n': 'Nuclide whose photon strength is tabulated',
         'E': 'Photon energy grid [MeV]',
-        'f': 'Photon strength function [MeV^-3]',
+        'f': 'Photon strength function [MeV^-3]; None if the file gives a limit or a relative strength',
+        'f_lower': 'Lower limit of the photon strength function [MeV^-3]',
+        'f_upper': 'Upper limit of the photon strength function [MeV^-3]',
+        'f_relative': 'Photon strength function in arbitrary units',
         'rows': 'Raw numeric data table (one list per data line)',
         'columns': 'Column labels parsed from the file header',
         'source': 'Experimental technique category (subdirectory name)',

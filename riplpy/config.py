@@ -18,6 +18,8 @@ Attributes:
 # OS
 import os
 
+from riplpy.exceptions import RiplFileNotFoundError
+
 # ========================
 # Path Management
 # ========================
@@ -216,7 +218,7 @@ def get_path() -> str:
 def resolve_directory(directory: str = None) -> str:
     """Resolve a section loader's ``directory`` argument.
 
-    If ``directory`` is provided it is returned unchanged. Otherwise the
+    An existing ``directory`` is returned unchanged. When it is None, the
     configured RIPL path is used (set_path(), RIPL_LOCATION env var,
     ~/.riplpyrc, or an auto-detected location). This gives every section
     ``load()`` the same fallback behaviour as ``riplpy.load()``.
@@ -228,9 +230,13 @@ def resolve_directory(directory: str = None) -> str:
         The resolved RIPL database directory.
 
     Raises:
+        RiplFileNotFoundError: If the given directory does not exist. Tables
+            missing from an existing directory are tolerated by the loaders.
         ValueError: If no directory is given and no path is configured.
     """
     if directory is not None:
+        if not os.path.isdir(directory):
+            raise RiplFileNotFoundError(f"RIPL directory does not exist: {directory}")
         return directory
     resolved = _resolve_ripl_path()
     if not resolved:

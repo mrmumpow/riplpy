@@ -17,6 +17,7 @@ import fortranformat as _ff
 
 # RIPLpy
 import riplpy.collections as _c
+import riplpy.config as _config
 import riplpy.db as _db
 from . import core as _core
 
@@ -370,6 +371,7 @@ class Database(_db.NuclideDatabase):
 
     def load_all(self, directory: str) -> None:
         """Read the entire database into memory from many individual ASCII files. """
+        directory = _config.resolve_directory(directory)
         # Loop over the element numbers
         for Z in range(1, 119):
             fpath = _os.path.join(directory, local_data_dir, f"z{Z:03d}.dat")

@@ -454,8 +454,8 @@ class TestQuickThreadedLoad:
         # A bogus directory must not silently populate from a stale config.
         masses.db.ame20 = None
         riplpy._parallel_load('masses', '/nonexistent/ripl/path')
-        # The missing table is represented by an empty database.
-        assert len(masses.db.ame20) == 0
+        # The loader's error is logged and the section stays unpopulated.
+        assert masses.db.ame20 is None
         # The real path repopulates it.
         riplpy._parallel_load('masses', ripl_path)
         assert masses.db.ame20 is not None
@@ -1198,6 +1198,23 @@ class TestGdrModels:
         """Models.Gdr values are accepted as model names."""
         from riplpy import Models
         assert riplpy.get_gdr(82, 208, model=Models.Gdr.SMLO).E1 == pytest.approx(13.34)
+
+
+@pytest.mark.parametrize('section', riplpy.sections)
+def test_loading_a_mistyped_directory_fails(section):
+    """An absent table is tolerated; an absent directory is a typing error."""
+    with pytest.raises(FileNotFoundError, match='/nonexistent/ripl'):
+        getattr(riplpy, section).load('/nonexistent/ripl')
+
+
+def test_top_level_load_of_a_mistyped_directory_fails():
+    with pytest.raises(FileNotFoundError, match='/nonexistent/ripl'):
+        riplpy.load('/nonexistent/ripl')
+
+
+def test_discrete_level_functions_refuse_a_mistyped_directory():
+    with pytest.raises(FileNotFoundError, match='/nonexistent/ripl'):
+        riplpy.levels.discrete.load_all('/nonexistent/ripl')
 
 
 def test_normalization_factor_is_found_by_nuclide(ripl_path, monkeypatch):

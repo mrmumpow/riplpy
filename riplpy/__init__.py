@@ -130,6 +130,7 @@ def load(directory: str = None, quick: bool = False,
 
    Raises:
        ValueError: If no directory is provided and no path is configured.
+       RiplFileNotFoundError: If the directory does not exist.
 
    Examples:
        >>> import riplpy
@@ -165,6 +166,9 @@ def _load_databases(directory, quick, version):
             "  - Set RIPL_LOCATION environment variable\n"
             "  - Create ~/.riplpyrc config file"
          )
+   # Absent tables are skipped with a warning, but an absent directory means
+   # nothing can be loaded at all.
+   config.resolve_directory(directory)
 
    if quick:
       # Load sections concurrently with threads. The readers are I/O-bound

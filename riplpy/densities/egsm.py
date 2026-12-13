@@ -164,25 +164,19 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         fp.write(LEGACY_FILE_HEADER if legacy_layout else FILE_HEADER)
         for n in data.keys():
             e = data[n]
-            if all(getattr(e, field) is None for field in
+            # Published layout: (2(i3,1x),a2,2x,f3.1,1x,f6.3,3(1x,e13.5),3(f8.4)),
+            # shifted by one blank. RIPL-4 adds two columns after Esh and two
+            # at the end.
+            row = (f"  {e.n.Z:2d} {e.n.A:3d} {e.n.element_symbol:<2s}  {e.Io:3.1f} {e.Bn:6.3f}"
+                   f"{e.Do:14.5E}{e.Derr:14.5E}{e.Esh:14.5E}")
+            if any(getattr(e, field) is not None for field in
                    ('Def', 'Dcalc', 'a_sys', 'a_ratio')):
-                fp.write(
-                    f"  {e.n.Z:2d}  {e.n.A:3d} {e.n.element_symbol:<2s}  {e.Io:3.1f}  "
-                    f"{e.Bn:6.3f}  "
-                    f"{e.Do:12.5E}  {e.Derr:12.5E}  {e.Esh:12.5E}  "
-                    f"{e.dap:7.4f}  {e.a:6.4f}  {e.dam:6.4f}\n"
-                )
-                continue
-            fp.write(
-                f"  {e.n.Z:2d}  {e.n.A:3d} {e.n.element_symbol:<2s}  {e.Io:3.1f}  "
-                f"{e.Bn:6.3f}  "
-                f"{e.Do:12.5E}  {e.Derr:12.5E}  {e.Esh:12.5E}  "
-                f"{(e.Def if e.Def is not None else 0.0):12.5E}  "
-                f"{(e.Dcalc if e.Dcalc is not None else 0.0):12.5E}  "
-                f"{e.dap:7.4f}  {e.a:6.4f}  {e.dam:6.4f}  "
-                f"{(e.a_sys if e.a_sys is not None else 0.0):6.3f}  "
-                f"{(e.a_ratio if e.a_ratio is not None else 0.0):6.3f}\n"
-            )
+                row += (f"{e.Def or 0.0:14.5E}{e.Dcalc or 0.0:14.5E}"
+                        f"{e.dap:10.4f}{e.a:8.4f}{e.dam:8.4f}"
+                        f"{e.a_sys or 0.0:8.3f}{e.a_ratio or 0.0:8.3f}")
+            else:
+                row += f"{e.dap:8.4f}{e.a:8.4f}{e.dam:8.4f}"
+            fp.write(row + "\n")
 
 
 @_dataclass

@@ -664,6 +664,50 @@ class TestMassTablePlaceholders:
 
 
 # ---------------------------------------------------------------------------
+# Column positions of saved level-density files
+# ---------------------------------------------------------------------------
+
+# Rows copied from densities/total/level-densities-egsm.dat (RIPL-4) and
+# densities/level-densities-egsm.dat (RIPL-3).
+_EGSM_ROWS = {
+    'ripl4': '  12  25 Mg   .0  7.331    .48000E+03    .70000E+02   -.85000E-01    .33300E+00    .48004E+03'
+             '     .0800  2.0126   .0678   1.855   1.085\n',
+    'ripl3': '   9  20 F   0.5  6.601   0.16000E+03   0.40000E+02   0.14940E+01  0.1279  1.8513  0.0956  \n',
+}
+
+
+def _tokens_by_column(line):
+    """Map the column where each token ends to its value."""
+    values = {}
+    for token in re.finditer(r'\S+', line):
+        try:
+            values[token.end()] = float(token.group())
+        except ValueError:
+            values[token.end()] = token.group()
+    return values
+
+
+class TestLevelDensityWriters:
+
+    @pytest.mark.parametrize('release', ['ripl4', 'ripl3'])
+    def test_egsm_row_keeps_its_columns(self, tmp_path, release):
+        source, saved = tmp_path / 'source.dat', tmp_path / 'saved.dat'
+        source.write_text(_EGSM_ROWS[release])
+        densities.egsm.load(file_path=str(source)).save(str(saved))
+        row = saved.read_text().splitlines()[-1]
+        assert _tokens_by_column(row) == _tokens_by_column(_EGSM_ROWS[release])
+
+    def test_every_egsm_row_keeps_its_columns(self, ripl_path, tmp_path):
+        source = os.path.join(ripl_path, 'densities', 'total', 'level-densities-egsm.dat')
+        saved = tmp_path / 'saved.dat'
+        densities.egsm.load(directory=ripl_path).save(str(saved))
+        with open(source) as before, open(saved) as after:
+            raw, written = ([_tokens_by_column(line) for line in fp if line.strip() and line[0] != '#']
+                            for fp in (before, after))
+        assert written == raw
+
+
+# ---------------------------------------------------------------------------
 # Inserting a discrete level
 # ---------------------------------------------------------------------------
 

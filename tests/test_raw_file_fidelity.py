@@ -681,6 +681,14 @@ class TestMassTablePlaceholders:
         lead = _load_rows(masses.ws4, tmp_path / 'ws4.dat', _WS4_BINDING).get(Nuclide(Z=82, A=208))
         assert (lead.Esh, lead.Esh_column) == (None, -1635.958)
 
+    @pytest.mark.parametrize('source, edited', [
+        ('  -11.100', -7.0), ('  -11.100', None), ('-1635.958', -11.1)])
+    def test_an_edited_ws4_shell_correction_is_saved(self, tmp_path, source, edited):
+        db = _load_rows(masses.ws4, tmp_path / 'ws4.dat', _WS4_BINDING.replace('-1635.958', source))
+        db.get(Nuclide(Z=82, A=208)).Esh = edited
+        db.save(str(tmp_path / 'saved.dat'))
+        assert masses.ws4.load(file_path=str(tmp_path / 'saved.dat')).get(Nuclide(Z=82, A=208)).Esh == edited
+
     def test_a_corrected_ws4_column_is_read_as_the_shell_correction(self, tmp_path):
         row = _WS4_BINDING.replace('-1635.958', '  -11.100')
         lead = _load_rows(masses.ws4, tmp_path / 'ws4.dat', row).get(Nuclide(Z=82, A=208))

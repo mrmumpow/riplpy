@@ -110,6 +110,9 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         # Write the header line
         fp.write(FILE_HEADER)
         for n, entry in data.items():
+            Esh = entry.Esh
+            if Esh is None and _shell_correction(n, entry.Mth, entry.Esh_column) is None:
+                Esh = entry.Esh_column  # Minus the binding energy, as printed.
             line = (
                 n.Z,
                 n.A,
@@ -118,7 +121,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                 entry.Mexp,
                 entry.Err,
                 entry.Mth,
-                entry.Esh if entry.Esh_column is None else entry.Esh_column,
+                Esh,
                 entry.beta2,
                 entry.beta4,
                 entry.beta6,

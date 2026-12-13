@@ -94,20 +94,19 @@ def read_ascii_file(fpath: str) -> dict:
       Isomer).
 
     The number of whitespace-separated tokens on each data row determines
-    which layout is in effect. Lines that match neither are silently skipped.
+    which layout is in effect. Lines that match neither are left out with a warning.
     """
     d = {}
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
-            if not line.strip():
-                continue
+        for line in _db.table_lines(fp):
             if line.lstrip().startswith('#'):
                 continue
 
             tokens = line.split()
 
             try:
-                if len(tokens) >= 23:
+                if len(tokens) == 23:
                     # GitHub-release layout: Z, N, A + 5 sections
                     Z = int(tokens[0])
                     N = int(tokens[1])
@@ -117,7 +116,7 @@ def read_ascii_file(fpath: str) -> dict:
                     outer2  = _parse_section(tokens, 11)
                     isomer  = _parse_section(tokens, 15)
                     isomer2 = _parse_section(tokens, 19)
-                elif len(tokens) >= 18:
+                elif len(tokens) == 18:
                     # Full RIPL-4 layout: Z, N + 4 sections (no second isomer)
                     Z = int(tokens[0])
                     N = int(tokens[1])
@@ -128,11 +127,12 @@ def read_ascii_file(fpath: str) -> dict:
                     isomer  = _parse_section(tokens, 14)
                     isomer2 = None
                 else:
-                    continue
-            except (ValueError, IndexError):
+                    raise ValueError('Unknown layout')
+                n = _c.Nuclide(Z=Z, A=A)
+            except ValueError:
+                unreadable += 1
                 continue
 
-            n = _c.Nuclide(Z=Z, A=A)
             d[n] = {
                 'n': n,
                 'inner': inner,
@@ -141,6 +141,7 @@ def read_ascii_file(fpath: str) -> dict:
                 'isomer': isomer,
                 'isomer2': isomer2,
             }
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 

@@ -110,8 +110,8 @@ def _parse_data_line(stripped: str, raw: str) -> tuple | None:
 
 # Header lines contain Z=, A=, nbeta and Egs; parse the numbers robustly.
 _HEADER_RE = _re.compile(
-    r"Z\s*=\s*(\d+).*?A\s*=\s*(\d+)\s*([A-Za-z]{1,2})?.*?"
-    r"nbeta\s*=\s*(\d+).*?Egs\s*=\s*(-?\d+(?:\.\d+)?)",
+    r"Z\s*=\s*(\d+)\s+A\s*=\s*(\d+)\b\s*([A-Za-z]{1,2})?.*?"
+    r"nbeta\s*=\s*(\d+)\s+Egs\s*=\s*(-?\d+(?:\.\d+)?)(?!\S)",
     _re.IGNORECASE,
 )
 
@@ -152,9 +152,10 @@ def read_ascii_file(fpath: str) -> dict:
     cur_n = None
     cur = None
     nbeta_expected = 0
+    unreadable = 0
 
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for raw in fp:
+        for raw in _db.table_lines(fp):
             line = raw.rstrip("\n")
             stripped = line.strip()
             if not stripped:
@@ -177,13 +178,14 @@ def read_ascii_file(fpath: str) -> dict:
 
             # Skip comment / banner lines that are not headers.
             if stripped.startswith('#') or stripped.startswith('*'):
+                if 'nbeta' in stripped:
+                    # The rows under a damaged heading belong to an unknown nuclide.
+                    cur = None
                 continue
 
-            if cur is None:
-                continue
-
-            parsed = _parse_data_line(stripped, raw)
+            parsed = _parse_data_line(stripped, raw) if cur else None
             if parsed is None:
+                unreadable += 1
                 continue
             beta20, beta22, beta30, dE, MI, idx = parsed
 
@@ -199,6 +201,9 @@ def read_ascii_file(fpath: str) -> dict:
                 cur = None
                 cur_n = None
 
+    # Rows that the headings announce and the file does not hold
+    missing = sum(max(path['nbeta'] - len(path['dE']), 0) for path in d.values())
+    _db.warn_unreadable_rows(fpath, max(unreadable, missing))
     return d
 
 
@@ -283,15 +288,14 @@ def read_ripl3_hfb2007_file(fpath: str) -> dict:
     parsed = {}
     current = None
     fields = None
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as stream:
-        for line in stream:
+        for line in _db.table_lines(stream):
             tokens = line.split()
-            if len(tokens) < 4:
-                continue
             try:
                 z, a, n_neutron = map(int, tokens[:3])
                 egs = float(tokens[3])
-            except ValueError:
+            except (ValueError, IndexError):
                 z = a = n_neutron = None
             if z is not None:
                 if current is not None:
@@ -302,11 +306,13 @@ def read_ripl3_hfb2007_file(fpath: str) -> dict:
                           'beta20': [], 'beta22': [], 'beta30': [], 'dE': [],
                           'MI': [], 'idx': []}
                 continue
-            if current is None:
-                continue
             try:
                 beta20, beta22, beta30, de = map(float, tokens[:4])
             except ValueError:
+                unreadable += any(token[:1].isdigit() for token in tokens) and not line.startswith('#')
+                continue
+            if current is None:
+                unreadable += 1
                 continue
             fields['beta20'].append(beta20)
             fields['beta22'].append(beta22)
@@ -317,6 +323,7 @@ def read_ripl3_hfb2007_file(fpath: str) -> dict:
             fields['nbeta'] += 1
     if current is not None:
         parsed[current] = fields
+    _db.warn_unreadable_rows(fpath, unreadable)
     return parsed
 
 

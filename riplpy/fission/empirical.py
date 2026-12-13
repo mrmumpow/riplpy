@@ -49,17 +49,9 @@ FILE_HEADER = (
 # ========================
 
 
-def _parse_float(token: str | None):
-    """Parse a token to float, returning None for blanks."""
-    if token is None:
-        return None
-    token = token.strip()
-    if not token:
-        return None
-    try:
-        return float(token)
-    except ValueError:
-        return None
+def _parse_float(token: str):
+    """Parse a token to float, returning None for a dash."""
+    return None if token == '-' else _db.read_number(token)
 
 
 def read_ascii_file(fpath: str) -> dict:
@@ -77,42 +69,37 @@ def read_ascii_file(fpath: str) -> dict:
     if legacy_format == 'extended':
         return _read_ripl3_new_file(fpath)
     d = {}
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
-            stripped = line.rstrip("\n")
-            if not stripped.strip():
-                continue
-            if stripped.lstrip().startswith('#'):
+        for line in _db.table_lines(fp):
+            if line.lstrip().startswith('#'):
                 continue
             # Tokenize on whitespace; the format is whitespace separated in
             # the data records and tolerant of optional trailing fields.
-            tokens = stripped.split()
-            # Require at least: Z A sym Syma Va
-            if len(tokens) < 5:
-                continue
+            tokens = line.split()
             try:
-                Z = int(tokens[0])
-                A = int(tokens[1])
-            except ValueError:
+                n = _c.Nuclide(Z=int(tokens[0]), A=int(tokens[1]))
+                s = tokens[2]
+                syma = tokens[3]
+                Va = _parse_float(tokens[4])
+                dVa = _parse_float(tokens[5]) if len(tokens) > 5 else None
+                hwa = _parse_float(tokens[6]) if len(tokens) > 6 else None
+                dwa = _parse_float(tokens[7]) if len(tokens) > 7 else None
+                symb = tokens[8] if len(tokens) > 8 else None
+                Vb = _parse_float(tokens[9]) if len(tokens) > 9 else None
+                dVb = _parse_float(tokens[10]) if len(tokens) > 10 else None
+                hwb = _parse_float(tokens[11]) if len(tokens) > 11 else None
+                dwb = _parse_float(tokens[12]) if len(tokens) > 12 else None
+            except (ValueError, IndexError):
+                unreadable += 1
                 continue
-            s = tokens[2]
-            syma = tokens[3]
-            Va = _parse_float(tokens[4])
-            dVa = _parse_float(tokens[5]) if len(tokens) > 5 else None
-            hwa = _parse_float(tokens[6]) if len(tokens) > 6 else None
-            dwa = _parse_float(tokens[7]) if len(tokens) > 7 else None
-            symb = tokens[8] if len(tokens) > 8 else None
-            Vb = _parse_float(tokens[9]) if len(tokens) > 9 else None
-            dVb = _parse_float(tokens[10]) if len(tokens) > 10 else None
-            hwb = _parse_float(tokens[11]) if len(tokens) > 11 else None
-            dwb = _parse_float(tokens[12]) if len(tokens) > 12 else None
 
-            n = _c.Nuclide(Z=Z, A=A)
             d[n] = {
                 'n': n, 's': s,
                 'syma': syma, 'Va': Va, 'dVa': dVa, 'hwa': hwa, 'dwa': dwa,
                 'symb': symb, 'Vb': Vb, 'dVb': dVb, 'hwb': hwb, 'dwb': dwb,
             }
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 
@@ -152,65 +139,61 @@ def _ripl3_format(fpath: str) -> str | None:
 def _read_ripl3_file(fpath: str) -> dict:
     """Read the original RIPL-3 empirical fission barrier table."""
     d = {}
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
+        for line in _db.table_lines(fp):
+            if line.lstrip().startswith('#'):
+                continue
             tokens = line.split()
-            if len(tokens) < 5:
-                continue
             try:
-                Z, A = int(tokens[0]), int(tokens[1])
-                float(tokens[4])
-            except ValueError:
+                n = _c.Nuclide(Z=int(tokens[0]), A=int(tokens[1]))
+                symbol = tokens[2]
+                # Common single-humped RIPL-3 row: Z A El saddle Va.
+                syma = tokens[3]
+                Va = _parse_float(tokens[4])
+                hwa = _parse_float(tokens[5]) if len(tokens) > 5 else None
+                symb = tokens[6] if len(tokens) > 6 else None
+                Vb = _parse_float(tokens[7]) if len(tokens) > 7 else None
+                hwb = _parse_float(tokens[8]) if len(tokens) > 8 else None
+                Deltaf = _parse_float(tokens[9]) if len(tokens) > 9 else None
+            except (ValueError, IndexError):
+                unreadable += 1
                 continue
-            symbol = tokens[2]
-            # Common single-humped RIPL-3 row: Z A El saddle Va.
-            syma = tokens[3]
-            Va = _parse_float(tokens[4])
-            hwa = _parse_float(tokens[5]) if len(tokens) > 5 else None
-            symb = tokens[6] if len(tokens) > 6 else None
-            Vb = _parse_float(tokens[7]) if len(tokens) > 7 else None
-            hwb = _parse_float(tokens[8]) if len(tokens) > 8 else None
-            Deltaf = _parse_float(tokens[9]) if len(tokens) > 9 else None
-            n = _c.Nuclide(Z=Z, A=A)
             d[n] = {
                 'n': n, 's': symbol, 'syma': syma, 'Va': Va,
                 'hwa': hwa, 'symb': symb, 'Vb': Vb, 'hwb': hwb,
                 'Deltaf': Deltaf,
             }
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 
 def _read_ripl3_new_file(fpath: str) -> dict:
     """Read the second RIPL-3 barrier table, including optional third humps."""
     d = {}
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
+        for line in _db.table_lines(fp):
             tokens = line.split()
-            if not tokens:
-                continue
             three_humped = tokens[0] == '*'
             offset = 1 if three_humped else 0
             try:
-                Z, A = int(tokens[offset]), int(tokens[offset + 1])
+                n = _c.Nuclide(Z=int(tokens[offset]), A=int(tokens[offset + 1]))
                 symbol, syma = tokens[offset + 2:offset + 4]
                 Va = _parse_float(tokens[offset + 4])
+                # The inner barrier ends at the symmetry code of the outer one.
+                tail = tokens[offset + 5:]
+                code = next((i for i, token in enumerate(tail) if token[0].isalpha()), len(tail))
+                inner = [_parse_float(x) for x in tail[:code]]
+                symb = tail[code] if code < len(tail) else None
+                values = [_parse_float(x) for x in tail[code + 1:]]
             except (ValueError, IndexError):
+                unreadable += line.lstrip(' *')[:1].isdigit()
                 continue
 
-            tail = tokens[offset + 5:]
-            numeric_count = 0
-            for token in tail:
-                if token != '-' and _parse_float(token) is None:
-                    break
-                numeric_count += 1
-            inner = [_parse_float(x) for x in tail[:numeric_count]]
-            outer_and_third = tail[numeric_count:]
             dVa = inner[0] if inner else None
             hwa = inner[1] if len(inner) > 1 else None
             dwa = inner[2] if len(inner) > 2 else None
-
-            symb = outer_and_third[0] if outer_and_third else None
-            values = [_parse_float(x) for x in outer_and_third[1:]]
             Vb = values[0] if len(values) > 0 else None
             dVb = values[1] if len(values) > 1 else None
             hwb = values[2] if len(values) > 2 else None
@@ -232,7 +215,6 @@ def _read_ripl3_new_file(fpath: str) -> dict:
                 dwb = values[3] if len(values) > 3 else None
                 Vc = dVc = hwc = dwc = None
 
-            n = _c.Nuclide(Z=Z, A=A)
             d[n] = {
                 'n': n, 's': symbol, 'syma': syma, 'Va': Va,
                 'dVa': dVa, 'hwa': hwa, 'dwa': dwa,
@@ -240,6 +222,7 @@ def _read_ripl3_new_file(fpath: str) -> dict:
                 'dwb': dwb, 'Vc': Vc, 'dVc': dVc, 'hwc': hwc,
                 'dwc': dwc, 'three_humped': three_humped,
             }
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 

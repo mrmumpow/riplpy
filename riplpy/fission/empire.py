@@ -68,20 +68,20 @@ def read_ascii_file(fpath: str) -> dict:
     the two columns separate and marks nuclei with a third barrier with '*'.
     """
     d = {}
+    unreadable = 0
 
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for raw in fp:
-            if not raw.strip():
-                continue
+        for raw in _db.table_lines(fp):
             if raw.lstrip().startswith('#'):
                 continue
             line = raw.expandtabs(8)
             try:
                 fields = _db.read_fortran_record(reader, line)
                 marker, Z, A, _element, symmetry, Va, hwa, Symb, Vb, hwb, Vc, Deltaf = fields
+                n = _c.Nuclide(Z=Z, A=A)
             except (ValueError, TypeError):
-                continue
-            if not isinstance(Z, int) or not isinstance(A, int):
+                # The format legend at the end of the file begins with a letter.
+                unreadable += raw.lstrip(' *')[:1].isdigit()
                 continue
             # The file header says rows for third-barrier nuclei are marked
             # with '*'; every other row has a blank first column. The format
@@ -92,13 +92,12 @@ def read_ascii_file(fpath: str) -> dict:
             if marker != '*' and Deltaf is None:
                 Vc, Deltaf = None, Vc
 
-            n = _c.Nuclide(Z=Z, A=A)
             d[n] = {'n': n, 'symmetry': symmetry.strip(), 'Va': Va, 'hwa': hwa,
                     'Symb': Symb.strip() or None, 'Vb': Vb, 'hwb': hwb,
                     'Vc': Vc, 'Deltaf': Deltaf}
 
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
-
 
 
 def write_ascii_file(fpath: str, data: dict) -> None:

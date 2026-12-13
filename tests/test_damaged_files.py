@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from riplpy import library, masses, resonances
+from riplpy import fission, library, masses, resonances
 
 
 def _file(parser):
@@ -56,6 +56,36 @@ SAMPLES = {
         '# Resonance data for s-wave resonances\n'
         ' 11 Na  23  1.5   6.960  1.00E+02  2.00E+01   0.25  0.15    -     -  *07I\n'
         ' 12 Mg  24  0.    7.331  4.80E+0x  7.00E+01   0.00  0.00    -     -  *07I\n', 1),
+    'BSkG3 barriers': (
+        fission.bskg3.Database,
+        ' 90 110 200' + '     2.311  0.66  0.04  0.04' * 5 + '\n'
+        ' 90 111 201' + '     2.311  0.66  0.04  0.04' * 4 + '     0.7\n', 1),
+    'D1M barriers': (
+        fission.d1m.Database,
+        ' Z   N   A   | Binner  B20   B22   B30 |   Bouter  B20   B22   B30\n'
+        ' 90 140 230     6.624  0.75  0.00  0.45     6.629  0.77  0.00  0.47\n'
+        ' ** 141 231     6.175  0.36  0.00  0.10     5.959  0.50  0.00  0.26\n', 1),
+    'EMPIRE barriers': (
+        fission.empire.Database,
+        '  80 198 Hg    S    16.6 \n  80 199 Hg    S    1x.2 \n'
+        'a12341234aaXXXXaa12345678\nThe corresponding fortran format is (a1,2i4)\n', 1),
+    'empirical barriers': (
+        fission.empirical.Database, '  80 196 Hg    S    16.9  .2\n  80 198 Hg    S    16.6  .x\n', 1),
+    'empirical barriers, RIPL-3': (
+        fission.empirical.Database,
+        '# Z   A  s   Syma    Ea     hwa   Symb    Eb     hwb    Deltaf\n'
+        '  80 196 Hg    S    16.9 \n  80 1x8 Hg    S    16.6 \n', 1),
+    'fission path': (
+        fission.hfbpath.read_ascii_file,
+        '# Z=  92 A=  206 U    nbeta=   1 Egs=   -1550.587 MeV\n' + _PATH +
+        '# Z=  92 A=  2x7 U    nbeta=   1 Egs=   -1550.587 MeV\n' + _PATH, 1),
+    'fission path, RMF': (
+        fission.rmf.read_ascii_file,
+        '# Z = 94  A = 240 Pu  nbeta=   2  Egs= 0.000 MeV  E(0+)= 0.0000 MeV\n'
+        '       0.000       0.000      -0.000       8.126     127.010\n', 1),
+    'saddle-point density': (
+        lambda path: fission.nld_fis.read_ascii_file(path, 'Max1'),
+        _BLOCK.format(206, _LEVELS) + _BLOCK.format('2x7', _LEVELS), 1),
 }
 
 
@@ -66,6 +96,18 @@ def test_damaged_record_is_left_out_with_a_warning(tmp_path, name):
     path.write_text(text)
     with pytest.warns(UserWarning, match=r'row.*table\.dat could not be read'):
         assert len(_file(parser)(path)) == expected
+
+
+@pytest.mark.parametrize('read, heading, number', [
+    (fission.hfbpath.read_ascii_file, '# Z=  92 A=  206 U    nbeta=   1 Egs=   -1550.587 MeV\n', '-1550.587'),
+    (fission.rmf.read_ascii_file, '# Z = 94  A = 240 Pu  nbeta=   1  Egs= 0.000 MeV  E(0+)= 0.0000 MeV\n', '0.0000'),
+    (fission.rmf.read_ascii_file, '# Z = 94  A = 240 Pu  nbeta=   1  Egs= 0.000 MeV  E(0+)= 0.0000 MeV\n', '   1'),
+])
+def test_damaged_number_in_a_heading_is_not_shortened(tmp_path, read, heading, number):
+    path = tmp_path / 'table.dat'
+    path.write_text(heading.replace(number, number[:-1] + 'x' if number.strip() != '1' else '  1x') + _PATH)
+    with pytest.warns(UserWarning, match=r'row.*table\.dat could not be read'):
+        assert len(read(str(path))) == 0
 
 
 def test_published_tables_are_read_without_a_warning(ripl_path):

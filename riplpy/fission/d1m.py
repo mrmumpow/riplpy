@@ -55,37 +55,21 @@ writer = _ff.FortranRecordWriter(FORTRAN_FORMAT)
 def read_ascii_file(fpath: str) -> dict:
     """Read data from the D1M LEP ASCII file and return a dictionary."""
     d = {}
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
-            stripped = line.rstrip("\n")
-            if not stripped.strip():
-                continue
-            # Skip header lines (start with whitespace + non-digit) or contain
-            # the column labels.
-            first = stripped.lstrip()[:1]
-            if first in ('|',) or 'Inner' in stripped or 'Binner' in stripped:
-                continue
-            if not (first.isdigit() or first == '-'):
+        for line in _db.table_lines(fp):
+            # Two lines of column labels
+            if line.lstrip().startswith('#') or 'Inner' in line or 'Binner' in line:
                 continue
 
-            # Tokenize the line and rely on whitespace separation; the file
-            # is space-delimited with fixed-column data.
-            tokens = stripped.split()
-            if len(tokens) < 11:
-                continue
+            # The file is space-delimited with fixed-column data.
             try:
-                Z = int(tokens[0])
-                N = int(tokens[1])
-                A = int(tokens[2])
-                inner_e = float(tokens[3])
-                inner_b20 = float(tokens[4])
-                inner_b22 = float(tokens[5])
-                inner_b30 = float(tokens[6])
-                outer_e = float(tokens[7])
-                outer_b20 = float(tokens[8])
-                outer_b22 = float(tokens[9])
-                outer_b30 = float(tokens[10])
-            except (ValueError, IndexError):
+                Z, N, A, *values = line.split()
+                (inner_e, inner_b20, inner_b22, inner_b30,
+                 outer_e, outer_b20, outer_b22, outer_b30) = map(float, values)
+                n = _c.Nuclide(Z=int(Z), A=int(A))
+            except ValueError:
+                unreadable += 1
                 continue
 
             # The file has 11 columns: Z N A | Binner B20 B22 B30 | Bouter B20
@@ -94,8 +78,8 @@ def read_ascii_file(fpath: str) -> dict:
             inner = {'E[MeV]': inner_e, 'B20': inner_b20, 'B22': inner_b22, 'B30': inner_b30}
             outer = {'E[MeV]': outer_e, 'B20': outer_b20, 'B22': outer_b22, 'B30': outer_b30}
 
-            n = _c.Nuclide(Z=Z, A=A)
             d[n] = {'n': n, 'inner': inner, 'outer': outer}
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 

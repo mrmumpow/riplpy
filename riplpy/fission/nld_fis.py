@@ -80,14 +80,14 @@ _HEADER_RE = _re.compile(
     r"Z\s*=\s*(\d+)\s+A\s*=\s*(\d+)\s*:\s*(Positive|Negative)-Parity"
     r".*?b2\s*=\s*(-?\d+(?:\.\d+)?)\s+b2\s*=\s*(-?\d+(?:\.\d+)?)"
     r"\s+b30\s*=\s*(-?\d+(?:\.\d+)?)\s+b40\s*=\s*(-?\d+(?:\.\d+)?)"
-    r"\s+Icr\s*=\s*(-?\d+(?:\.\d+)?)",
+    r"\s+Icr\s*=\s*(-?\d+(?:\.\d+)?)(?!\S)",
     _re.IGNORECASE,
 )
 _RIPL3_HEADER_RE = _re.compile(
     r"Z\s*=\s*(\d+)\s+A\s*=\s*(\d+)\s*:\s*(Positive|Negative)-Parity"
     r".*?B\s*=\s*(-?\d+(?:\.\d+)?)\s+hw\s*=\s*(-?\d+(?:\.\d+)?)"
     r"\s+b2\s*=\s*(-?\d+(?:\.\d+)?)\s+b3\s*=\s*(-?\d+(?:\.\d+)?)"
-    r"\s+b4\s*=\s*(-?\d+(?:\.\d+)?)", _re.IGNORECASE,
+    r"\s+b4\s*=\s*(-?\d+(?:\.\d+)?)(?!\S)", _re.IGNORECASE,
 )
 
 # ========================
@@ -156,7 +156,7 @@ def read_ascii_file(fpath: str, label: str) -> dict:
         }
 
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for raw in fp:
+        for raw in _db.table_lines(fp):
             stripped = raw.strip()
             if not stripped:
                 continue
@@ -166,10 +166,13 @@ def read_ascii_file(fpath: str, label: str) -> dict:
                 is_ripl3 = hdr is None
                 if is_ripl3:
                     hdr = _parse_ripl3_header(stripped)
-                if hdr is None:
-                    continue
                 # Close any in-progress block before opening the next one.
                 _flush()
+                if hdr is None:
+                    # The rows that follow belong to an unknown nuclide.
+                    cur_data = None
+                    unreadable += 1
+                    continue
 
                 if is_ripl3:
                     Z, A, parity, b2, b30, b40, Icr, B, hw = hdr
@@ -194,17 +197,22 @@ def read_ascii_file(fpath: str, label: str) -> dict:
                 continue
 
             # Banner rule lines (only asterisks).
-            if stripped.startswith('*'):
+            if not stripped.strip('*'):
                 continue
 
             # Column-header line.
             if 'U[MeV]' in stripped or 'RHOTOT' in stripped:
+                if cur_data and cur_data['U']:
+                    # The heading of this block is missing, so its nuclide is unknown.
+                    _flush()
+                    cur_data = None
+                    unreadable += 1
                 in_data = True
                 spins = len(_re.findall(r'\bJ=', stripped))
                 continue
 
-            if in_data and cur_data is not None:
-                values = _db.read_density_row(stripped, spins)
+            if cur_n is not None:
+                values = _db.read_density_row(stripped, spins) if in_data and cur_data else None
                 if values is None:
                     unreadable += 1
                     continue

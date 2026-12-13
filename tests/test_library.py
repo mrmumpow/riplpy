@@ -501,6 +501,24 @@ def test_legacy_strength_reports_one_unit(libraries):
     assert old.describe_dataset('gamma.gsf')['fields']['fE1']['unit'] == 'mb/MeV'
 
 
+def test_older_optical_files_say_that_the_reference_numbers_do_not_match(ripl_path, tmp_path):
+    """Potential 2405 of Koning has number 14, which is Becchetti and Greenlees in that list."""
+    import shutil
+    folder = tmp_path / 'optical' / 'om-data'
+    folder.mkdir(parents=True)
+    for name in ('om-index.txt', 'om-references.txt', 'om-parameter-u.dat'):
+        shutil.copy(Path(ripl_path) / 'optical' / 'om-data' / name, folder)
+    library = RiplLibrary.open(tmp_path, version='ripl4')
+    for dataset, identifier in (('optical.index', 2405), ('optical.references', 14)):
+        with pytest.warns(UserWarning, match='reference number'):
+            page = library.query(dataset, identifier=identifier)
+        assert 'optical.potentials' in page['warnings'][0]
+        with pytest.warns(UserWarning, match='reference number'):
+            assert library.replay(page['manifest'])['records'] == page['records']
+    assert 'warnings' not in library.query('optical.potentials', identifier=2405)
+    assert 'warnings' not in RiplLibrary.open(ripl_path).query('optical.index', identifier=2405)
+
+
 def test_an_explicit_release_selects_the_same_files_everywhere(tmp_path, monkeypatch):
     """A tree with part of RIPL-4 and all of RIPL-3. Without a release the RIPL-3 files may fill in."""
     monkeypatch.setattr(config, '_ripl_version_override', None)

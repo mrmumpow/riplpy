@@ -88,7 +88,8 @@ _PAGE_PROPERTIES = {
     'citation': {'type': 'object'},
     'manifest': {'type': 'object'},
 }
-_PAGE = {'type': 'object', 'properties': _PAGE_PROPERTIES, 'required': list(_PAGE_PROPERTIES)}
+_PAGE = {'type': 'object', 'properties': {
+    **_PAGE_PROPERTIES, 'warnings': {'type': 'array', 'items': {'type': 'string'}}}, 'required': list(_PAGE_PROPERTIES)}
 _DATASET_DESCRIPTION = {
     'type': 'object', 'required': ['dataset', 'release', 'status'],
     'properties': {

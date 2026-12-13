@@ -102,6 +102,7 @@ riplpy tool-schemas
 
 Each query page contains a versioned `citation` with the RIPL release,
 dataset, model, source-relative filename, checksum, and native record keys.
+A page has `warnings` if the reference numbers of the optical files do not match.
 The checksum covers the source file or the named archive member. Repeated
 fits for one nuclide have zero-based occurrence numbers in source order.
 The `compare` command and `compare_records()` return two independently

@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import warnings
 
 from . import config
 from .collections import Nuclide, _plain_integer
@@ -485,6 +486,27 @@ class RiplLibrary:
         return [self.describe_dataset(name) for name in sorted(_DATASETS)
                 if section is None or name.startswith(section + '.')]
 
+    def _optical_warnings(self, dataset, keys):
+        """Say if the reference numbers of the optical index lead to other papers.
+
+        This is so for the files of RIPL-4 without optical/om-summary-2026.
+        """
+        if dataset not in ('optical.index', 'optical.references'):
+            return []
+        tables = []
+        for name in ('optical.index', 'optical.references'):
+            path = self.path / self._paths(_DATASETS[name])[0]
+            if not path.is_file():
+                return []
+            tables.append(_load_file(_DATASETS[name].parser, path, _signature(path))[0])
+        index, references = tables
+        unmatched = set(index.unmatched_references(references))
+        if not (unmatched if dataset == 'optical.references' else unmatched.intersection(keys)):
+            return []
+        return [f"{len(unmatched)} of {len(index.data)} optical potentials have a reference number that leads to "
+                "another author's paper, because this RIPL tree lacks optical/om-summary-2026. Take the citation "
+                "from header.reference of optical.potentials."]
+
     def describe_dataset(self, dataset):
         """Return fields, release coverage and local availability."""
         dataset = self._dataset_id(dataset)
@@ -644,6 +666,10 @@ class RiplLibrary:
                           'parity': parity, 'spin': spin_label},
             },
         }
+        notes = self._optical_warnings(dataset, [key for key, *_ in rows])
+        if notes:
+            page['warnings'] = notes
+            warnings.warn(notes[0], UserWarning, stacklevel=2)
         page['manifest']['result'] = _result_digest(page)
         return page
 

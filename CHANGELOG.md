@@ -81,6 +81,9 @@ Regenerate exports that used any of these tables.
   `in_dbs()` take names and pairs such as `'Pb-208'` and `(82, 208)`, which returned
   `False` before. `Element(Z=26.9)` and filters that can match nothing, such as
   `filter(Z='82')`, raise an error.
+- **Optical references.** With the older optical files of RIPL-4, whose reference numbers
+  lead to other papers, the pages of `RiplLibrary`, the command line and the agent tools
+  carry `warnings`. `load()` already warned.
 - **Chosen release.** With `version='ripl4'` or `'ripl3'`, `load()` no longer replaces an
   absent table by the one of the other release. `RiplLibrary` already worked this way.
 - **Missing level densities.** `get_total_density()` raises an error when the block of a

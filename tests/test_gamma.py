@@ -492,3 +492,45 @@ class TestGammaSectionLoad:
             'experiment_systematics_smlo', 'gsf_d1m', 'smlo_m1', 'tlo', 'psf',
         ):
             assert hasattr(gamma.db, attr), f"db.{attr} missing"
+
+
+def _databases_with_fits():
+    from riplpy.gamma import exp, legacy_exp
+    from riplpy.resonances import pwave
+    tin = Nuclide(Z=50, A=120)
+    return [
+        (exp.SLO_Database, tin, [exp.Entry(n=tin, Er1=value) for value in (15.3, 15.4, 99.0)]),
+        (legacy_exp.Database, tin,
+         [legacy_exp.Entry(n=tin, E1=value) for value in (15.3, 15.4, 99.0)]),
+        (pwave.Database, tin, [pwave.Entry(n=tin, L=1, Str=value) for value in (1.0, 2.0, 99.0)]),
+    ]
+
+
+@pytest.mark.parametrize('case', range(3))
+def test_edits_reach_the_stored_fits(case):
+    """Exports and save() use the fits, so an edited table used to keep the old values."""
+    database, nucleus, (first, second, new) = _databases_with_fits()[case]
+    db = database({nucleus: [first, second]}) if case else database()
+    if not case:
+        db.data[nucleus], db.fits[nucleus] = first, [first, second]
+    old = db.data[nucleus]
+    db.set(nucleus, new)
+    assert db.get(nucleus) is new
+    kept = second if old is first else first
+    assert sorted(map(id, db.get_fits(nucleus))) == sorted(map(id, (new, kept)))
+    other = Nuclide(Z=50, A=122)
+    db.insert(other, new)
+    assert db.get_fits(other) == [new]
+    db.remove(nucleus)
+    assert nucleus not in db.fits
+    db.clear()
+    assert not db.fits and not db.to_list()
+
+
+def test_loading_the_gdr_fits_again_replaces_them(ripl_path, tmp_path):
+    from riplpy.gamma import exp
+    db = exp.load_slo(directory=ripl_path, errors=True)
+    saved = tmp_path / 'saved.dat'
+    db.save(saved)
+    db.load(saved)
+    assert db.fits == exp.load_slo(directory=ripl_path, errors=True).fits

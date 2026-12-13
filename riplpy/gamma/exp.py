@@ -624,6 +624,8 @@ class SLO_Database(_db.NuclideDatabase):
         (two-line) data file. The format is auto-detected by header content
         and column count.
         """
+        self.data, self.fits = {}, {}
+        self.errors_layout = self.legacy_errors_layout = False
         # Try the errors format first if the file has the 'dEr1' marker
         with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
             head = fp.read(2048)

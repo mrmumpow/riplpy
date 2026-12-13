@@ -72,6 +72,9 @@ Regenerate exports that used any of these tables.
   that table no longer fail.
 - **RIPL-3 strength functions.** `Str` is `None` for the 34 nuclides whose s-wave
   strength function is printed as 0.00, as it is for the same nuclides in RIPL-4.
+- **Edited tables.** `set()`, `insert()`, `remove()` and `clear()` also change the
+  stored fits of the experimental GDR and RIPL-3 resonance tables, so that exports and
+  `save()` use the new values. Loading a GDR file again replaces the fits.
 - **Damaged files.** `riplpy.load()` names a table or section that it cannot read
   and gives the reason. Before, the tables of that section were absent without a word.
 - **Blank lines.** Blank lines in a mass, density, level-parameter or fission

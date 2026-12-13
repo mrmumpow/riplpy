@@ -882,7 +882,16 @@ class Database:
                 raise KeyError(f"Key {key} not found {reason}")
 
     def set(self, key: object, value: object) -> None:
-        """Set the entry in the database given the key and value. """
+        """Set the entry in the database given the key and value.
+
+        In a table with several fits per key the value replaces the primary fit.
+        """
+        if hasattr(self, 'fits'):
+            fits, primary = self.fits.get(key, []), self.data.get(key)
+            if any(fit is primary for fit in fits):
+                self.fits[key] = [value if fit is primary else fit for fit in fits]
+            else:
+                self.fits[key] = [value, *fits]
         self.data[key] = value
 
     def insert(self, key: object, value: object) -> None:
@@ -892,11 +901,14 @@ class Database:
     def remove(self, key: object) -> None:
         """Remove an existing entry in the database by providing a key (typically a nucleus-like) object. """
         self.data.pop(key)
+        getattr(self, 'fits', {}).pop(key, None)
 
     def clear(self, ) -> None:
         """Clear the database. """
         del self.data
         self.data = {}
+        if hasattr(self, 'fits'):
+            self.fits = {}
 
     def _serialize_value(self, value: object) -> object:
         """Serialize a value for export to JSON/CSV.
@@ -1590,7 +1602,7 @@ class NuclideDatabase(Database):
         # Check that a proper entry has been provided
         if isinstance(entry, self.entry):
             # Insert the entry by its nucleus; this may overwrite an existing entry
-            self.data[entry.n] = entry
+            self.set(entry.n, entry)
         else:
             raise TypeError(f"Entry must be of type = ({type(self.entry)}); given = ({type(entry)})!")
 
@@ -1599,7 +1611,7 @@ class NuclideDatabase(Database):
         # Check that a proper entry has been provided
         if hasattr(entry, 'n'):
             try:
-                self.data.pop(entry.n)
+                self.remove(entry.n)
             except KeyError:
                 raise NucleusNotFoundError(f"Nuclide {entry.n} not found in database.")
         else:

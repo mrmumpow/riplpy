@@ -119,6 +119,7 @@ class Database(_db.NuclideDatabase):
                     self.data.setdefault(n, entry)
 
     def load(self, fpath: str) -> None:
+        self.data, self.fits = {}, {}
         for n, packets in type(self).reader(fpath).items():
             for packet in packets:
                 entry = self.entry(**packet)

@@ -54,6 +54,9 @@ from dataclasses import dataclass as _dataclass
 # RegEx
 import re as _re
 
+# Integer types, including those of NumPy
+from numbers import Integral as _Integral
+
 # Local Namespace
 from .elements import Elements, MAX_Z
 from .exceptions import ElementNotFoundError
@@ -160,7 +163,7 @@ class Element(Base):
         reserved_map = {k.lower(): k for k in kwargs.keys() if k.lower() in reserved_keys}
 
         # Retrieve reserved parameters
-        z = int(kwargs.get(reserved_map.get('z'), 0))
+        z = _integer_count('Z', kwargs.get(reserved_map.get('z')))
         sym = kwargs.get(reserved_map.get('sym'))
         symbol = kwargs.get(reserved_map.get('symbol'))
         name = kwargs.get(reserved_map.get('name'))
@@ -175,7 +178,7 @@ class Element(Base):
         elif name:
             self.Z = Elements.element(name)
         else:
-            raise Exception("Element is not valid: requires 'z', 'sym', 'symbol', or 'name'.")
+            raise ValueError("Element is not valid: requires 'z', 'sym', 'symbol', or 'name'.")
 
         # Set any additional attributes from remaining kwargs
         for k in other_keys:
@@ -286,6 +289,11 @@ class Nucleus(NucleusBase):
         return f"Nucleus(z={self.Z}, n={self.N})"
 
 
+def _plain_integer(value):
+    """Convert an integer of any type, such as numpy.int64, to int. Return others as given."""
+    return int(value) if isinstance(value, _Integral) and not isinstance(value, bool) else value
+
+
 def _integer_count(name, value):
     if value is None:
         return None
@@ -360,7 +368,7 @@ class Nuclide(NucleusBase):
             self.Z = Elements.element(name)
             self.N = n
         else:
-            raise Exception("Nucleus is not valid: requires (Z, A), (Z, N), or (N, A).")
+            raise ValueError("Nucleus is not valid: requires (Z, A), (Z, N), or (N, A).")
 
         # Two fields define the nuclide. Any others must agree with them.
         if len(reserved_keys) > 2:
@@ -405,6 +413,7 @@ class Nuclide(NucleusBase):
         if count not in ('A', 'N') or (
                 count == 'N' and not isinstance(selector, (tuple, list))):
             raise ValueError('Use count="A" or count="N" to interpret a pair.')
+        selector = _plain_integer(selector)
         if isinstance(selector, NucleusBase):
             z, a = getattr(selector, 'Z', None), None
             if type(z) is int and type(getattr(selector, 'N', None)) is int:
@@ -439,10 +448,10 @@ class Nuclide(NucleusBase):
                 except ElementNotFoundError as exc:
                     raise ValueError(f'Unrecognized element {symbol!r}.') from exc
             else:
-                z = selector['Z']
-            a = selector.get('A')
+                z = _plain_integer(selector['Z'])
+            a = _plain_integer(selector.get('A'))
             if 'N' in selector:
-                n = selector['N']
+                n = _plain_integer(selector['N'])
                 if type(z) is not int or type(n) is not int or n < 0:
                     raise ValueError('Z and N must be integers, with N >= 0.')
                 a = z + n

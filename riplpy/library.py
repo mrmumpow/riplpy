@@ -17,7 +17,7 @@ import re
 import sys
 
 from . import config
-from .collections import Nuclide
+from .collections import Nuclide, _plain_integer
 from .elements import MAX_Z
 from .exceptions import RIPLPyError
 from . import densities, fission, gamma, levels, masses, optical, resonances
@@ -511,6 +511,7 @@ class RiplLibrary:
         patterns = self._paths(spec)
         if not patterns:
             raise QueryError('not_in_release', f'{dataset} is unavailable in {self.release}.')
+        Z, A, identifier, limit, offset = map(_plain_integer, (Z, A, identifier, limit, offset))
         if (type(offset) is not int or offset < 0 or
                 type(limit) is not int or not 1 <= limit <= 500):
             raise QueryError('invalid_query', 'Use offset >= 0 and 1 <= limit <= 500.')

@@ -20,6 +20,7 @@ import warnings as _warnings
 # Mapping and lock for tables read one element at a time
 from collections.abc import MutableMapping as _MutableMapping
 from contextlib import contextmanager as _contextmanager
+from numbers import Real as _Real
 from threading import RLock as _RLock
 
 # Dataclasses
@@ -1381,6 +1382,8 @@ class Database:
         """
         if predicate is None:
             self._check_filter_keywords(kwargs)
+        elif not callable(predicate):
+            raise TypeError('filter() takes a function or keywords, such as filter(Z=82).')
 
         # Create a new database of the same type
         result = type(self)()
@@ -1392,7 +1395,7 @@ class Database:
         for key, entry in items:
             # If predicate is provided, use it directly
             if predicate is not None:
-                if callable(predicate) and predicate(entry):
+                if predicate(entry):
                     result.data[key] = entry
                 continue
 
@@ -1409,6 +1412,11 @@ class Database:
         positional predicate) matches nothing and returns an empty database,
         which is indistinguishable from a valid empty answer.
         """
+        for name in ('Z', 'A', 'N'):
+            value = kwargs.get(name, 0)
+            if not callable(value) and not isinstance(value, _Real):
+                raise TypeError(f'filter() takes a number or a function for {name}, such as '
+                                f'{name}=82 or {name}=lambda {name}: {name} in (50, 82).')
         entry_cls = self.entry
         if all(name in ('Z', 'A', 'N') for name in kwargs):
             return

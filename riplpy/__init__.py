@@ -16,7 +16,7 @@ logger.addHandler(_logging.NullHandler())
 # Local
 from . import config as config
 from .collections import *
-from .collections import _integer_count
+from .collections import _integer_count, _plain_integer
 from .db import ElementFiles as _ElementFiles
 from .models import Models
 from . import densities
@@ -246,6 +246,15 @@ def missing_databases(directory: str = None) -> list:
                  for name in config.missing_in_section(globals()[section], directory))
 
 
+def _nucleus_or_element(x):
+   """Return a nuclide or element, resolving the selectors of the scalar getters."""
+   if isinstance(x, (Element, NucleusBase)):
+      return x
+   if isinstance(x, str) and x.strip().isalpha():
+      return Element(sym=x.strip())
+   return Nuclide.parse(x)
+
+
 def _database_contains_nucleus(db_obj, x) -> bool:
    """Match a nuclide or element against database keys and entry fields."""
    if x in db_obj.data:
@@ -269,7 +278,7 @@ def in_ripl(x: Nuclide | Element) -> bool:
       This method may only be used once riplpy.load() has been issued.
 
       Input:
-         x [Nuclide | Element]: a Nuclide or Element object that may be in the RIPL database
+         x [Nuclide | Element]: a Nuclide, an Element, or a name such as 'Pb-208' or 'Pb'
 
       Output:
          [bool]: True if x in RIPL, False otherwise
@@ -281,6 +290,7 @@ def in_ripl(x: Nuclide | Element) -> bool:
             $ n = riplpy.Nuclide(z=50, a=130)
             $ riplpy.in_ripl(n) # True
    """
+   x = _nucleus_or_element(x)
    # Loop over each section of RIPL
    for section in sections:
       # Check the databases in this section
@@ -299,7 +309,7 @@ def in_sections(x: Nuclide | Element) -> list:
       This method may only be used once riplpy.load() has been issued.
 
       Input:
-         x [Nuclide | Element]: a Nuclide or Element object that may be in the RIPL database
+         x [Nuclide | Element]: a Nuclide, an Element, or a name such as 'Pb-208' or 'Pb'
 
       Output:
          [list]: A list of section names (as a string) x is in; empty otherwise
@@ -313,6 +323,7 @@ def in_sections(x: Nuclide | Element) -> list:
    """
    
    _sections = []
+   x = _nucleus_or_element(x)
    # Loop over each section of RIPL
    for section in sections:
       # Check the databases in this section
@@ -331,12 +342,13 @@ def in_dbs(x: Nuclide | Element) -> list:
       This method may only be used once riplpy.load() has been issued.
 
       Input:
-         x [Nuclide | Element]: a Nuclide or Element object that may be in the RIPL database
+         x [Nuclide | Element]: a Nuclide, an Element, or a name such as 'Pb-208' or 'Pb'
 
       Output:
          [list]: A list of tuples that includes the section name (as a string) and the database name (as a string) that x is in; empty otherwise
    """
    dbs = []
+   x = _nucleus_or_element(x)
    # Loop over each section of RIPL
    for section in sections:
       # Check the databases in this section
@@ -1120,6 +1132,7 @@ def _normalize_nuclei_list(nuclei: list) -> list:
         isinstance(nuclei, dict) and not {'Z', 'sym'}.isdisjoint(nuclei))
     if isinstance(nuclei, (tuple, list)) and len(nuclei) == 2:
         first, second = nuclei
+        first, second = _plain_integer(first), _plain_integer(second)
         single = single or (type(second) is int and second < 1000 and (
             type(first) is int and first < 1000 or isinstance(first, str) and first.strip().isalpha()))
     if single:

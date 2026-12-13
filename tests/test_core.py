@@ -234,3 +234,50 @@ def test_redundant_nuclide_fields_that_agree_are_accepted():
     lead = Nuclide(Z=82, A=208)
     assert Nuclide(Z=82, N=126, A=208) == Nuclide(sym='Pb', Z=82, N=126) == lead
     assert Nuclide(name='Lead', sym='Pb', N=126, A=208) == lead
+
+
+class TestInputForms:
+    """Inputs that returned a wrong or empty answer without a word."""
+
+    def test_numpy_integers_are_accepted_in_every_selector(self):
+        numpy = pytest.importorskip('numpy')
+        Z, A = numpy.int64(82), numpy.int64(208)
+        lead = Nuclide(Z=82, A=208)
+        for selector in ((Z, A), {'Z': Z, 'A': A}, {'Z': Z, 'N': A - Z}, numpy.int64(82208)):
+            nucleus = Nuclide.parse(selector)
+            assert nucleus == lead
+            assert type(nucleus.Z) is int and type(nucleus.A) is int
+        with pytest.raises(ValueError):
+            Nuclide.parse((True, 1))
+
+    @pytest.mark.parametrize('value', [26.9, True])
+    def test_element_rejects_a_number_that_is_not_an_integer(self, value):
+        with pytest.raises(ValueError, match='Z must be an integer'):
+            riplpy.Element(Z=value)
+
+    def test_membership_accepts_the_selectors_of_the_getters(self, monkeypatch):
+        from riplpy.masses import ame20
+        lead = Nuclide(Z=82, A=208)
+        db = ame20.Database()
+        db.insert(lead, ame20.Entry(n=lead))
+        accessor = riplpy.db._DbAccessor()
+        accessor.ame20 = db
+        monkeypatch.setattr(riplpy, 'sections', ('masses',))
+        monkeypatch.setattr(riplpy.masses, 'db', accessor)
+        for selector in (lead, 'Pb-208', (82, 208), 82208, 'Pb'):
+            assert riplpy.in_ripl(selector)
+            assert riplpy.in_sections(selector) == ['masses']
+            assert riplpy.in_dbs(selector) == [('masses', 'ame20')]
+        assert not riplpy.in_ripl('Pb-206')
+        with pytest.raises(ValueError):
+            riplpy.in_ripl(None)
+
+    def test_filter_rejects_values_that_can_match_nothing(self):
+        from riplpy.masses import ame20
+        lead = Nuclide(Z=82, A=208)
+        db = ame20.Database()
+        db.insert(lead, ame20.Entry(n=lead))
+        for call in (lambda: db.filter(82), lambda: db.filter(Z='82'), lambda: db.filter(Z=[82])):
+            with pytest.raises(TypeError):
+                call()
+        assert len(db.filter(Z=82)) == len(db.filter(Z=lambda Z: Z > 80)) == 1

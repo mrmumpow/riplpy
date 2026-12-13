@@ -74,6 +74,10 @@ Regenerate exports that used any of these tables.
   strength function is printed as 0.00, as it is for the same nuclides in RIPL-4.
 - **Experimental photon strength.** `f` is read from the column labeled as strength.
   Two photonuclear files (He-4 and Se-78) gave the energy bin width instead.
+- **Selectors.** NumPy integers work in every selector. `in_ripl()`, `in_sections()` and
+  `in_dbs()` take names and pairs such as `'Pb-208'` and `(82, 208)`, which returned
+  `False` before. `Element(Z=26.9)` and filters that can match nothing, such as
+  `filter(Z='82')`, raise an error.
 - **Failed saves.** When an entry cannot be written, `save()` raises the error and
   leaves an existing file unchanged instead of cutting it off.
 - **Edited tables.** `set()`, `insert()`, `remove()` and `clear()` also change the

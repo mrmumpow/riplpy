@@ -133,16 +133,33 @@ def test_listed_nuclides_are_those_in_the_table(name, ripl_path):
 
 @pytest.mark.parametrize('module, folder, name', [
     (discrete, 'levels', 'z026.dat'), (bsk14_comb, 'densities/total/bsk14-comb', 'z026.tab')])
-def test_saving_over_a_source_file_keeps_its_element(module, folder, name, ripl_path, tmp_path):
-    """Opening the file for writing empties it, so it must have been read before that."""
+def test_a_file_of_one_element_does_not_take_another(module, folder, name, ripl_path, tmp_path):
+    """A folder was listed with every cobalt nuclide twice after such a save."""
     import shutil
     copied = tmp_path / folder
     copied.mkdir(parents=True)
     for source in (name, name.replace('26', '27')):
         shutil.copy(f'{ripl_path}/{folder}/{source}', copied)
+    before = (copied / name).read_bytes()
     db = module.load_all(str(tmp_path))
-    db.save(str(copied / name))
-    assert len(db.filter(Z=26)) > 20
-    saved = module.Database()
-    saved.load(str(copied / name))
-    assert saved.data == db.data
+    with pytest.raises(ValueError, match='Z = 26'):
+        db.save(str(copied / name))
+    assert (copied / name).read_bytes() == before
+
+    # The table of the element itself, and the whole table under another name.
+    db.filter(Z=26).save(str(copied / name))
+    db.save(str(tmp_path / f'both{copied.joinpath(name).suffix}'))
+    again = module.load_all(str(tmp_path))
+    assert len(again) == len(set(again.data)) == len(db)
+    assert dict(again.data) == dict(db.data)
+    both = module.Database()
+    both.load(str(tmp_path / f'both{copied.joinpath(name).suffix}'))
+    assert both.data == db.data
+
+    # A folder that already has such a file: the listing and the lookups agree.
+    shutil.copy(tmp_path / f'both{copied.joinpath(name).suffix}', copied / name)
+    (copied / name.replace('26', '27')).unlink()
+    damaged = module.load_all(str(tmp_path))
+    with pytest.warns(UserWarning, match='other elements'):
+        assert {n.Z for n in damaged.data} == {26}
+    assert all(n in damaged for n in damaged.data)

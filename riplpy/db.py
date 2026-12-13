@@ -472,6 +472,26 @@ class PacketEntry:
 _READ_LOCK = _RLock()
 
 
+def _element_of_file(fpath: str) -> int | None:
+    """Return the atomic number in a file name such as ``z026.dat``, or None."""
+    name = _re.fullmatch(r'z(\d+)\.\w+', _os.path.basename(fpath))
+    return int(name[1]) if name else None
+
+
+def check_element_file(fpath: str, nuclides) -> None:
+    """Raise ValueError if ``fpath`` is the file of one element and others would go into it.
+
+    Such a file would be read as that element only, next to the files of the others.
+    """
+    Z = _element_of_file(fpath)
+    others = sorted({n.Z for n in nuclides} - {Z})
+    if Z is not None and others:
+        raise ValueError(
+            f"{_os.path.basename(fpath)} is the name of the file for Z = {Z}, but the table has nuclides with "
+            f"Z = {', '.join(map(str, others[:5]))}{', ...' if len(others) > 5 else ''}. "
+            f"Save filter(Z={Z}) to it, or save the whole table under another name.")
+
+
 class ElementFiles(_MutableMapping):
     """Entries of a table stored in one file per element, read when first used.
 
@@ -500,9 +520,19 @@ class ElementFiles(_MutableMapping):
                         db.load(self._unread[Z])
                     except Exception as exc:
                         raise FileFormatError(f"Failed to read {self._unread[Z]}: {exc}") from exc
-                    self._elements[Z] = db.data
+                    own = self._own(Z, db.data, self._unread[Z])
+                    self._elements[Z] = {n: db.data[n] for n in own}
                     del self._unread[Z]
         return self._elements.get(Z) or {}
+
+    @staticmethod
+    def _own(Z, nuclides, path) -> list:
+        """Return the nuclides of element ``Z``. A file has no others unless it was overwritten."""
+        own = [n for n in nuclides if n.Z == Z]
+        if len(own) < len(nuclides):
+            _warnings.warn(f"{path} has nuclides of other elements than Z = {Z}. They are left out. Compare the "
+                           "file with the RIPL original, or load it by itself to get them.", UserWarning, stacklevel=2)
+        return own
 
     def items_of(self, wanted):
         """Iterate over the entries of the elements for which ``wanted(Z)`` is true."""
@@ -516,7 +546,7 @@ class ElementFiles(_MutableMapping):
         if path is None or list_nuclides is None:
             return self.element(Z)
         if Z not in self._listed:
-            self._listed[Z] = list_nuclides(path)
+            self._listed[Z] = self._own(Z, list_nuclides(path), path)
         return self._listed[Z]
 
     def __getitem__(self, key):
@@ -1607,9 +1637,9 @@ class NuclideDatabase(Database):
         files = {}
         if not self.data:
             for path in paths:
-                name = _re.fullmatch(r'z(\d+)\.\w+', _os.path.basename(path))
-                if name:
-                    files[int(name[1])] = path
+                Z = _element_of_file(path)
+                if Z is not None:
+                    files[Z] = path
             self.data = ElementFiles(type(self), files)
         for path in paths:
             if path not in files.values():

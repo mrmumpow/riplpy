@@ -189,6 +189,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
 
     # Read everything first: fpath may be a source file that is not read yet.
     data = dict(data)
+    _db.check_element_file(fpath, data)
     # Note: there is no file header
     with _db.open_output(fpath) as fp:
 

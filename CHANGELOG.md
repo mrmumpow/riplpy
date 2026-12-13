@@ -81,6 +81,9 @@ Regenerate exports that used any of these tables.
   `in_dbs()` take names and pairs such as `'Pb-208'` and `(82, 208)`, which returned
   `False` before. `Element(Z=26.9)` and filters that can match nothing, such as
   `filter(Z='82')`, raise an error.
+- **Element files.** A level or level-density table with several elements cannot be
+  saved as `z026.dat`, the name of the file for one element. Reopening such a folder
+  listed the nuclides of the other elements twice.
 - **Failed saves.** When an entry cannot be written, `save()` raises the error and
   leaves an existing file unchanged instead of cutting it off.
 - **Edited tables.** `set()`, `insert()`, `remove()` and `clear()` also change the

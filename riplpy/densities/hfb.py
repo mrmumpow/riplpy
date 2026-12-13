@@ -307,6 +307,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
     # Sort entries by Z then A. This also reads every entry before fpath, which
     # may be a source file that is not read yet, is opened for writing.
     sorted_entries = sorted(data.values(), key=lambda e: (e.n.Z, e.n.A))
+    _db.check_element_file(fpath, [entry.n for entry in sorted_entries])
 
     with _db.open_output(fpath) as fp:
         for entry in sorted_entries:

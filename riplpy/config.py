@@ -60,11 +60,11 @@ def _read_config_file() -> str | None:
                     if '=' in line:
                         key, value = line.split('=', 1)
                         if key.strip().upper() == 'RIPL_PATH':
-                            path = value.strip().strip('"').strip("'")
+                            path = os.path.expanduser(value.strip().strip('"').strip("'"))
                             if os.path.isdir(path):
                                 return path
-                    elif os.path.isdir(line):
-                        return line
+                    elif os.path.isdir(os.path.expanduser(line)):
+                        return os.path.expanduser(line)
         except (IOError, OSError):
             pass
     return None
@@ -95,7 +95,7 @@ def _resolve_ripl_path() -> str:
         return _ripl_path_override
 
     # 2. Check environment variable
-    env_path = os.environ.get('RIPL_LOCATION', '')
+    env_path = os.path.expanduser(os.environ.get('RIPL_LOCATION', ''))
     if env_path and os.path.isdir(env_path):
         return env_path
 

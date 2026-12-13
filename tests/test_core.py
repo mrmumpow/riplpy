@@ -281,3 +281,18 @@ class TestInputForms:
             with pytest.raises(TypeError):
                 call()
         assert len(db.filter(Z=82)) == len(db.filter(Z=lambda Z: Z > 80)) == 1
+
+
+def test_home_folder_is_expanded_in_the_configured_path(monkeypatch, tmp_path):
+    from riplpy import config
+    (tmp_path / 'data').mkdir()
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('USERPROFILE', str(tmp_path))
+    monkeypatch.setattr(config, '_ripl_path_override', None)
+    monkeypatch.setattr(config, '_CONFIG_FILE', str(tmp_path / 'riplpyrc'))
+    monkeypatch.setenv('RIPL_LOCATION', '~/data')
+    assert config._resolve_ripl_path() == str(tmp_path / 'data')
+    monkeypatch.delenv('RIPL_LOCATION')
+    for text in ('RIPL_PATH = ~/data\n', '~/data\n'):
+        (tmp_path / 'riplpyrc').write_text(text)
+        assert config._resolve_ripl_path() == str(tmp_path / 'data')

@@ -399,6 +399,7 @@ class TestOMPDatabase:
 
         spherical_db = db.filter_spherical()
         assert len(spherical_db.data) == db.n_spherical
+        assert spherical_db.n_spherical == db.n_spherical and spherical_db.n_coupled_channel == 0
 
         for omp in spherical_db.data.values():
             assert isinstance(omp, SphericalOMP)
@@ -907,3 +908,14 @@ class TestCitations:
         assert len(db.search('Julich').data) >= 1
         assert len(db.data) == 147 and all(entry.citation for entry in db.data.values())
         assert db.get(146).citation.endswith('105.')
+
+
+def test_unreadable_potentials_are_reported(tmp_path, ripl_path):
+    source = os.path.join(ripl_path, 'optical', 'om-summary-2026', 'om-parameter-u.dat')
+    with open(source, encoding='utf-8') as fp:
+        text = fp.read(40000)
+    path = tmp_path / 'om-parameter-u.dat'
+    path.write_text(text[:text.rindex('+' * 20)].rstrip('+\n')[:-300])
+    with pytest.warns(UserWarning, match='1 potential .* could not be read'):
+        db = optical.omp.load(file_path=str(path))
+    assert len(db.data) > 1

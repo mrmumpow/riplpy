@@ -22,7 +22,7 @@ from dataclasses import dataclass as _dataclass, fields as _fields, is_dataclass
 from typing import ClassVar as _ClassVar
 
 # RIPLpy
-from riplpy.collections import NucleusBase
+from riplpy.collections import Element, NucleusBase
 from riplpy.exceptions import NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError
 
 __all__ = ('DatabaseEntry', 'NuclideDatabaseEntry', 'PacketEntry', 'Database', 'NuclideDatabase', 'ElementDatabase', '_DbAccessor', 'load')
@@ -733,6 +733,8 @@ class Database:
             # ``RotationalIsotope``) fall through to the dataclass / vars()
             # path below so all their fields are serialized.
             return {'Z': value.Z, 'A': value.A, 'symbol': value.element_symbol}
+        elif isinstance(value, Element):
+            return {'Z': value.Z, 'symbol': value.symbol}
         elif hasattr(value, 'item') and hasattr(value, 'dtype') and getattr(value, 'shape', None) == ():
             # 0-d numpy scalar -> native Python scalar
             return value.item()
@@ -799,6 +801,9 @@ class Database:
                 flat[f"{full_key}.Z"] = value.Z
                 flat[f"{full_key}.A"] = value.A
                 flat[f"{full_key}.symbol"] = value.element_symbol
+            elif isinstance(value, Element):
+                flat[f"{full_key}.Z"] = value.Z
+                flat[f"{full_key}.symbol"] = value.symbol
             elif hasattr(value, 'item') and hasattr(value, 'dtype') and getattr(value, 'shape', None) == ():
                 # 0-d numpy scalar
                 flat[full_key] = value.item()

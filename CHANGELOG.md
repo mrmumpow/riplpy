@@ -108,6 +108,8 @@ Regenerate exports that used any of these tables.
 - `find_omp()`, `get_deformation()` and `get_deformations()` accept element
   symbols. `get_deformation()` lists the levels of the nuclide when the requested
   one is absent. `to_records('optical.rop2013')` works.
+- Exported EGSM normalization factors give the element as `Z` and `symbol`
+  instead of the text `<Element(z=11, symbol=Na, name=Sodium)>`.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
   and completeness limits, so each still refers to the same level.
 

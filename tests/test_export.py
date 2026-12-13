@@ -285,3 +285,12 @@ class TestPacketEntry:
         d = e.as_dict
         assert d['fE1'] == [3.0, 4.0]
         assert 'U' in e.field_info()
+
+
+def test_element_keys_are_exported_as_number_and_symbol(ripl_path, tmp_path):
+    from riplpy import RiplLibrary, densities
+    db = densities.egsm_norm.load(directory=ripl_path)
+    assert db.to_list()[0] == {'element': {'Z': 11, 'symbol': 'Na'}, 'factor': 1.027}
+    assert next(db.iter_records(flatten=True)) == {'element.Z': 11, 'element.symbol': 'Na', 'factor': 1.027}
+    page = RiplLibrary.open(ripl_path).query('densities.egsm_norm', Z=11)
+    assert page['records'] == [{'element': {'Z': 11, 'symbol': 'Na'}, 'factor': 1.027}]

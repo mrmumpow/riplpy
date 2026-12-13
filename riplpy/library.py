@@ -17,6 +17,7 @@ import re
 
 from . import config
 from .collections import Nuclide
+from .elements import MAX_Z
 from .exceptions import RIPLPyError
 from . import densities, fission, gamma, levels, masses, optical, resonances
 
@@ -509,7 +510,7 @@ class RiplLibrary:
                 raise QueryError('invalid_query', 'Use nuclide alone with a nuclide-keyed dataset.')
             nucleus = _resolve_nuclide(nuclide)
             Z, A = nucleus.Z, nucleus.A
-        if (Z is not None and (type(Z) is not int or not 0 <= Z <= 118)
+        if (Z is not None and (type(Z) is not int or not 0 <= Z <= MAX_Z)
                 or A is not None and (type(A) is not int or Z is None or A < 0 or 0 < A < Z)
                 or identifier is not None and (type(identifier) is not int or spec.key != 'integer')
                 or (Z is not None and spec.key == 'integer')

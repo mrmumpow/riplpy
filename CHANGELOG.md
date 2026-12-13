@@ -9,6 +9,11 @@
 - Combinatorial `get_total_density()` now uses RHOOBS, the total level
   density for the selected parity or sum of parities. The raw RHOTOT column
   remains available as `rho_tot` and is identified as state density.
+- The previous 1.0 candidate rejected proton numbers above 118, which hid 1975
+  rows of the FRDM2012, HFB-27 and WS4 mass tables and 516 nuclides of the GDR
+  systematics. Every element in `riplpy.elements`, up to 140, is accepted again,
+  with systematic names such as ununennium (`Uue`) for 119. Element 134 is now
+  named untriquadium; it carried the name of 135.
 - The EMPIRE reader now puts the pairing correction in `Deltaf` and
   preserves third-barrier heights in source files that provide them. Level
   schemes now preserve gamma counts, energy shifts, and band assignments

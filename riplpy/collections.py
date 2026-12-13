@@ -55,7 +55,7 @@ from dataclasses import dataclass as _dataclass
 import re as _re
 
 # Local Namespace
-from .elements import Elements
+from .elements import Elements, MAX_Z
 from .exceptions import ElementNotFoundError
 
 # ========================
@@ -441,7 +441,7 @@ class Nuclide(NucleusBase):
                 if type(z) is not int or type(n) is not int or n < 0:
                     raise ValueError('Z and N must be integers, with N >= 0.')
                 a = z + n
-        if (type(z) is not int or not 0 <= z <= 118
+        if (type(z) is not int or not 0 <= z <= MAX_Z
                 or type(a) is not int or a < 0 or 0 < a < z):
             raise ValueError('Use a valid proton number and mass number.')
         return cls(Z=z, A=a)

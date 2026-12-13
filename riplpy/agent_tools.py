@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from inspect import signature
 import json
 
+from .elements import MAX_Z
 from .library import QueryError, RiplLibrary
 
 
@@ -16,7 +17,7 @@ _MAX_RESULT_BYTES = 262144
 
 _DATASET = {'type': 'string', 'description': 'Canonical dataset ID from the dataset listing.'}
 _LIBRARY = {'type': 'string', 'description': 'Name from the configured library listing.'}
-_Z = {'type': 'integer', 'minimum': 0, 'maximum': 118}
+_Z = {'type': 'integer', 'minimum': 0, 'maximum': MAX_Z}
 _A = {'type': 'integer', 'minimum': 0, 'description': 'Mass number. Use 0 for natural composition.'}
 _N = {'type': 'integer', 'minimum': 0, 'description': 'Neutron number.'}
 _NUCLIDE = {
@@ -194,7 +195,7 @@ _TOOLS = (
               **_object_schema({
                   'left_dataset': _DATASET, 'right_dataset': _DATASET,
                   'element': {'oneOf': [{'type': 'string'},
-                                        {'type': 'integer', 'minimum': 1, 'maximum': 118}]},
+                                        {'type': 'integer', 'minimum': 1, 'maximum': MAX_Z}]},
                   'library': _LIBRARY, 'other_library': _nullable(_LIBRARY),
                   'left_field': {'type': 'string'}, 'right_field': {'type': 'string'},
                   'reference_dataset': _nullable(_DATASET), 'reference_library': _nullable(_LIBRARY),

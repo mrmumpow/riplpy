@@ -6,6 +6,7 @@ import pytest
 
 from riplpy.agent_tools import RiplTools, TOOL_CONTRACT_VERSION
 from riplpy.cli import main
+from riplpy.elements import MAX_Z
 from tests.test_library import libraries
 
 
@@ -138,6 +139,26 @@ def test_chain_tool_matches_python_analysis(mass_libraries):
     assert result['result']['rows'][0]['left_minus_right'] == -0.5
     assert result['result']['rows'][0]['reference_status'] == 'measured'
     assert result['result']['rows'][0]['reference_uncertainty'] == 0.01
+
+
+def test_tools_accept_elements_beyond_oganesson(mass_libraries):
+    from riplpy import Nuclide
+    from riplpy.masses import frdm12
+
+    _, modern = mass_libraries
+    nucleus = Nuclide(Z=119, A=300)
+    frdm12.write_ascii_file(modern.path / 'masses' / 'mass-frdm12.dat',
+                            {nucleus: frdm12.Entry(n=nucleus, flag=0, Mth=210.0)})
+    tools = RiplTools(modern)
+    for selector in ({'Z': 119, 'A': 300}, {'nuclide': 'Uue-300'}):
+        page = tools.call('ripl_query_records', {'dataset': 'masses.frdm2012', **selector})
+        assert page['result']['records'][0]['Mth'] == 210.0
+    chain = tools.call('ripl_compare_chain', {
+        'left_dataset': 'masses.frdm2012', 'right_dataset': 'masses.frdm2012', 'element': 119})
+    assert chain['result']['recipe']['element'] == 'Uue'
+    # Clients check arguments against the published schemas before sending them.
+    schemas = json.dumps(RiplTools.definitions())
+    assert f'"maximum": {MAX_Z}}}' in schemas and '"maximum": 118}' not in schemas
 
 
 def test_named_libraries_and_catalog_details(libraries):

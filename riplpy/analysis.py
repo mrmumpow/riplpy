@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import __version__
-from .elements import Elements
+from .elements import Elements, MAX_Z
 from .exceptions import ElementNotFoundError
 from .library import QueryError, RiplLibrary
 
@@ -94,8 +94,8 @@ def _element_number(element):
         Z = Elements.element(element.strip()) if isinstance(element, str) else element
     except ElementNotFoundError as exc:
         raise QueryError('invalid_query', f'Unknown element {element!r}.') from exc
-    if type(Z) is not int or not 1 <= Z <= 118:
-        raise QueryError('invalid_query', 'Specify an element symbol, name, or proton number from 1 to 118.')
+    if type(Z) is not int or not 1 <= Z <= MAX_Z:
+        raise QueryError('invalid_query', f'Specify an element symbol, name, or proton number from 1 to {MAX_Z}.')
     return Z
 
 

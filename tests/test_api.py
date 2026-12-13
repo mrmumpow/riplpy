@@ -449,7 +449,7 @@ class TestQuickThreadedLoad:
         assert resonances.db.swave is not None
         assert len(resonances.db.swave.data) > 0
 
-    def test_parallel_load_honours_directory(self, ripl_path):
+    def test_parallel_load_honors_directory(self, ripl_path):
         """The directory argument is forwarded to the section loader."""
         # A bogus directory must not silently populate from a stale config.
         masses.db.ame20 = None
@@ -1237,3 +1237,46 @@ def test_batch_gdr_options_are_keywords():
     positional second argument here would be read as skip_missing."""
     with pytest.raises(TypeError):
         riplpy.get_gdrs([(82, 208)], 'exp_smlo')
+
+
+class TestSuperheavyNuclides:
+    """RIPL-4 tabulates model masses and GDR systematics beyond oganesson (Z = 118)."""
+
+    @staticmethod
+    def _rows(*parts):
+        """Read Z and A of the superheavy rows directly from a source file."""
+        with open(os.path.join(*parts), encoding='utf-8', errors='replace') as fp:
+            keys = [(int(line[:4]), int(line[4:8])) for line in fp if line[:8].replace(' ', '').isdigit()]
+        return [key for key in keys if key[0] > 118]
+
+    @pytest.mark.parametrize('model, dataset, filename, rows', [
+        ('frdm12', 'masses.frdm2012', 'mass-frdm12.dat', 516),
+        ('hfb27', 'masses.hfb27', 'mass-hfb27.dat', 751),
+        ('ws4', 'masses.ws4', 'mass-ws4.dat', 708),
+    ])
+    def test_every_superheavy_mass_is_available(self, ripl_path, model, dataset, filename, rows):
+        keys = self._rows(ripl_path, 'masses', filename)
+        assert len(keys) == rows
+        riplpy.masses.load(ripl_path)
+        table = riplpy.get_database(dataset.split('.')[1], section='masses')
+        expected = {Nuclide(Z=Z, A=A): table.get(Nuclide(Z=Z, A=A)).Mth for Z, A in keys}
+        assert all(value is not None for value in expected.values())
+        assert {n: riplpy.get_mass(n, model=model) for n in expected} == expected
+        assert riplpy.get_masses(keys, model=model) == expected
+
+        library = riplpy.RiplLibrary.open(ripl_path)
+        Z, A = keys[0]
+        page = library.query(dataset, Z=Z, A=A)
+        assert page['records'][0]['Mth'] == expected[Nuclide(Z=Z, A=A)]
+        assert library.query(dataset, nuclide=f'{Nuclide(Z=Z, A=A).element_symbol}-{A}') == page
+
+    def test_superheavy_gdr_parameters_are_available(self, ripl_path):
+        riplpy.gamma.load(ripl_path)
+        entry = riplpy.get_gdr('Ubn-300')
+        assert (entry.n.Z, entry.n.A) == (120, 300)
+
+    def test_superheavy_chain_can_be_compared(self, ripl_path):
+        from riplpy.analysis import compare_chain
+        library = riplpy.RiplLibrary.open(ripl_path)
+        result = compare_chain(library, 'masses.frdm2012', 'masses.frdm2012', element='Ubn')
+        assert result.recipe['Z'] == 120 and len(result.rows) == 53

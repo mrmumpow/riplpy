@@ -145,6 +145,27 @@ class TestElementMappings:
         assert Elements.symbol(82) == "Pb"
         assert Elements.name(82) == "Lead"
 
+    @pytest.mark.parametrize('z', range(119, 141))
+    def test_unnamed_elements_use_systematic_names(self, z):
+        """IUPAC builds these names from one root per digit, e.g. 119 is ununennium, Uue."""
+        roots = ('nil', 'un', 'bi', 'tri', 'quad', 'pent', 'hex', 'sept', 'oct', 'enn')
+        digits = [roots[int(digit)] for digit in str(z)]
+        name = (''.join(digits) + 'ium').replace('nnn', 'nn').replace('iium', 'ium').capitalize()
+        symbol = ''.join(root[0] for root in digits).capitalize()
+        assert (Elements.name(z), Elements.symbol(z)) == (name, symbol)
+        assert Elements.element(name) == Elements.element(symbol) == z
+
+    @pytest.mark.parametrize('selector', [
+        'Uue-300', '300Uue', 'ununennium-300', 119300, '119300', (119, 300), ('Uue', 300),
+        {'Z': 119, 'N': 181}, {'sym': 'Uue', 'A': 300}, Nuclide(Z=119, A=300),
+    ])
+    def test_selectors_accept_unnamed_elements(self, selector):
+        assert Nuclide.parse(selector) == Nuclide(Z=119, A=300)
+
+    def test_selectors_reject_numbers_without_an_element(self):
+        with pytest.raises(ValueError, match='proton number'):
+            Nuclide.parse((141, 400))
+
 
 class TestRIPLpyLoad:
     """Tests for the main RIPLpy load functionality."""

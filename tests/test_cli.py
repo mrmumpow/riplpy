@@ -1,6 +1,9 @@
 """Human-readable CLI output and portable documentation asset tests."""
 
 import json
+from pathlib import Path
+import subprocess
+import sys
 
 from riplpy.cli import main
 from tests.test_library import libraries
@@ -45,3 +48,23 @@ def test_jsonl_preserves_photon_axis_and_empty_slice_status(libraries, capsys):
     assert output['axes']['energy']['quantity'] == 'photon_energy'
     assert output['status'] == 'empty_slice'
     assert output['record']['U'] == []
+
+
+def _run_module(*args, **kwargs):
+    root = Path(__file__).resolve().parents[1]
+    return subprocess.Popen([sys.executable, '-m', 'riplpy', *args], cwd=root, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs)
+
+
+def test_package_runs_as_a_module():
+    out, err = _run_module('--help').communicate(timeout=60)
+    assert out.startswith('usage: riplpy') and err == ''
+
+
+def test_closed_output_pipe_ends_quietly(libraries):
+    """As in: riplpy query ... --format jsonl | head -1"""
+    old, _ = libraries
+    process = _run_module('query', 'resonances.swave', '--path', str(old.path), '--format', 'jsonl')
+    process.stdout.close()
+    assert process.stderr.read() == ''
+    process.wait(timeout=60)

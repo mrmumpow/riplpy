@@ -110,6 +110,7 @@ Regenerate exports that used any of these tables.
   one is absent. `to_records('optical.rop2013')` works.
 - Exported EGSM normalization factors give the element as `Z` and `symbol`
   instead of the text `<Element(z=11, symbol=Na, name=Sodium)>`.
+- `python -m riplpy` runs the command line.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
   and completeness limits, so each still refers to the same level.
 

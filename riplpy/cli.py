@@ -3,6 +3,7 @@
 import argparse
 from importlib.resources import files
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -54,6 +55,19 @@ def _installation_arguments(parser, default=None):
 
 
 def main(argv=None):
+    """Run one command and return its exit status."""
+    try:
+        status = _run(argv)
+        print(end='', flush=True)
+        return status
+    except BrokenPipeError:
+        # The reader, such as head, closed the pipe. Discard what is still
+        # buffered, or Python reports the error again when it exits.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 1
+
+
+def _run(argv):
     parser = argparse.ArgumentParser(prog='riplpy')
     parser.add_argument('--version', action='version', version=__version__)
     _installation_arguments(parser)

@@ -68,21 +68,6 @@ _RIPL3_READER = _ff.FortranRecordReader(
 
 # ========================
 
-def _parse_float(value):
-    """Parse a float value, returning None for empty/invalid values."""
-    if value is None:
-        return None
-    if isinstance(value, (int, float)):
-        return float(value) if value == value else None  # NaN check
-    s = str(value).strip()
-    if s == '' or s == '****' or s == '*':
-        return None
-    try:
-        return float(s)
-    except (ValueError, TypeError):
-        return None
-
-
 def _parse_int(value):
     """Parse an integer value, returning None for empty/invalid values."""
     if value is None:
@@ -105,25 +90,25 @@ def _slice(line: str, span: tuple) -> str:
 def _read_ripl4_records(fpath: str) -> list:
     """Read every RIPL-4 row as ``(Nuclide, packet)`` pairs."""
     records = []
+    unreadable = 0
 
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
-            if not line.strip() or line.lstrip().startswith('#'):
+        for line in _db.table_lines(fp):
+            if line.lstrip().startswith('#'):
                 continue
-            Z = _parse_int(_slice(line, _COL_Z))
-            N = _parse_int(_slice(line, _COL_N))
-            A = _parse_int(_slice(line, _COL_A))
-            sym = _slice(line, _COL_SYM).strip()
-            L = _parse_int(_slice(line, _COL_L))
-            J = _parse_float(_slice(line, _COL_J))
-            P = _slice(line, _COL_P).strip() or None
-            Sn = _parse_float(_slice(line, _COL_SN))
-            vals = [_parse_float(_slice(line, span)) for span in _E_FIELDS]
-            (D_R3, dD_R3, D_BNL, dD_BNL, Gg_R3, dGg_R3,
-             Gg_BNL, dGg_BNL, S_R3, dS_R3, S_BNL, dS_BNL) = vals
-            if Z is None or A is None:
+            try:
+                n = _c.Nuclide(Z=int(_slice(line, _COL_Z)), A=int(_slice(line, _COL_A)))
+                sym = _slice(line, _COL_SYM).strip()
+                L = _db.read_number(_slice(line, _COL_L), int)
+                J = _db.read_number(_slice(line, _COL_J))
+                P = _slice(line, _COL_P).strip() or None
+                Sn = _db.read_number(_slice(line, _COL_SN))
+                (D_R3, dD_R3, D_BNL, dD_BNL, Gg_R3, dGg_R3,
+                 Gg_BNL, dGg_BNL, S_R3, dS_R3, S_BNL, dS_BNL) = (
+                    _db.read_number(_slice(line, span)) for span in _E_FIELDS)
+            except ValueError:
+                unreadable += 1
                 continue
-            n = _c.Nuclide(Z=Z, A=A)
             records.append((n, {
                 'n': n, 'sym': sym, 'L': L, 'Io': J, 'parity': P,
                 'Bn': Sn, 'D': D_R3, 'Derr': dD_R3,
@@ -133,6 +118,7 @@ def _read_ripl4_records(fpath: str) -> list:
                 'Str_BNL': S_BNL, 'Str_BNL_err': dS_BNL,
                 'reference': None,
             }))
+    _db.warn_unreadable_rows(fpath, unreadable)
     return records
 
 
@@ -189,10 +175,10 @@ def _read_ripl3_file(fpath: str) -> dict:
 def _read_ripl3_records(fpath: str, wave: int) -> list:
     """Read every RIPL-3 row in file order, including duplicate nuclides."""
     records = []
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
-            stripped = line.strip()
-            if not stripped or stripped.startswith('#') or stripped.startswith('*'):
+        for line in _db.table_lines(fp):
+            if line.lstrip().startswith('#'):
                 continue
             try:
                 # The published Sn-117 p-wave row uses a decimal comma
@@ -230,12 +216,11 @@ def _read_ripl3_records(fpath: str, wave: int) -> list:
                 estimated_from_D1 = bool(reference and reference.startswith('*'))
                 if estimated_from_D1:
                     reference = reference[1:] or None
-                if Z is None or A is None:
-                    continue
+                n = _c.Nuclide(Z=Z, A=A)
             except (ValueError, IndexError, TypeError):
+                unreadable += 1
                 continue
             # RIPL-3 D values are keV; radiative widths are meV.
-            n = _c.Nuclide(Z=Z, A=A)
             package = {
                 'n': n, 'sym': sym, 'L': wave, 'Io': Io, 'parity': None,
                 'Bn': Bn, 'D': D * 1000 if D is not None else None,
@@ -246,6 +231,7 @@ def _read_ripl3_records(fpath: str, wave: int) -> list:
                 'reference': reference, 'estimated_from_D1': estimated_from_D1,
             }
             records.append((n, package))
+    _db.warn_unreadable_rows(fpath, unreadable)
     return records
 
 

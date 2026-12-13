@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from riplpy import library, masses
+from riplpy import library, masses, resonances
+
+
 def _file(parser):
     """Read a file with a database class or a function and return its records."""
     def read(path):
@@ -45,6 +47,15 @@ SAMPLES = {
         masses.density_d1m.Database,
         '   1   1    1  0.100\n  0.000' + '  0.00000E+00' * 10 + '\n'
         '   1   2    2  0.100\n  0.000' + '  0.00000E+00' * 10 + '\n', 1),
+    'resonances': (
+        resonances.swave.Database,
+        '  11  12  23  Na   0  1.5 +     6.959   1.000E+05   2.000E+04\n'
+        '  12  12  24  Mg   0  0.0 +     7.330   4.800E+x5   7.000E+04\n', 1),
+    'resonances, RIPL-3': (
+        resonances.swave.Database,
+        '# Resonance data for s-wave resonances\n'
+        ' 11 Na  23  1.5   6.960  1.00E+02  2.00E+01   0.25  0.15    -     -  *07I\n'
+        ' 12 Mg  24  0.    7.331  4.80E+0x  7.00E+01   0.00  0.00    -     -  *07I\n', 1),
 }
 
 

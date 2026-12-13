@@ -105,6 +105,9 @@ Regenerate exports that used any of these tables.
   densities with the wrong energies.
 - `get_total_density()` raises a `ValueError` for a parity other than 1, -1 or
   `None`. It returned 0.0.
+- `find_omp()`, `get_deformation()` and `get_deformations()` accept element
+  symbols. `get_deformation()` lists the levels of the nuclide when the requested
+  one is absent. `to_records('optical.rop2013')` works.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
   and completeness limits, so each still refers to the same level.
 

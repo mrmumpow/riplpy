@@ -1467,11 +1467,22 @@ def get_fission_barriers(nuclei: list, model: str = 'empirical', skip_missing: b
     return result
 
 
+def _optical_table(name: str) -> object:
+    """Return a loaded optical table, or say how to load it."""
+    table = getattr(optical.db, name, None)
+    if table is None:
+        from riplpy.exceptions import RiplFileNotFoundError
+        raise RiplFileNotFoundError(
+            f"The optical {name} are not loaded. Call riplpy.optical.load() first. If you did, "
+            "their file is missing from this RIPL installation.")
+    return table
+
+
 def get_omp(iref: int) -> object:
     """Get an optical model potential by its reference number.
 
     Args:
-        iref: Reference number of the potential (1-2500+)
+        iref: Library number of the potential, as listed by list_omps()
 
     Returns:
         SphericalOMP or CoupledChannelOMP object
@@ -1479,9 +1490,9 @@ def get_omp(iref: int) -> object:
     Examples:
         >>> pot = riplpy.get_omp(2405)
         >>> print(pot.projectile)
-        'n'
+        n
         >>> print(pot.header.author)
-        'Koning'
+        A.J.Koning, J.P.Delaroche
 
     Raises:
         KeyError: If the potential is not found
@@ -1489,7 +1500,7 @@ def get_omp(iref: int) -> object:
     Note:
         The optical database must be loaded first via riplpy.load()
     """
-    return optical.db.potentials.get(iref)
+    return _optical_table('potentials').get(iref)
 
 
 def list_omps(projectile: str = None) -> list:
@@ -1510,7 +1521,7 @@ def list_omps(projectile: str = None) -> list:
     Note:
         The optical database must be loaded first via riplpy.load()
     """
-    db = optical.db.potentials
+    db = _optical_table('potentials')
     if projectile is not None:
         db = db.filter_by_projectile(projectile)
     return list(db.data.keys())
@@ -1522,19 +1533,22 @@ def find_omp(projectile: str, Z: int, A: int, E: float = None) -> list:
     Args:
         projectile: Projectile type: 'n', 'p', 'd', 't', 'He3' (or '3He', 'h',
                     'helion'), 'a' (or 'alpha', '4He')
-        Z: Target atomic number
+        Z: Target atomic number or element symbol
         A: Target mass number
         E: Optional projectile energy in MeV. If provided, filters to
            potentials valid at this energy.
 
     Returns:
-        List of matching OMP objects in database source order
+        List of matching OMP objects in database source order. The match uses
+        the Z, A and E ranges stated in the library. A coupled-channel potential
+        can list levels for only some nuclides in its range: check
+        ``pot.get_isotope(Z, A)`` before using it.
 
     Examples:
         >>> # Find neutron potentials for Pb-208
         >>> pots = riplpy.find_omp('n', 82, 208)
         >>> print(len(pots))
-        15
+        18
 
         >>> # Find potentials valid at 14 MeV
         >>> pots = riplpy.find_omp('n', 82, 208, E=14.0)
@@ -1542,7 +1556,8 @@ def find_omp(projectile: str, Z: int, A: int, E: float = None) -> list:
     Note:
         The optical database must be loaded first via riplpy.load()
     """
-    return optical.db.potentials.find_for_reaction(projectile, Z, A, E)
+    n = _resolve_nucleus(Z, A)
+    return _optical_table('potentials').find_for_reaction(projectile, n.Z, n.A, E)
 
 
 def get_deformation(Z: int, A: int, Ex: float = 0.0, L: int = 2) -> object:
@@ -1553,9 +1568,11 @@ def get_deformation(Z: int, A: int, Ex: float = 0.0, L: int = 2) -> object:
     get_deformations() to compare every reported value and its source.
 
     Args:
-        Z: Atomic number
+        Z: Atomic number or element symbol
         A: Mass number
-        Ex: Excitation energy in MeV (default 0.0 for low-lying states)
+        Ex: Excitation energy in MeV. The nearest level within 10 keV is used.
+            Most rows belong to excited levels, so the default of 0.0 rarely
+            matches. The error message lists the levels of the nuclide.
         L: Deformation order (2 for quadrupole, 3 for octupole). Default: 2
 
     Returns:
@@ -1565,7 +1582,7 @@ def get_deformation(Z: int, A: int, Ex: float = 0.0, L: int = 2) -> object:
         >>> # Get quadrupole deformation for Pu-239
         >>> deform = riplpy.get_deformation(94, 239)
         >>> print(deform.beta)
-        0.3699
+        0.369903
 
         >>> # Get excited state deformation for U-238
         >>> deform = riplpy.get_deformation(92, 238, Ex=0.045)
@@ -1578,14 +1595,15 @@ def get_deformation(Z: int, A: int, Ex: float = 0.0, L: int = 2) -> object:
         The database contains excited-level deformations derived from
         experiments.
     """
-    return optical.db.deformations.get(Z, A, Ex, L)
+    n = _resolve_nucleus(Z, A)
+    return _optical_table('deformations').get(n.Z, n.A, Ex, L)
 
 
 def get_deformations(Z: int, A: int, Ex: float = None, L: int = None) -> list:
     """Get every reported deformation parameter of a nucleus, one per source.
 
     Args:
-        Z: Atomic number
+        Z: Atomic number or element symbol
         A: Mass number
         Ex: Excitation energy in MeV. Rows within 10 keV are returned. None
             (the default) returns all levels.
@@ -1605,7 +1623,8 @@ def get_deformations(Z: int, A: int, Ex: float = None, L: int = None) -> list:
     Note:
         The optical database must be loaded first via riplpy.load().
     """
-    return optical.db.deformations.get_all(Z, A, Ex, L)
+    n = _resolve_nucleus(Z, A)
+    return _optical_table('deformations').get_all(n.Z, n.A, Ex, L)
 
 
 def get_omp_reference(ref_num: int) -> object:
@@ -1618,9 +1637,9 @@ def get_omp_reference(ref_num: int) -> object:
         Reference object with citation text
 
     Examples:
-        >>> ref = riplpy.get_omp_reference(100)
+        >>> ref = riplpy.get_omp_reference(99)
         >>> print(ref.citation)
-        'A.J.Koning and J.P.Delaroche, Nucl.Phys. A713 (2003) 231'
+        A.J.Koning, J.P.Delaroche, Nucl. Phys. A713, 231 (2003) [Global potential].
         >>> print(ref.year)
         2003
 
@@ -1630,4 +1649,4 @@ def get_omp_reference(ref_num: int) -> object:
     Note:
         The optical database must be loaded first via riplpy.load()
     """
-    return optical.db.references.get(ref_num)
+    return _optical_table('references').get(ref_num)

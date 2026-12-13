@@ -31,6 +31,8 @@ import os as _os
 from dataclasses import dataclass as _dataclass, field as _field
 from typing import Dict as _Dict, List as _List, Optional as _Optional, Tuple as _Tuple
 
+from riplpy.db import Database as _Database
+
 
 # =============================================================================
 # Dataclasses
@@ -67,8 +69,7 @@ class ROP2013Entry:
         return len(self.E)
 
 
-@_dataclass
-class ROP2013Database:
+class ROP2013Database(_Database):
     """Container for all ROP2013 entries keyed by ``(Z, A)``.
 
     Attributes:
@@ -78,10 +79,14 @@ class ROP2013Database:
         data: Mapping of ``(Z, A) -> ROP2013Entry``.
     """
 
-    iref: int = 9999
-    authors: str = ''
-    reference: str = ''
-    data: _Dict[_Tuple[int, int], ROP2013Entry] = _field(default_factory=dict)
+    entry = ROP2013Entry
+
+    def __init__(self, iref: int = 9999, authors: str = '', reference: str = '',
+                 data: _Dict[_Tuple[int, int], ROP2013Entry] = None):
+        super().__init__(data)
+        self.iref = iref
+        self.authors = authors
+        self.reference = reference
 
     def get(self, Z: int, A: int) -> _Optional[ROP2013Entry]:
         """Return the entry for ``(Z, A)`` or ``None`` if missing."""

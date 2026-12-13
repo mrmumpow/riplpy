@@ -1301,3 +1301,34 @@ class TestSuperheavyNuclides:
         library = riplpy.RiplLibrary.open(ripl_path)
         result = compare_chain(library, 'masses.frdm2012', 'masses.frdm2012', element='Ubn')
         assert result.recipe['Z'] == 120 and len(result.rows) == 53
+
+
+class TestOpticalLookups:
+    """Optical functions take the same nuclides and give the same errors as the others."""
+
+    @pytest.mark.parametrize('call', [
+        lambda: riplpy.get_omp(2405), lambda: riplpy.list_omps(), lambda: riplpy.find_omp('n', 82, 208),
+        lambda: riplpy.get_deformation(6, 12), lambda: riplpy.get_deformations(6, 12),
+        lambda: riplpy.get_omp_reference(99)])
+    def test_lookup_before_loading(self, monkeypatch, call):
+        from riplpy.db import _DbAccessor
+        from riplpy.exceptions import RiplFileNotFoundError
+        monkeypatch.setattr(riplpy.optical, 'db', _DbAccessor())
+        with pytest.raises(RiplFileNotFoundError, match=r'riplpy\.optical\.load'):
+            call()
+
+    def test_element_symbols(self, ripl_path):
+        riplpy.optical.load(directory=ripl_path)
+        assert len(riplpy.find_omp('n', 'Pb', 208)) == len(riplpy.find_omp('n', 82, 208)) == 18
+        assert riplpy.get_deformations('C', 12) == riplpy.get_deformations(6, 12) != []
+        assert riplpy.get_deformation('Pu', 239).beta == 0.369903
+
+    def test_missing_level_lists_the_levels_of_the_nuclide(self, ripl_path):
+        riplpy.optical.load(directory=ripl_path)
+        with pytest.raises(KeyError, match=r'C-12.*4\.4\d* MeV \(L=2\)'):
+            riplpy.get_deformation(6, 12)
+
+    def test_records_of_the_revised_alpha_table(self, ripl_path):
+        riplpy.optical.load(directory=ripl_path)
+        records = riplpy.to_records('optical.rop2013')
+        assert len(records) == 79 and {'Z', 'A', 'E'} <= set(records[0])

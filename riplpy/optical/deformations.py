@@ -15,6 +15,7 @@ import os as _os
 from dataclasses import dataclass as _dataclass
 from typing import Dict, List, Optional, Tuple, ClassVar as _ClassVar
 
+from riplpy.collections import Nuclide
 from riplpy.db import Database
 from . import config
 
@@ -184,8 +185,12 @@ class DeformationDatabase(Database):
             return self.data[best_key]
 
         from riplpy.exceptions import NucleusNotFoundError
+        levels = sorted({(e.Ex, e.L) for e in self.get_all(Z, A)})
+        listed = ', '.join(f'{energy:g} MeV (L={order})' for energy, order in levels[:10])
         raise NucleusNotFoundError(
-            f"Deformation not found for Z={Z}, A={A}, Ex={Ex}, L={L}"
+            f"No deformation for {Nuclide(Z=Z, A=A).element_symbol}-{A} at Ex={Ex} MeV with L={L}. "
+            + (f"Levels of this nuclide: {listed}{', ...' if len(levels) > 10 else ''}" if levels
+               else "The table has no level of this nuclide.")
         )
 
     def get_for_nucleus(self, Z: int, A: int) -> List[DeformationEntry]:

@@ -63,7 +63,11 @@ def write_fortran_record(writer, values) -> str:
 
 
 def read_fortran_record(reader, line) -> list:
-    """Read a record while distinguishing blank numeric fields from zeroes."""
+    """Read a record while distinguishing unreported numeric fields from zeroes.
+
+    A blank field and a field holding only dashes both mean that the source
+    reports no value. ``fortranformat`` returns zero for either.
+    """
     values = reader.read(line)
     descriptors = getattr(reader, '_eds', None)
     if not descriptors:
@@ -85,7 +89,7 @@ def read_fortran_record(reader, line) -> list:
             if value_index >= len(values):
                 break
             field = line[position:position + width]
-            if kind in numeric and not field.strip():
+            if kind in numeric and not field.strip().strip('-'):
                 values[value_index] = None
             position += width
             value_index += 1

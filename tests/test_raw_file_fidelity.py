@@ -16,6 +16,8 @@ Three defects found in the 0.9 assessment on 2026-12-11 are covered:
   nucleus,
 * the Myers-Swiatecki shell correction reader lost the minus sign of ``beta4``.
 
+Further defects found on 2026-12-12 are covered at the end of the file.
+
 The tests that need real data use the ``ripl_path`` fixture (RIPL-4 GitHub
 layout) and skip when it is absent. Each also has a small synthetic version that
 runs anywhere, using lines copied verbatim from the published files.
@@ -29,6 +31,7 @@ import pytest
 import riplpy.masses as masses
 import riplpy.densities as densities
 from riplpy.collections import Nuclide
+from riplpy import resonances
 from riplpy.fission import empire
 
 
@@ -313,3 +316,39 @@ class TestShellCorrectionMS:
         db.save(str(saved))
         source = os.path.join(ripl_path, 'densities', 'shellcor-ms.dat')
         assert _raw_ms(saved) == _raw_ms(source)
+
+
+# ---------------------------------------------------------------------------
+# RIPL-3 p-wave resonance spacings printed as a dash
+# ---------------------------------------------------------------------------
+
+# Rows copied from RIPL-3 resonances/resonances1.dat. The spacing of 99Tc is
+# not reported; only its strength function is.
+_PWAVE_SAMPLE = (
+    ' 13 Al  27  2.5   7.725  2.75E+01  2.50E+00   2.1   0.4   2500  1000  07I\n'
+    ' 43 Tc  99  4.5   6.764  -         -          5.3   0.5               04I  \n'
+)
+
+
+class TestUnreportedResonanceSpacing:
+
+    def test_a_dash_is_missing_and_not_a_zero_spacing(self, tmp_path):
+        source = tmp_path / 'resonances1.dat'
+        source.write_text(_PWAVE_SAMPLE)
+
+        db = resonances.pwave.load(file_path=str(source))
+
+        technetium = db.get(Nuclide(Z=43, A=99))
+        assert (technetium.D, technetium.Derr) == (None, None)
+        assert (technetium.Str, technetium.Serr) == (5.3, 0.5)
+        aluminum = db.get(Nuclide(Z=13, A=27))
+        assert (aluminum.D, aluminum.Derr) == pytest.approx((27_500, 2_500))
+
+    def test_the_missing_spacing_survives_saving(self, tmp_path):
+        source = tmp_path / 'resonances1.dat'
+        source.write_text(_PWAVE_SAMPLE)
+        for layout in ('ripl3', 'ripl4'):
+            saved = tmp_path / f'{layout}.dat'
+            resonances.pwave.load(file_path=str(source)).save(str(saved), format=layout)
+            again = resonances.pwave.load(file_path=str(saved)).get(Nuclide(Z=43, A=99))
+            assert (again.D, again.Derr, again.Str) == (None, None, 5.3)

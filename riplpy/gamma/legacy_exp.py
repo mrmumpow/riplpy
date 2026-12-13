@@ -35,9 +35,10 @@ _writer = _ff.FortranRecordWriter(FORTRAN_FORMAT)
 def read_ascii_file(fpath: str) -> dict:
     """Return ``Nuclide -> [fit records]`` from the fixed-width table."""
     records = {}
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as stream:
-        for line in stream:
-            if not line.strip() or line.lstrip().startswith('#'):
+        for line in _db.table_lines(stream):
+            if line.lstrip().startswith('#'):
                 continue
             try:
                 values = _db.read_fortran_record(_reader, line.rstrip('\n'))
@@ -45,8 +46,8 @@ def read_ascii_file(fpath: str) -> dict:
                 E1, CS1, W1, E2, CS2, W2 = values[5:11]
                 reference = values[11]
                 n = _c.Nuclide(Z=Z, A=A)
-            except (TypeError, ValueError, IndexError) as exc:
-                _logger.debug('Skipping malformed legacy GDR row: %s', exc)
+            except (TypeError, ValueError):
+                unreadable += 1
                 continue
             records.setdefault(n, []).append({
                 'n': n, 'N': count, 'M': modes,
@@ -54,6 +55,7 @@ def read_ascii_file(fpath: str) -> dict:
                 'E2': E2, 'CS2': CS2, 'W2': W2,
                 'reference': reference.strip() if reference else None,
             })
+    _db.warn_unreadable_rows(fpath, unreadable)
     return records
 
 

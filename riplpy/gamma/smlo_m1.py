@@ -79,7 +79,7 @@ class Database(_d1m.Database):
                 try:
                     self.load(fpath)
                 except Exception as exc:  # noqa: BLE001
-                    _logger.debug(f"Failed to parse SMLO M1 file {fpath}: {exc}")
+                    _db.warn_unreadable_file(fpath, exc)
 
 
 def load(directory: str = None, file_path: str = None) -> Database:

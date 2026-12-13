@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from riplpy import Nuclide, densities, fission, library, masses, resonances
+from riplpy import Nuclide, densities, fission, gamma, library, masses, resonances
 
 
 def _file(parser):
@@ -88,6 +88,34 @@ SAMPLES = {
         _BLOCK.format(206, _LEVELS) + _BLOCK.format('2x7', _LEVELS), 1),
     'combinatorial density': (
         densities.hfb.Database, _BLOCK.format(206, _LEVELS) + _BLOCK.format('2x7', _LEVELS), 1),
+    'recommended dipole resonances': (
+        gamma.exp.SLO_Database, '   3   6 Li   ' + _PEAKS + '   3   7 Li   ' + _PEAKS.replace('5.26', '5.x6'), 1),
+    'dipole resonances with uncertainties': (
+        gamma.exp.SLO_Database,
+        '# FORMAT(2I4,1X,A2,A3,1X,9F8.3,A22,/,15X,9F8.3)\n'
+        '   3   6 Li 2   ' + _PEAKS + '   3   7 Li 0   ' + _PEAKS + _ERRORS, 1),
+    'dipole resonance systematics': (
+        gamma.systematics.Database,
+        '   8  16   23.700    5.360    0.981                               0.981   27.964             1\n'
+        '   8  17   23.400    5.x80    0.739                               0.739   21.816             1\n', 1),
+    'legacy dipole resonances': (
+        gamma.legacy_exp.Database,
+        '  23  51 V   1  2  17.90  53.30   3.60  21.00  40.70   7.10  ref1\n'
+        '  23  5x V   1  2  17.90  53.30   3.60  21.00  40.70   7.10  ref1\n', 1),
+    'D1M strength': (
+        gamma.d1m.Database,
+        _STRENGTH.format('12', '    0.100   3.849E-12   1.944E-10\n')
+        + _STRENGTH.format('1x', '    0.100   3.849E-12   1.944E-10\n'), 1),
+    'SMLO E1 strength': (
+        gamma.smlo_e1.Database,
+        '# Z = 26, A = 56\n# No. of entries:  2\n#   E         T=0.0       T=0.2\n'
+        '    0.100   0.145E-11   0.683E-11\n    0.200   0.581E-x1   0.131E-10\n', 1),
+    'TLO strength': (
+        gamma.tlo.Database,
+        ' Z= 26 A= 56 bet = 0.1 gam = 10 EFF\n E a b\n 0.1 0.0 1.0E-9\n'
+        ' Z= 26 A= 5x bet = 0.1 gam = 10 EFF\n E a b\n 0.1 0.0 1.0E-9\n', 1),
+    'RIPL-3 strength': (
+        gamma.gsf.Database, ' Z=  26 A=  56 Fe\n  U[MeV]  fE1[mb/MeV]\n    0.100   1.000E-05\n    0.2x0   1.000E-05\n', 1),
 }
 
 
@@ -131,6 +159,17 @@ def test_damaged_number_in_a_heading_is_not_shortened(tmp_path, read, heading, n
     path.write_text(heading.replace(number, number[:-1] + 'x' if number.strip() != '1' else '  1x') + _PATH)
     with pytest.warns(UserWarning, match=r'row.*table\.dat could not be read'):
         assert len(read(str(path))) == 0
+
+
+def test_stars_are_a_value_that_is_not_given(tmp_path):
+    """Fortran prints stars when a number does not fit. One uncertainty in RIPL-4 has them."""
+    path = tmp_path / 'table.dat'
+    path.write_text('# FORMAT(2I4,1X,A2,A3,1X,9F8.3,A22,/,15X,9F8.3)\n'
+                    '   3   6 Li 2   ' + _PEAKS + _ERRORS.replace('   0.65', ' ******'))
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        entry = _file(gamma.exp.SLO_Database)(path)[Nuclide(Z=3, A=6)]
+    assert (entry.dSr1, entry.dCSp1) == (0.031, None)
 
 
 def test_published_tables_are_read_without_a_warning(ripl_path):

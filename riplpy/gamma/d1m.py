@@ -93,22 +93,26 @@ def read_ascii_file(fpath: str, multipolarity: str = None) -> dict:
     strength_field = f'f{multipolarity.upper()}'
     d: dict = {}
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        lines = fp.readlines()
+        lines = _db.table_lines(fp)
 
     n = None
     pkt = None
     labels: list[str] = []
     awaiting_columns = False
+    unreadable = 0
 
     for raw in lines:
         line = raw.rstrip('\n')
-        if not line.strip():
-            continue
-        zaheader = _parse_zheader(line)
-        if zaheader is not None:
+        if 'Z=' in line:
             # Flush the previous nucleus first
-            if n is not None and pkt is not None:
+            if pkt is not None:
                 d[n] = pkt
+            zaheader = _parse_zheader(line)
+            if zaheader is None:
+                # The rows that follow belong to an unknown nuclide.
+                pkt = None
+                unreadable += 1
+                continue
             Z, A = zaheader
             n = _c.Nuclide(Z=Z, A=A)
             pkt = {'n': n, 'U': [], strength_field: [], 'T': [],
@@ -118,28 +122,25 @@ def read_ascii_file(fpath: str, multipolarity: str = None) -> dict:
         if awaiting_columns:
             # The line immediately after a Z/A header is the column header
             labels = _parse_column_labels(line)
-            if pkt is not None:
-                pkt['T'] = labels
+            pkt['T'] = labels
             awaiting_columns = False
             continue
-        if pkt is None:
-            continue
-        parts = line.split()
         try:
-            energy = float(parts[0])
-        except (ValueError, IndexError):
-            continue
-        try:
-            row = [float(x) for x in parts[1:]]
+            energy, *row = map(float, line.split())
         except ValueError:
+            unreadable += 1
+            continue
+        if pkt is None or len(row) != len(labels):
+            unreadable += 1
             continue
         pkt['U'].append(energy)
         pkt[f'{strength_field}_T'].append(row)
-        pkt[strength_field].append(row[0] if row else None)
+        pkt[strength_field].append(row[0])
 
     # Flush the final nucleus
-    if n is not None and pkt is not None:
+    if pkt is not None:
         d[n] = pkt
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 
@@ -194,7 +195,7 @@ class Database(_db.NuclideDatabase):
                 try:
                     self.load(fpath)
                 except Exception as exc:  # noqa: BLE001
-                    _logger.debug(f"Failed to parse D1M file {fpath}: {exc}")
+                    _db.warn_unreadable_file(fpath, exc)
 
 
 def load(directory: str = None, file_path: str = None) -> Database:

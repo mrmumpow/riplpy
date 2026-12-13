@@ -77,13 +77,11 @@ def read_ascii_file(fpath: str) -> dict:
     d = {}
     current_nuclide = None
     package = None
+    unreadable = 0
 
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
-            line_stripped = line.strip()
-
-            # Skip empty lines and comment lines
-            if not line_stripped or line_stripped.startswith('#'):
+        for line in _db.table_lines(fp):
+            if line.lstrip().startswith('#'):
                 continue
 
             # Check for nucleus header: "Z= XX A= YY"
@@ -112,13 +110,14 @@ def read_ascii_file(fpath: str) -> dict:
                     data = _db.read_fortran_record(reader, line)
                     package['U'].append(data[0])
                     package['fE1'].append(data[1])
-                except:
-                    continue
+                except (ValueError, TypeError):
+                    unreadable += 1
 
     # Save the last isotope
     if current_nuclide is not None and package is not None:
         d[current_nuclide] = package
 
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 
@@ -231,7 +230,7 @@ class Database(_db.Database):
             try:
                 pkts = _d1m.read_ascii_file(fpath)
             except Exception as exc:  # noqa: BLE001
-                _logger.debug(f"GSF fallback: cannot parse {fpath}: {exc}")
+                _db.warn_unreadable_file(fpath, exc)
                 continue
             for n, pkt in pkts.items():
                 # Keep only the schema the legacy GSF database exposed

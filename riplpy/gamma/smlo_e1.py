@@ -94,16 +94,10 @@ def _parse_parameters(line: str) -> dict:
         tok = tokens[i]
         if tok.endswith('=') and i + 1 < len(tokens):
             key = tok[:-1].strip()
-            try:
-                out[key] = float(tokens[i + 1])
-            except ValueError:
-                pass
+            out[key] = float(tokens[i + 1])
             i += 2
         elif tok in _PARAMETERS and i + 2 < len(tokens) and tokens[i + 1] == '=':
-            try:
-                out[tok] = float(tokens[i + 2])
-            except ValueError:
-                pass
+            out[tok] = float(tokens[i + 2])
             i += 3
         else:
             i += 1
@@ -117,22 +111,23 @@ def _parse_temperature_labels(line: str) -> list[str]:
 def read_ascii_file(fpath: str) -> dict:
     """Read a single SMLO E1 per-nucleus file."""
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        lines = fp.readlines()
+        lines = _db.table_lines(fp)
 
     Z = A = None
     params: dict = {}
     labels: list[str] = []
+    announced = unreadable = 0
     U = []
     fE1_T = []
     for raw in lines:
         line = raw.rstrip('\n')
-        if not line.strip():
-            continue
         stripped = line.lstrip()
         if stripped.startswith('#'):
             zheader = _parse_zheader(line)
             if zheader is not None and Z is None:
                 Z, A = zheader
+            if 'No. of entries:' in line:
+                announced = int(line.split(':')[1])
             if 'Parameters' in line:
                 params = _parse_parameters(line)
             if 'T=' in line:
@@ -140,17 +135,17 @@ def read_ascii_file(fpath: str) -> dict:
                 if lbls:
                     labels = lbls
             continue
-        parts = line.split()
         try:
-            energy = float(parts[0])
-        except (ValueError, IndexError):
-            continue
-        try:
-            row = [float(x) for x in parts[1:]]
+            energy, *row = map(float, line.split())
         except ValueError:
+            unreadable += 1
+            continue
+        if labels and len(row) != len(labels):
+            unreadable += 1
             continue
         U.append(energy)
         fE1_T.append(row)
+    _db.warn_unreadable_rows(fpath, max(unreadable, announced - len(U)))
 
     # Fallback to filename if header parsing failed
     if Z is None or A is None:
@@ -211,7 +206,7 @@ class Database(_db.NuclideDatabase):
                 try:
                     self.load(fpath)
                 except Exception as exc:  # noqa: BLE001
-                    _logger.debug(f"Failed to parse SMLO E1 file {fpath}: {exc}")
+                    _db.warn_unreadable_file(fpath, exc)
 
 
 def load(directory: str = None, file_path: str = None) -> Database:

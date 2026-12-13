@@ -29,7 +29,7 @@ import os as _os
 
 # Logging
 import logging as _logging
-from math import isfinite as _isfinite
+import re as _re
 
 # RIPLpy
 import riplpy.collections as _c
@@ -134,21 +134,19 @@ SMLO_ERRORS_FILE_HEADER = SLO_ERRORS_FILE_HEADER.replace('(SLO)', '(SMLO)')
 # zeros and convert to ``None`` so downstream code can detect "spherical only".
 
 
-def _safe_float(s: str) -> float | None:
-    """Parse a float from a fixed-width field.
+# Range of the fitted energies and reference at the end of a row, " 17.2 - 23.7  1986Var"
+_TAIL_RE = _re.compile(r'\s*([\d.]*)\s*-\s*([\d.]*)(?:\s+(\S+))?')
 
-    Blank fields and values that are not finite give None. The RIPL-4 table
-    prints NaN for one uncertainty that the fit could not determine (V-51,
-    1969Gor); that is an unreported number, not a reason to lose the fit.
-    """
-    s = s.strip()
-    if not s:
-        return None
-    try:
-        value = float(s)
-    except ValueError:
-        return None
-    return value if _isfinite(value) else None
+
+def _parse_tail(text: str) -> tuple:
+    """Return the lowest and highest fitted energy [MeV] and the reference."""
+    if not text.strip():
+        return None, None, None
+    match = _TAIL_RE.match(text)
+    if not match:
+        raise ValueError(f'Unreadable energy range: {text.strip()!r}')
+    low, high, reference = match.groups()
+    return _db.read_number(low), _db.read_number(high), reference
 
 
 def _parse_recommended_line(line: str) -> dict:
@@ -160,35 +158,16 @@ def _parse_recommended_line(line: str) -> dict:
     Z   = int(line[0:4])
     A   = int(line[4:8])
     El  = line[9:11].strip()  # noqa: F841 (we recompute from Z)
-    Er1  = _safe_float(line[13:21])
-    Wr1  = _safe_float(line[21:29])
-    Sr1  = _safe_float(line[29:37])
-    CSp1 = _safe_float(line[37:45])
-    Er2  = _safe_float(line[45:53])
-    Wr2  = _safe_float(line[53:61])
-    Sr2  = _safe_float(line[61:69])
-    CSp2 = _safe_float(line[69:77])
-    Sr   = _safe_float(line[77:85])
-    tail = line[85:].strip() if len(line) > 85 else ''
-
-    Emin = Emax = None
-    reference = None
-    # Tail looks like " 17.2 - 23.7  1986Var"
-    if tail:
-        parts = tail.split()
-        try:
-            Emin = float(parts[0])
-        except (ValueError, IndexError):
-            pass
-        if len(parts) >= 3:
-            try:
-                Emax = float(parts[2])
-            except ValueError:
-                pass
-        if len(parts) >= 4:
-            reference = parts[3]
-        elif parts and not parts[-1].replace('.', '').replace('-', '').isdigit():
-            reference = parts[-1]
+    Er1  = _db.read_number(line[13:21])
+    Wr1  = _db.read_number(line[21:29])
+    Sr1  = _db.read_number(line[29:37])
+    CSp1 = _db.read_number(line[37:45])
+    Er2  = _db.read_number(line[45:53])
+    Wr2  = _db.read_number(line[53:61])
+    Sr2  = _db.read_number(line[61:69])
+    CSp2 = _db.read_number(line[69:77])
+    Sr   = _db.read_number(line[77:85])
+    Emin, Emax, reference = _parse_tail(line[85:])
 
     # A == 0 marks a natural-isotopic-composition row (readme). Keep it under
     # Nuclide(Z, A=0) so it cannot collide with a real isotope, and tag the Id.
@@ -212,34 +191,16 @@ def _parse_errors_first_line(line: str) -> dict:
     A   = int(line[4:8])
     El  = line[9:11].strip()  # noqa: F841
     Id  = line[11:14].strip() or None
-    Er1  = _safe_float(line[15:23])
-    Wr1  = _safe_float(line[23:31])
-    Sr1  = _safe_float(line[31:39])
-    CSp1 = _safe_float(line[39:47])
-    Er2  = _safe_float(line[47:55])
-    Wr2  = _safe_float(line[55:63])
-    Sr2  = _safe_float(line[63:71])
-    CSp2 = _safe_float(line[71:79])
-    Sr   = _safe_float(line[79:87])
-    tail = line[87:].strip() if len(line) > 87 else ''
-
-    Emin = Emax = None
-    reference = None
-    if tail:
-        parts = tail.split()
-        try:
-            Emin = float(parts[0])
-        except (ValueError, IndexError):
-            pass
-        if len(parts) >= 3:
-            try:
-                Emax = float(parts[2])
-            except ValueError:
-                pass
-        if len(parts) >= 4:
-            reference = parts[3]
-        elif parts:
-            reference = parts[-1]
+    Er1  = _db.read_number(line[15:23])
+    Wr1  = _db.read_number(line[23:31])
+    Sr1  = _db.read_number(line[31:39])
+    CSp1 = _db.read_number(line[39:47])
+    Er2  = _db.read_number(line[47:55])
+    Wr2  = _db.read_number(line[55:63])
+    Sr2  = _db.read_number(line[63:71])
+    CSp2 = _db.read_number(line[71:79])
+    Sr   = _db.read_number(line[79:87])
+    Emin, Emax, reference = _parse_tail(line[87:])
 
     n = _c.Nuclide(Z=Z, A=A)  # A == 0: natural composition, see above
     if A == 0 and Id is None:
@@ -263,7 +224,7 @@ def _parse_errors_second_line(line: str) -> dict:
     fields = []
     for i in range(9):
         seg = body[i * 8:(i + 1) * 8]
-        fields.append(_safe_float(seg))
+        fields.append(_db.read_number(seg))
     dEr1, dWr1, dSr1, dCSp1, dEr2, dWr2, dSr2, dCSp2, dSr = fields
     return {
         'dEr1': dEr1, 'dWr1': dWr1, 'dSr1': dSr1, 'dCSp1': dCSp1,
@@ -275,16 +236,18 @@ def _parse_errors_second_line(line: str) -> dict:
 def read_recommended_file(fpath: str) -> dict:
     """Read a single-line RIPL-4 recommended SLO/SMLO data file."""
     d = {}
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
-            if not line.strip() or line.lstrip().startswith('#'):
+        for line in _db.table_lines(fp):
+            if line.lstrip().startswith('#'):
                 continue
             try:
                 pkt = _parse_recommended_line(line.rstrip('\n'))
-            except (ValueError, IndexError) as exc:
-                _logger.debug(f"Skipping malformed line in {fpath}: {exc}")
+            except ValueError:
+                unreadable += 1
                 continue
             d[pkt['n']] = pkt
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 
@@ -297,31 +260,28 @@ def read_errors_records(fpath: str) -> list:
     """
     records = []
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        # Pre-filter: drop blank and comment lines, keep order
-        all_lines = fp.readlines()
+        all_lines = _db.table_lines(fp)
     legacy = any('7F8.3' in ln.replace(' ', '') for ln in all_lines if ln.lstrip().startswith('#'))
     compact = any(_is_compact_ripl3_header(ln) for ln in all_lines)
-    lines = [ln.rstrip('\n') for ln in all_lines if ln.strip() and not ln.lstrip().startswith('#')]
+    lines = [ln.rstrip('\n') for ln in all_lines if not ln.lstrip().startswith('#')]
     if compact:
         return [_parse_compact_ripl3_fit(values, errors)
                 for values, errors in zip(lines[::2], lines[1::2], strict=True)]
+    first_line, second_line = ((_parse_ripl3_errors_first_line, _parse_ripl3_errors_second_line) if legacy
+                               else (_parse_errors_first_line, _parse_errors_second_line))
+    unreadable = 0
     i = 0
     while i < len(lines):
+        # A line of uncertainties names no nuclide. Without it, the next line is another fit.
+        size = 2 if i + 1 < len(lines) and not lines[i + 1][:14].strip() else 1
         try:
-            packet = (_parse_ripl3_errors_first_line(lines[i]) if legacy
-                      else _parse_errors_first_line(lines[i]))
-        except (ValueError, IndexError) as exc:
-            _logger.debug(f"Skipping malformed values line in {fpath}: {exc}")
-            i += 1
-            continue
-        if i + 1 < len(lines):
-            try:
-                packet.update(_parse_ripl3_errors_second_line(lines[i + 1]) if legacy
-                              else _parse_errors_second_line(lines[i + 1]))
-            except (ValueError, IndexError) as exc:
-                _logger.debug(f"Skipping malformed errors line in {fpath}: {exc}")
-        records.append(packet)
-        i += 2
+            if size == 1:
+                raise ValueError('The line of uncertainties is missing')
+            records.append({**first_line(lines[i]), **second_line(lines[i + 1])})
+        except ValueError:
+            unreadable += size
+        i += size
+    _db.warn_unreadable_rows(fpath, unreadable)
     return records
 
 
@@ -371,18 +331,9 @@ def _parse_ripl3_errors_first_line(line: str) -> dict:
     """Parse RIPL-3's (2I4,1X,A2,A3,2X,7F8.3,A22) value line."""
     Z, A = int(line[0:4]), int(line[4:8])
     Id = line[11:14].strip() or None
-    vals = [_safe_float(line[16 + 8*i:24 + 8*i]) for i in range(7)]
+    vals = [_db.read_number(line[16 + 8*i:24 + 8*i]) for i in range(7)]
     Er1, Wr1, Sr1, Er2, Wr2, Sr2, Sr = vals
-    tail = line[72:].split()
-    Emin = Emax = None
-    reference = None
-    if tail:
-        try: Emin = float(tail[0])
-        except ValueError: pass
-        if len(tail) >= 3:
-            try: Emax = float(tail[2])
-            except ValueError: pass
-        reference = tail[3] if len(tail) > 3 else (tail[-1] if len(tail) > 1 else None)
+    Emin, Emax, reference = _parse_tail(line[72:])
     return {
         'n': _c.Nuclide(Z=Z, A=A), 'Id': Id,
         'Er1': Er1, 'Wr1': Wr1, 'Sr1': Sr1, 'CSp1': None,
@@ -393,7 +344,7 @@ def _parse_ripl3_errors_first_line(line: str) -> dict:
 
 def _parse_ripl3_errors_second_line(line: str) -> dict:
     """Parse RIPL-3's (16X,7F8.3) uncertainty line."""
-    vals = [_safe_float(line[16 + 8*i:24 + 8*i]) for i in range(7)]
+    vals = [_db.read_number(line[16 + 8*i:24 + 8*i]) for i in range(7)]
     dEr1, dWr1, dSr1, dEr2, dWr2, dSr2, dSr = vals
     return {
         'dEr1': dEr1, 'dWr1': dWr1, 'dSr1': dSr1, 'dCSp1': None,

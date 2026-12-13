@@ -125,16 +125,16 @@ def read_ascii_file(fpath: str) -> dict:
         raise ValueError(f"PSF: could not infer Z, A from {fpath!r}")
 
     rows = []
+    unreadable = 0
     for raw in raw_lines:
         line = raw.strip()
         if not line or line.startswith('#'):
             continue
         try:
-            row = [float(x) for x in line.split()]
+            rows.append([float(x) for x in line.split()])
         except ValueError:
-            continue
-        if row:
-            rows.append(row)
+            unreadable += 1
+    _db.warn_unreadable_rows(fpath, unreadable)
 
     # Identify the energy (first col) and strength column heuristically.
     E = [r[0] for r in rows] if rows else []
@@ -212,7 +212,7 @@ class Database(_db.NuclideDatabase):
                 try:
                     self.load(fpath)
                 except Exception as exc:  # noqa: BLE001
-                    _logger.debug(f"Failed to parse PSF file {fpath}: {exc}")
+                    _db.warn_unreadable_file(fpath, exc)
 
     def load_all(self, directory: str) -> None:
         db_loc = _os.path.join(directory, self.local_data_dir)

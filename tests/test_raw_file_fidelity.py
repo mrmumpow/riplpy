@@ -31,7 +31,7 @@ import pytest
 import riplpy.masses as masses
 import riplpy.densities as densities
 from riplpy.collections import Nuclide
-from riplpy import resonances
+from riplpy import optical, resonances
 from riplpy.fission import empire
 
 
@@ -352,3 +352,78 @@ class TestUnreportedResonanceSpacing:
             resonances.pwave.load(file_path=str(source)).save(str(saved), format=layout)
             again = resonances.pwave.load(file_path=str(saved)).get(Nuclide(Z=43, A=99))
             assert (again.D, again.Derr, again.Str) == (None, None, 5.3)
+
+
+# ---------------------------------------------------------------------------
+# Optical-model deformations reported by several sources for one level
+# ---------------------------------------------------------------------------
+
+# Rows copied from optical/om-data/om-deformations.dat.
+_DEFORMATION_SAMPLE = (
+    '   6  12 C    4.438900  2.0  1 2   0.600000  JENDL-3.2   \n'
+    '   6  12 C    4.438910  2.0  1 2   0.582000  Raman2      \n'
+    '   6  12 C    9.641000  3.0 -1 3   0.400000  JENDL-3.2   \n'
+    '   6  12 C    9.641000  3.0 -1 3   0.831482  Kibedi      \n'
+    '   8  16 O    6.130000  3.0 -1 3   0.728519  Kibedi      \n'
+)
+
+
+def _raw_deformations(path):
+    """Independent whitespace parse: [(Z, A, Ex, L, beta, reference), ...]."""
+    rows = []
+    with open(path, encoding='utf-8', errors='replace') as fp:
+        for line in fp:
+            if line.startswith('#') or not line.strip():
+                continue
+            left, right = line[:32].split(), line[32:].split(None, 1)
+            rows.append((int(left[0]), int(left[1]), float(left[3]), int(left[-1]),
+                         float(right[0]), right[1].strip()))
+    return rows
+
+
+def _deformation_rows(entries):
+    return [(e.Z, e.A, e.Ex, e.L, e.beta, e.reference) for e in entries]
+
+
+class TestDeformationSources:
+
+    @pytest.fixture
+    def db(self, tmp_path):
+        path = tmp_path / 'om-deformations.dat'
+        path.write_text(_DEFORMATION_SAMPLE)
+        return optical.deformations.load(file_path=str(path))
+
+    def test_every_source_of_a_level_is_available(self, db):
+        assert [(e.beta, e.reference) for e in db.get_fits((6, 12, 9.641, 3))] == [
+            (0.4, 'JENDL-3.2'), (0.831482, 'Kibedi')]
+        # The lookup of one value keeps returning the first source row.
+        assert db.get(6, 12, 9.641, 3).reference == 'JENDL-3.2'
+
+    def test_a_level_collects_sources_with_rounded_energies(self, db):
+        """Sources print the same level at 4.438900 and 4.438910 MeV."""
+        assert [e.reference for e in db.get_all(6, 12, Ex=4.439, L=2)] == ['JENDL-3.2', 'Raman2']
+        assert len(db.get_all(6, 12)) == 4
+        assert db.get_all(6, 12, Ex=5.0) == []
+
+    def test_lists_filters_and_exports_keep_every_source(self, db, tmp_path):
+        assert len(db.get_for_nucleus(6, 12)) == 4
+        assert len(db.filter_octupole().get_for_nucleus(6, 12)) == 2
+        assert len(db.filter_by_element(6).get_for_nucleus(6, 12)) == 4
+        assert [e.beta for e in db.filter(reference='Kibedi').get_all(6, 12)] == [0.831482]
+        assert len(db.filter(lambda e: e.beta > 0.8).data) == 1
+        assert len(db.filter(Z=8, L=3).data) == 1
+        assert len(db.filter_by_range('beta', min_val=0.7).get_all(6, 12)) == 1
+        assert len(db.to_list()) == 5
+        assert len(db.to_list(all_fits=False)) == 4
+
+    def test_top_level_function_returns_every_source(self, db, monkeypatch):
+        import riplpy
+        monkeypatch.setattr(optical.db, 'deformations', db, raising=False)
+        assert [e.reference for e in riplpy.get_deformations(6, 12, Ex=9.641, L=3)] == ['JENDL-3.2', 'Kibedi']
+        assert riplpy.get_deformations(82, 208) == []
+
+    def test_every_row_of_the_source_file(self, ripl_path):
+        raw = _raw_deformations(os.path.join(ripl_path, 'optical', 'om-data', 'om-deformations.dat'))
+        db = optical.deformations.load(directory=ripl_path)
+        read = [e for key in db.data for e in db.get_fits(key)]
+        assert sorted(_deformation_rows(read)) == sorted(raw)

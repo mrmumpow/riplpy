@@ -9,7 +9,7 @@ The optical section provides access to the RIPL optical model potential (OMP) li
 **Available Databases:**
 - **index** - Metadata for all potentials (581 entries)
 - **potentials** - Full OMP parameters (584 potentials)
-- **deformations** - Excited-level deformation parameters (1423 entries)
+- **deformations** - Excited-level deformation parameters (1643 rows for 1423 levels)
 - **references** - Bibliographic references (143 references)
 
 **Supported Projectiles:**
@@ -175,7 +175,7 @@ import riplpy.optical as optical
 
 optical.load(riplpy.get_path())
 
-# Get deformation for Pu-239 first 2+ state
+# Get every tabulated deformation of Pu-239
 entries = optical.db.deformations.get_for_nucleus(94, 239)
 print(f"Pu-239 deformation entries: {len(entries)}")
 
@@ -184,6 +184,10 @@ for entry in entries[:5]:
     spin = entry.spin if entry.spin is not None else '?'
     print(f"  Ex={entry.Ex:.4f} MeV, J={spin}{par}, L={entry.L}, beta={entry.beta:.4f}")
 ```
+
+A level can have several rows, one for each measurement. `get_all(Z, A, Ex, L)`
+and `get_for_nucleus(Z, A)` return all of them. `get(key)` returns the first
+row in the source file, which is not a recommended value.
 
 ### Bibliographic References
 
@@ -320,7 +324,7 @@ riplpy.load()
 pot = riplpy.get_omp(2405)
 potentials = riplpy.find_omp('n', 82, 208, E=14.0)
 irefs = riplpy.list_omps(projectile='n')
-deform = riplpy.get_deformation(94, 239)
+deforms = riplpy.get_deformations(94, 239)   # every row for Pu-239
 ref = riplpy.get_omp_reference(100)
 ```
 

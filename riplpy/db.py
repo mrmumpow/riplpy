@@ -1199,6 +1199,8 @@ class Database:
                     nucleus = key
                 elif hasattr(entry, 'n') and hasattr(entry.n, filter_key):
                     nucleus = entry.n
+                elif hasattr(entry, filter_key):
+                    nucleus = entry
 
                 if nucleus is None:
                     return False

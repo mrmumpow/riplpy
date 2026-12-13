@@ -54,7 +54,7 @@ __all__ = [
     'get_masses', 'get_mass_entries', 'get_level_densities', 'get_gdrs',
     'get_resonances', 'get_fission_barriers',
     # Optical model
-    'get_omp', 'list_omps', 'find_omp', 'get_deformation',
+    'get_omp', 'list_omps', 'find_omp', 'get_deformation', 'get_deformations',
     'get_omp_reference',
 ]
 
@@ -1509,7 +1509,11 @@ def find_omp(projectile: str, Z: int, A: int, E: float = None) -> list:
 
 
 def get_deformation(Z: int, A: int, Ex: float = 0.0, L: int = 2) -> object:
-    """Get nuclear deformation parameter.
+    """Get the first listed deformation parameter of a level.
+
+    The source file often reports several values for one level. This function
+    returns the first row in the file, which is not a recommendation. Use
+    get_deformations() to compare every reported value and its source.
 
     Args:
         Z: Atomic number
@@ -1535,9 +1539,36 @@ def get_deformation(Z: int, A: int, Ex: float = 0.0, L: int = 2) -> object:
     Note:
         The optical database must be loaded first via riplpy.load().
         The database contains excited-level deformations derived from
-        experiments. Use get_for_nucleus() for all available entries.
+        experiments.
     """
     return optical.db.deformations.get(Z, A, Ex, L)
+
+
+def get_deformations(Z: int, A: int, Ex: float = None, L: int = None) -> list:
+    """Get every reported deformation parameter of a nucleus, one per source.
+
+    Args:
+        Z: Atomic number
+        A: Mass number
+        Ex: Excitation energy in MeV. Rows within 10 keV are returned. None
+            (the default) returns all levels.
+        L: Deformation order (2 for quadrupole, 3 for octupole). None (the
+            default) returns both.
+
+    Returns:
+        List of DeformationEntry objects in file order, empty when there is no
+        matching row
+
+    Examples:
+        >>> for d in riplpy.get_deformations(6, 12, Ex=9.641, L=3):
+        ...     print(d.beta, d.reference)
+        0.4 JENDL-3.2
+        0.831482 Kibedi
+
+    Note:
+        The optical database must be loaded first via riplpy.load().
+    """
+    return optical.db.deformations.get_all(Z, A, Ex, L)
 
 
 def get_omp_reference(ref_num: int) -> object:

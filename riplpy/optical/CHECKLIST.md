@@ -39,7 +39,7 @@ optical/
 | `om-data/om-index.txt`                          | `optical.index.load()`                | ✅ 581/581 |
 | `om-data/om-index-by-Z.txt`                     | (same content as index, not parsed)   | ➖ alias   |
 | `om-data/om-references.txt`                     | `optical.references.load()`           | ✅ 143/143 |
-| `om-data/om-deformations.dat`                   | `optical.deformations.load()`         | ✅ 1423/1423 |
+| `om-data/om-deformations.dat`                   | `optical.deformations.load()`         | ✅ 1643/1643 rows, 1423 levels |
 | `om-data/mod-potentials/`                       | `optical.load_modified_potentials()`  | ✅ 7/7     |
 | `om-data/ROP2013za.dat`                         | `optical.rop2013.load()` (NEW)        | ✅ 79/79   |
 | `atomki/*.gnu` (4359 files)                     | `optical.atomki.load_nucleus(Z, A)`   | ✅ lazy    |

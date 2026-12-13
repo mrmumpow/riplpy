@@ -129,7 +129,8 @@ def load(directory: str = None, quick: bool = False,
                 omitted, the directory's contents determine the layout.
 
    Raises:
-       ValueError: If no directory is provided and no path is configured.
+       ValueError: If no directory is provided and no path is configured, or
+           the directory holds only files of a release other than ``version``.
        RiplFileNotFoundError: If the directory does not exist.
 
    Examples:
@@ -149,12 +150,9 @@ def load(directory: str = None, quick: bool = False,
 
 
 def _load_databases(directory, quick, version):
-   if version is not None:
-      config.set_version(version)
-   elif directory is not None:
-      # An explicit directory is the authority for this load call. Clear a
-      # previous set_path(..., version=...) selection and detect its layout.
-      config.set_version('auto')
+   # An explicit directory is the authority for this load call. Clear a previous
+   # set_path(..., version=...) selection and detect its layout.
+   selected = 'auto' if version is None and directory is not None else version
 
    if directory is None:
       directory = config.get_path()
@@ -169,7 +167,34 @@ def _load_databases(directory, quick, version):
    # Absent tables are skipped with a warning, but an absent directory means
    # nothing can be loaded at all.
    config.resolve_directory(directory)
+   config.check_version(directory, selected)
 
+   previous = config._ripl_version_override
+   if selected is not None:
+      config.set_version(selected)
+   try:
+      _load_sections(directory, quick)
+   except BaseException:
+      # Later reads must not use the release of a load that did not happen.
+      config.set_version(previous)
+      raise
+
+   # A database whose data file is absent is left empty (or None) so the rest
+   # of RIPL still loads. Say so with a warning that is shown by default:
+   # the per-file logging messages are invisible unless logging is set up.
+   missing = missing_databases(directory=directory)
+   if missing:
+      from .exceptions import MissingDataWarning as _MissingDataWarning
+      _warnings.warn(
+         f"riplpy.load(): {len(missing)} database(s) are empty because their "
+         f"data files were not found (or held no entries) under {directory}: "
+         f"{', '.join(missing)}. Lookups in these databases will fail. "
+         f"Call riplpy.missing_databases() to list them again.",
+         _MissingDataWarning, stacklevel=3,
+      )
+
+
+def _load_sections(directory, quick):
    if quick:
       # Load sections concurrently with threads. The readers are I/O-bound
       # (parsing data files), so they release the GIL during file reads and
@@ -188,20 +213,6 @@ def _load_databases(directory, quick, version):
    else:
       for section in sections:
          _parallel_load(section, directory)
-
-   # A database whose data file is absent is left empty (or None) so the rest
-   # of RIPL still loads. Say so with a warning that is shown by default:
-   # the per-file logging messages are invisible unless logging is set up.
-   missing = missing_databases(directory=directory)
-   if missing:
-      from .exceptions import MissingDataWarning as _MissingDataWarning
-      _warnings.warn(
-         f"riplpy.load(): {len(missing)} database(s) are empty because their "
-         f"data files were not found (or held no entries) under {directory}: "
-         f"{', '.join(missing)}. Lookups in these databases will fail. "
-         f"Call riplpy.missing_databases() to list them again.",
-         _MissingDataWarning, stacklevel=2,
-      )
 
 
 def missing_databases(directory: str = None) -> list:

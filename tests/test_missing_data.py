@@ -45,6 +45,47 @@ def test_partial_reload_drops_stale_mass_tables_and_loads_later_models(
     assert riplpy.get_mass('Fe56', model='frdm12') == -60.531
 
 
+@pytest.fixture
+def trees(monkeypatch, tmp_path):
+    """One tree with RIPL-4 files only and one without any marker file."""
+    for name in ('_ripl_version_override', '_ripl_path_override', 'RIPL_PATH'):
+        monkeypatch.setattr(riplpy.config, name, getattr(riplpy.config, name))
+    current, unmarked = tmp_path / 'ripl4', tmp_path / 'unmarked'
+    (current / 'masses').mkdir(parents=True)
+    (current / 'masses' / 'mass-ame20.dat').write_text('  26  56 Fe 2   -60.607     0.000\n')
+    unmarked.mkdir()
+    return current, unmarked
+
+
+@pytest.mark.parametrize('directory', ['absent', None])
+def test_failed_load_keeps_the_selected_release(trees, monkeypatch, tmp_path, directory):
+    _, unmarked = trees
+    riplpy.set_path(unmarked, version='ripl4')
+    if directory is None:
+        def fail(*args):
+            raise OSError('disk error')
+        monkeypatch.setattr(riplpy, '_parallel_load', fail)
+    with pytest.raises(OSError):
+        riplpy.load(directory and tmp_path / directory, version='ripl3')
+    assert riplpy.get_version() == 'ripl4'
+
+
+def test_release_that_contradicts_the_files_is_refused(trees):
+    """Forcing ripl3 on RIPL-4 files gave empty tables and wrong provenance."""
+    from riplpy import QueryError, RiplLibrary
+    current, unmarked = trees
+    for select in (riplpy.set_path, riplpy.load):
+        with pytest.raises(ValueError, match='RIPL-4'):
+            select(current, version='ripl3')
+    with pytest.raises(QueryError, match='RIPL-4') as failure:
+        RiplLibrary.open(current, version='ripl3')
+    assert failure.value.code == 'release_mismatch'
+    # A selection made for one tree does not apply to another that contradicts it.
+    riplpy.set_path(unmarked, version='ripl3')
+    assert riplpy.get_version() == 'ripl3'
+    assert riplpy.get_version(current) == 'ripl4'
+
+
 @pytest.fixture(scope="module")
 def missing(ripl_path):
     """Load RIPL once, capturing the warning, and return (warning, list)."""

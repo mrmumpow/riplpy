@@ -443,6 +443,11 @@ class RiplLibrary:
             if len(detected) != 1:
                 raise QueryError('ambiguous_release', 'This tree contains RIPL-3 and RIPL-4 markers. Specify a release.')
             release = detected[0]
+        else:
+            try:
+                config.check_version(root, release)
+            except ValueError as exc:
+                raise QueryError('release_mismatch', str(exc)) from exc
         return cls(root, release)
 
     @staticmethod

@@ -89,6 +89,9 @@ Regenerate exports that used any of these tables.
 - Loading a directory that does not exist raises `RiplFileNotFoundError`, a
   `FileNotFoundError`. Tables missing from an existing directory are still
   skipped with a warning.
+- Selecting a release that the directory does not hold, such as `ripl3` for
+  RIPL-4 files, raises an error. It returned empty tables. A load that fails
+  leaves the selected release unchanged.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
   and completeness limits, so each still refers to the same level.
 

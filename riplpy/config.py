@@ -158,12 +158,27 @@ def detect_version(path: str) -> str | None:
     return next(iter(detect_versions(path)), None)
 
 
+def check_version(path: str, version: str | int | None) -> None:
+    """Raise ValueError when a tree holds only files of another release."""
+    version = _normalize_version(version)
+    detected = detect_versions(path)
+    if version is not None and detected and version not in detected:
+        raise ValueError(
+            f"{path} holds {detected[0].replace('ripl', 'RIPL-')} files, not "
+            f"{version.replace('ripl', 'RIPL-')}. Omit the version to detect it.")
+
+
 def get_version(directory: str = None) -> str | None:
-    """Return the explicitly selected or detected RIPL major version."""
-    if _ripl_version_override is not None:
-        return _ripl_version_override
+    """Return the explicitly selected or detected RIPL major version.
+
+    An explicit selection decides for trees without marker files and for trees
+    that hold both releases. It does not apply to a tree that contradicts it.
+    """
     root = directory if directory is not None else _resolve_ripl_path()
-    return detect_version(root)
+    detected = detect_versions(root)
+    if _ripl_version_override is not None and (not detected or _ripl_version_override in detected):
+        return _ripl_version_override
+    return next(iter(detected), None)
 
 
 def set_version(version: str | int | None = 'auto') -> None:
@@ -184,7 +199,8 @@ def set_path(path: str, version: str | int | None = 'auto') -> None:
             partial trees that do not contain a version marker.
 
     Raises:
-        ValueError: If the path does not exist or is not a directory
+        ValueError: If the path does not exist or is not a directory, or if it
+            holds only files of a release other than ``version``
 
     Examples:
         >>> import riplpy
@@ -195,6 +211,8 @@ def set_path(path: str, version: str | int | None = 'auto') -> None:
 
     if not os.path.isdir(path):
         raise ValueError(f"Path does not exist or is not a directory: {path}")
+
+    check_version(path, version)
 
     _ripl_path_override = os.path.abspath(path)
     RIPL_PATH = _ripl_path_override

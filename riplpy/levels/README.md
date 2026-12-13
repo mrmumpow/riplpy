@@ -277,10 +277,11 @@ print(f"  Number of gammas: {level.num_gammas}")
 |-------|-------------|
 | `energy` | Excitation energy [MeV] |
 | `spin` | Spin J, with -1.0 for unknown |
-| `parity` | +1 positive, -1 negative, 0 unknown |
+| `parity` | +1 positive, -1 negative, 0 unknown. RIPL assigned some unknown parities at random; see [Physical Background](#physical-background) |
 | `parity_label` | Display label (`+`, `-`, or `?`) |
 | `halflife` | Half-life [s], with `None` for unknown and -1.0 for stable |
 | `jflag` | Spin estimation flag |
+| `jpistr` | Original ENSDF spin-parity assignment |
 | `num_gammas` | Number of outgoing gamma transitions (transitions live on `scheme.gammas[level_number]`) |
 | `decay_modes` | List of DecayMode objects |
 | `shift` | Energy assigned to an unknown band offset [MeV], when supplied |
@@ -352,9 +353,12 @@ ct = levels.db.constant_temperature.get(Nuclide(Z=26, A=56))
 Nuclear levels form a discrete spectrum at low excitation energies, transitioning to a quasi-continuum at higher energies. The level density increases approximately exponentially with excitation energy.
 
 **Spin-Parity Assignments:**
-- Measured values are considered reliable
-- Estimated values are flagged with uncertainty indicators
-- Common estimation methods: shell model, systematics, reaction data
+- `spin` and `parity` hold one value for each level, which RIPL may have
+  chosen. `jpistr` holds the original ENSDF assignment.
+- `jflag` gives the method used to choose the spin.
+- Up to the energy Umax, RIPL gave a level of unknown parity a positive or
+  negative parity with equal probability. No flag marks these levels. Compare
+  with `jpistr` before relying on a parity.
 
 **Level Density at Low Energy:**
 The constant temperature model describes level density near the ground state:

@@ -369,6 +369,9 @@ def _serialize(db, key, entry, selected, energy, parity, spin):
             if name in record:
                 record[name] = [record[name][i] for i in indices]
     if energy is not None or parity is not None or spin is not None:
+        wanted = [f'{parity}_parity'] if parity is not None else ['positive_parity', 'negative_parity']
+        if wanted[0] in record and all(record.get(name) is None for name in wanted):
+            raise QueryError('source_unreadable', f'The source has no readable level density for {key!r}.')
         for name in ('positive_parity', 'negative_parity'):
             block = record.get(name)
             if parity is not None and name != f'{parity}_parity':

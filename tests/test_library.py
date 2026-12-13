@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+from contextlib import nullcontext
+from pathlib import Path
 import sys
 
 import pytest
@@ -497,3 +499,19 @@ def test_strength_columns_are_described_per_dataset(libraries, dataset, quantity
 def test_legacy_strength_reports_one_unit(libraries):
     old, _ = libraries
     assert old.describe_dataset('gamma.gsf')['fields']['fE1']['unit'] == 'mb/MeV'
+
+
+def test_slice_of_an_unreadable_density_is_an_error(tmp_path):
+    """It was an empty slice, as if the table had no grid point in the range."""
+    folder = tmp_path / 'densities' / 'total' / 'bsk14-comb'
+    folder.mkdir(parents=True)
+    (folder / 'z026.tab').write_text(''.join(
+        f'  *  Z= 26 A= 56: {parity}-Parity Spin-dependent Level Density [MeV-1]  *\n'
+        ' U[MeV]  T[MeV]  NCUMUL   RHOOBS   RHOTOT     J=00     J=01\n   0.25  0.5?? damaged\n\n'
+        for parity in ('Positive', 'Negative')))
+    library = RiplLibrary.open(tmp_path, version='ripl4')
+    for options in ({'energy': (0, 1)}, {'parity': 'positive'}, {'spin': '1'}):
+        with pytest.warns(UserWarning, match='could not be read') if 'energy' in options else nullcontext():
+            with pytest.raises(QueryError) as caught:
+                library.query('densities.bsk14_comb', nuclide='Fe-56', **options)
+        assert caught.value.code == 'source_unreadable'

@@ -275,25 +275,19 @@ class Entry(_db.NuclideDatabaseEntry):
             Level density summed over spins, in MeV^-1
 
         Raises:
-            ValueError: If the energy lies outside the tabulated range, or
-                the parity is not one of the values above.
+            ValueError: If the energy lies outside the tabulated range, the
+                parity is not one of the values above, or the table has no data
+                for a parity that is needed.
         """
         if parity not in (None, 1, -1):
             raise ValueError(f'Use parity=1, parity=-1, or None for the sum of both, not {parity!r}.')
         result = 0.0
-
-        if parity is None or parity == 1:
-            if self.positive_parity is not None:
-                data = self.positive_parity.get_density_at_energy(energy)
-                if data:
-                    result += data['rho_obs']
-
-        if parity is None or parity == -1:
-            if self.negative_parity is not None:
-                data = self.negative_parity.get_density_at_energy(energy)
-                if data:
-                    result += data['rho_obs']
-
+        for sign, name in ((1, 'positive'), (-1, 'negative')):
+            if parity in (None, sign):
+                block = getattr(self, f'{name}_parity')
+                if block is None or not block.U:
+                    raise ValueError(f'No level density of {name} parity is available for {self.n!r}.')
+                result += block.get_density_at_energy(energy)['rho_obs']
         return result
 
 

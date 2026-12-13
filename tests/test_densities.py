@@ -330,3 +330,17 @@ class TestDensitiesSectionLoad:
         assert densities.db.bskg3_comb is not None
         assert densities.db.qrpabe is not None
         assert densities.db.thfb_comb is not None
+
+
+def test_total_density_is_not_zero_when_a_block_is_missing():
+    """An unreadable block used to count as zero levels."""
+    from riplpy.densities.hfb import Entry, ParityData
+    nucleus = Nuclide(Z=26, A=56)
+    block = ParityData(U=[1.0], T=[1.0], Ncumul=[1.0], rho_obs=[2.0], rho_tot=[3.0], rho_J=[[2.0]])
+    both = Entry(n=nucleus, positive_parity=block, negative_parity=block)
+    assert both.get_total_density(1.0) == 4.0
+    one = Entry(n=nucleus, positive_parity=block)
+    assert one.get_total_density(1.0, parity=1) == 2.0
+    for entry, parity in ((one, None), (one, -1), (Entry(n=nucleus), None)):
+        with pytest.raises(ValueError, match='negative|positive'):
+            entry.get_total_density(1.0, parity=parity)

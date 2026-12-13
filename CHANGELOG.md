@@ -81,6 +81,8 @@ Regenerate exports that used any of these tables.
   `in_dbs()` take names and pairs such as `'Pb-208'` and `(82, 208)`, which returned
   `False` before. `Element(Z=26.9)` and filters that can match nothing, such as
   `filter(Z='82')`, raise an error.
+- **Missing level densities.** `get_total_density()` raises an error when the block of a
+  parity could not be read. It used to count as zero.
 - **Level schemes.** A scheme that lacks one of the gamma transitions announced in the
   file is left out with a warning, like a scheme that lacks levels.
 - **Element files.** A level or level-density table with several elements cannot be

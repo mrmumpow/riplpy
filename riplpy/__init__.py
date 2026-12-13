@@ -187,6 +187,13 @@ def _load_databases(directory, quick, version):
       config.set_version(previous)
       raise
 
+   if len(config.detect_versions(directory)) > 1 and not config.release_is_explicit(directory):
+      _warnings.warn(
+         f"{directory} holds files of RIPL-3 and RIPL-4. RIPL-4 files are used where both exist, and RIPL-3 "
+         "files for the rest. Pass version='ripl4' or version='ripl3' to use one release.",
+         UserWarning, stacklevel=3,
+      )
+
    # A database whose data file is absent is left empty (or None) so the rest
    # of RIPL still loads. Say so with a warning that is shown by default:
    # the per-file logging messages are invisible unless logging is set up.

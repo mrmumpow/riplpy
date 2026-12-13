@@ -179,3 +179,14 @@ def test_load_names_a_table_that_cannot_be_read(
     (tmp_path / section / name).write_text('')
     with pytest.warns(MissingDataWarning, match=message):
         riplpy.load(tmp_path, quick=quick, version='ripl4')
+
+
+def test_load_says_when_a_folder_holds_both_releases(trees, recwarn):
+    """Without a choice, files of both releases are combined. The user must know that."""
+    current, _ = trees
+    (current / 'masses' / 'mass-hfb14.dat').write_text('  26  56 Fe 2   -60.607     0.000\n')
+    with pytest.warns(UserWarning, match=r"holds files of RIPL-3 and RIPL-4.*version='ripl4'"):
+        riplpy.load(current)
+    recwarn.clear()
+    riplpy.load(current, version='ripl4')
+    assert not any('holds files of' in str(warning.message) for warning in recwarn)

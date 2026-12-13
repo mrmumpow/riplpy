@@ -124,6 +124,8 @@ Regenerate exports that used any of these tables.
   as `Z=82, N=126, A=200`.
 - `riplpy.levels.load()` and the other section loaders give a warning that names
   the tables they found no files for.
+- `riplpy.load()` gives a warning when a folder holds files of both releases and
+  no `version=` was passed. It combined them without saying so.
 - The last row of a table file that is cut off is left out with a warning. A
   shortened number was read as a value.
 - A `RIPL_LOCATION` that is not a directory gives a warning that names the folder

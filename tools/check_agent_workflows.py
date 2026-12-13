@@ -20,6 +20,11 @@ def python_cli(root, command):
     ))
 
 
+def verified(page):
+    """Return what a replay of ``page`` should give."""
+    return {**page, 'verification': {'source': 'verified', 'result': 'verified'}}
+
+
 async def check(args):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -73,11 +78,11 @@ async def check(args):
                 reply = await client.call_tool(name, arguments)
                 assert not reply.isError and reply.structuredContent == {'result': expected}
                 if name == 'ripl_compare_records':
-                    assert new.replay(expected['left']['manifest']) == expected['left']
-                    assert old.replay(expected['right']['manifest']) == expected['right']
+                    assert new.replay(expected['left']['manifest']) == verified(expected['left'])
+                    assert old.replay(expected['right']['manifest']) == verified(expected['right'])
                     pages = [expected['left'], expected['right']]
                 else:
-                    assert new.replay(expected['manifest']) == expected
+                    assert new.replay(expected['manifest']) == verified(expected)
                     pages = [expected]
                 for page in pages:
                     citation = page['citation']
@@ -93,7 +98,7 @@ async def check(args):
             assert not query.isError
             result = query.structuredContent['result']
             replay = await client.call_tool('ripl_replay', {'library': 'legacy', 'manifest': result['manifest']})
-            assert not replay.isError and replay.structuredContent['result'] == result
+            assert not replay.isError and replay.structuredContent['result'] == verified(result)
             print('Named RIPL-3 query and replay agree over MCP')
 
             chain_args = {

@@ -15,9 +15,8 @@ import json
 import os
 import re
 import sys
-import warnings
 
-from . import config
+from . import config, integrity
 from .collections import Nuclide, _plain_integer
 from .elements import MAX_Z
 from .exceptions import RIPLPyError
@@ -328,11 +327,12 @@ def _load_file(parser, path, signature, member=None, expected_sha256=None):
 
 def _parse_database(parser, path):
     try:
-        if isinstance(parser, type):
-            db = parser()
-            db.load(str(path))
-            return db
-        return parser(str(path))
+        with integrity.checked_by_caller():  # query() reports on the source file.
+            if isinstance(parser, type):
+                db = parser()
+                db.load(str(path))
+                return db
+            return parser(str(path))
     except (FileNotFoundError, QueryError):
         raise
     except Exception as exc:
@@ -347,6 +347,17 @@ def _file_digest(path, signature):
         for chunk in iter(lambda: source.read(1024 * 1024), b''):
             checksum.update(chunk)
     return checksum.hexdigest()
+
+
+@lru_cache(maxsize=32)
+def _integrity_note(path, signature, label):
+    return integrity.check(str(path), digest=_file_digest(path, signature), label=label)[1]
+
+
+def _integrity_notes(path, signature, label):
+    """Say if a source file is not as it was published or saved."""
+    note = _integrity_note(path, signature, label)
+    return [note] if note else []
 
 
 def _verify_digest(digest, expected_sha256):
@@ -513,6 +524,16 @@ class RiplLibrary:
                 "another author's paper, because this RIPL tree lacks optical/om-summary-2026. Take the citation "
                 "from header.reference of optical.potentials."], compared
 
+    def verify(self):
+        """Compare every data file of this installation with the published files.
+
+        Returns the number of intact files and lists of those that are
+        ``changed``, ``missing``, ``older`` (an earlier published version),
+        ``saved`` (written by RIPLpy and unchanged since) or ``unknown``. ``ok`` is
+        false if a file is changed or missing.
+        """
+        return integrity.verify(str(self.path), self.release)
+
     def describe_dataset(self, dataset):
         """Return fields, release coverage and local availability."""
         dataset = self._dataset_id(dataset)
@@ -673,12 +694,14 @@ class RiplLibrary:
             },
         }
         notes, compared = self._check_references(dataset, db, [key for key, *_ in rows])
+        notes = _integrity_notes(path, _signature(path), source['file']) + notes
         if compared:
             page['manifest']['references'] = compared
         if notes:
             page['warnings'] = notes
             page['manifest']['warnings'] = list(notes)
-            warnings.warn(notes[0], UserWarning, stacklevel=2)
+            for note in notes:
+                integrity.warn(note)
         page['manifest']['result'] = _result_digest(page)
         return page
 
@@ -759,7 +782,7 @@ class RiplLibrary:
                 notes = list(dict.fromkeys(saved_warnings + notes))
             for note in notes:
                 if note not in page.get('warnings', []):
-                    warnings.warn(note, UserWarning, stacklevel=2)
+                    integrity.warn(note)
             if notes:
                 page['warnings'] = notes
         return {**page, 'verification': verification}

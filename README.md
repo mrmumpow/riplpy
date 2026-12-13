@@ -294,6 +294,35 @@ os.environ['RIPL_LOCATION'] = '/path/to/RIPL-4'
 print(riplpy.get_path())
 ```
 
+## Damaged files
+
+A missing row, or a file that was cut exactly after a row, leaves a table that reads
+without an error. RIPLpy therefore compares every file that it reads with the SHA-256
+checksums of the published RIPL files, and gives a warning if it differs. Check a whole
+installation after a download or a copy with
+
+```bash
+riplpy --path /path/to/RIPL-4 verify
+```
+
+It lists files that are `changed`, `missing`, `older` (an earlier published version),
+`saved` (written by RIPLpy) or `unknown`, and returns 1 if a file is changed or missing.
+`RiplLibrary.verify()` gives the same result, and the pages of `RiplLibrary` carry the
+warning in `warnings`.
+
+- `save()` writes the checksum of the table to `<name>.sha256` beside it. Keep the two
+  files together. If you edit a saved table by hand, delete its checksum file.
+- A file that fails the check is never overwritten. Save under another name, or move the
+  file away first.
+- A file that is in no list, such as your own table or the separate PSF and TLO
+  files, cannot be checked. `shasum -a 256 * > SHA256SUMS` (`sha256sum` on Linux) in its
+  folder adds that protection. The same holds for a copy of a RIPL file outside its
+  section folder, such as `masses`.
+- The list covers every version of the [RIPL-4 repository](https://github.com/IAEA-NDS/RIPL-4)
+  up to the commit named in `riplpy/checksums.txt`. A newer file gives the warning until
+  RIPLpy is updated; `git status` in the RIPL-4 folder tells whether it was changed.
+  For RIPL-3 the list describes the copy that RIPLpy is tested with.
+
 ## Core API
 
 The section loaders and `riplpy.load()` populate the global database accessors.

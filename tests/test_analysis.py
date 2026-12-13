@@ -227,3 +227,21 @@ def test_verification_checks_the_summary_and_units_of_the_manifest(bundle):
     with pytest.raises(QueryError, match='manifest') as changed:
         AnalysisBundle(path).verify(sources)
     assert changed.value.code == 'result_changed'
+
+
+def test_comparison_and_bundle_name_a_damaged_source(mass_installations, tmp_path):
+    pytest.importorskip('pyarrow.parquet')
+    pytest.importorskip('matplotlib')
+    old, new = mass_installations
+    path = new.path / 'masses/mass-frdm12.dat'
+    path.write_text(path.read_text().splitlines(True)[0])
+    with pytest.warns(UserWarning, match='mass-frdm12.dat has changed'):
+        result = compare_chain(new, 'masses.frdm2012', 'masses.frdm1995', element=32, other_library=old)
+    note, = result.as_dict()['warnings']
+    assert note.startswith('masses/mass-frdm12.dat has changed')
+    bundle = result.write_bundle(tmp_path / 'bundle')
+    assert note in (bundle / 'README.md').read_text()
+    assert json.loads((bundle / 'manifest.json').read_text())['warnings'] == [note]
+    # The same table passes once it is accepted, because its numbers did not change.
+    accept(new.path)
+    assert AnalysisBundle(bundle).verify({'ripl3': old, 'ripl4': new})['verified_rows'] == 2

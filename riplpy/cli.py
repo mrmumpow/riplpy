@@ -73,6 +73,7 @@ def _run(argv):
     _installation_arguments(parser)
     commands = parser.add_subparsers(dest='command', required=True)
     doctor = commands.add_parser('doctor', help='Check release detection and local dataset availability')
+    verify = commands.add_parser('verify', help='Compare all data files with the published RIPL files')
     catalog = commands.add_parser('catalog', help='List known datasets')
     catalog.add_argument('--section')
     describe = commands.add_parser('describe', help='Describe a dataset')
@@ -135,7 +136,7 @@ def _run(argv):
     schemas.add_argument('--format', choices=(*TOOL_SCHEMA_FORMATS, 'contract'), default='portable')
     schemas.add_argument('--legacy-tool-names', action='store_true',
                          help='Emit the original names instead of the qualified ripl_ names')
-    for command_parser in (doctor, catalog, describe, query, compare, chain, replay):
+    for command_parser in (doctor, verify, catalog, describe, query, compare, chain, replay):
         _installation_arguments(command_parser, argparse.SUPPRESS)
     args = vars(parser.parse_args(argv))
     command, path, release = (args.pop(name) for name in ('command', 'path', 'release'))
@@ -180,6 +181,10 @@ def _run(argv):
                 result = {'release': library.release, 'path': str(library.path),
                           'dataset_counts': dict(Counter(
                               entry['status'] for entry in library.list_datasets()))}
+            elif command == 'verify':
+                result = library.verify()
+                print(_json_result(result))
+                return 0 if result['ok'] else 1
             elif command == 'catalog':
                 result = library.list_datasets(**args)
             elif command == 'describe':
@@ -209,7 +214,8 @@ def _run(argv):
                     result = comparison.as_dict()
                 else:
                     output = comparison.write_bundle(bundle_path, ro_crate=ro_crate)
-                    result = {'bundle': str(output), 'summary': comparison.summary}
+                    result = {'bundle': str(output), 'summary': comparison.summary,
+                              **({'warnings': comparison.warnings} if comparison.warnings else {})}
             elif command == 'replay':
                 try:
                     manifest = json.loads(args['manifest'].read_text(encoding='utf-8'))

@@ -150,6 +150,8 @@ Regenerate exports that used any of these tables.
   gives a warning with the number of lines. `save()` writes a checksum file,
   `<name>.sha256`, which protects saved tables in the same way. A file that fails the
   check is not overwritten. Missing files of a folder of tables are named.
+- **`riplpy verify`** and `RiplLibrary.verify()` compare a whole RIPL installation with
+  the published files in about two seconds.
 - **Rows that were left out are not deleted.** A table with damaged rows can no longer
   be saved over its own file, which would remove those rows. Save it under another name.
 - Unpacked gamma archives are cached under the checksum of the archive. Two RIPL

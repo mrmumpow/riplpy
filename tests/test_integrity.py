@@ -3,6 +3,7 @@
 A row that is gone, or a file cut exactly after a row, looks like a shorter table.
 """
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -13,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import riplpy
-from riplpy import Nuclide, integrity, levels, masses
+from riplpy import Nuclide, RiplLibrary, integrity, levels, masses
 from riplpy.exceptions import RIPLPyError
 
 ROWS = ''.join(f'  26  {A} Fe 2   -60.607     0.000\n' for A in range(45, 75))
@@ -197,6 +198,17 @@ def test_interrupted_save_leaves_a_table_that_agrees_with_its_checksum(tmp_path,
         assert len(_load(path).data) in (29, 30)
 
 
+def test_every_page_of_the_library_reports_the_damage(published):
+    library = RiplLibrary.open(published.parents[1], version='ripl4')
+    assert 'warnings' not in library.query('masses.ame20', Z=26, A=56)
+    published.write_text(DAMAGE['cut after a row'](published.read_text()))
+    for _ in range(2):
+        with pytest.warns(UserWarning, match='differs from the published'):
+            page = library.query('masses.ame20', Z=26, A=56)
+        assert 'masses/mass-ame20.dat differs from the published RIPL-4 file' in page['warnings'][0]
+        assert str(published.parent) not in page['warnings'][0]
+
+
 def test_missing_file_of_an_element_is_reported(ripl_path, tmp_path):
     folder = tmp_path / 'levels'
     folder.mkdir()
@@ -205,6 +217,27 @@ def test_missing_file_of_an_element_is_reported(ripl_path, tmp_path):
             (folder / source.name).symlink_to(source)
     with pytest.warns(UserWarning, match=r'1 file of RIPL is missing in .*levels: z026\.dat'):
         levels.discrete.load_all(str(tmp_path))
+
+
+def test_verify_lists_changed_missing_and_unknown_files(published, capsys):
+    from riplpy.cli import main
+    root = published.parents[1]
+    published.write_text(DAMAGE['row missing'](published.read_text()))
+    (root / 'masses' / 'own.dat').write_text('1\n')
+    result = RiplLibrary.open(root, version='ripl4').verify()
+    assert [item['file'] for item in result['changed']] == ['masses/mass-ame20.dat']
+    assert 'masses/mass-ws4.dat' in result['missing']
+    assert result['unknown'] == ['masses/own.dat']
+    assert result['ok'] is False and result['intact'] == 0
+    assert main(['--path', str(root), '--release', 'ripl4', 'verify']) == 1
+    assert json.loads(capsys.readouterr().out) == result
+
+
+def test_published_installation_is_intact(ripl_path):
+    result = RiplLibrary.open(ripl_path).verify()
+    assert result['ok'], (result['changed'][:3], result['missing'][:3])
+    assert not result['changed'] and not result['missing'] and not result['older']
+    assert result['intact'] > 100
 
 
 def test_no_reader_opens_a_file_without_the_check():

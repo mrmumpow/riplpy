@@ -164,13 +164,13 @@ def _collect_input(library, spec, Z, saved_pages=None):
 def _scientific_trace(trace, saved):
     """Drop what may differ between RIPLpy versions that return the same numbers.
 
-    These are the version itself and, when ``saved`` predates it, the result
-    checksum. The records, queries, source checksums and citations remain.
+    These are the version itself, the warnings, which depend on the published files
+    that the version knows, and, when ``saved`` predates it, the result checksum. The records, queries, source checksums and citations remain.
     """
     result = []
     for page, reference in zip(trace, saved, strict=True):
         manifest = {name: value for name, value in page['manifest'].items()
-                    if name != 'reader' and (name != 'result' or name in reference['manifest'])}
+                    if name not in ('reader', 'references', 'warnings') and (name != 'result' or name in reference['manifest'])}
         manifest['source'] = {name: value for name, value in manifest['source'].items() if name != 'riplpy_version'}
         result.append({**page, 'manifest': manifest})
     return result
@@ -206,6 +206,12 @@ class AnalysisResult:
     rows: list
 
     @property
+    def warnings(self):
+        """Warnings of the source pages, for example about a damaged file."""
+        return list(dict.fromkeys(note for trace in self.inputs.values() for page in trace
+                                  for note in page['manifest'].get('warnings', [])))
+
+    @property
     def summary(self):
         return {
             'rows': len(self.rows),
@@ -217,7 +223,7 @@ class AnalysisResult:
     def as_dict(self):
         """Return a JSON-compatible result with citations and versioned recipe."""
         return {'recipe': self.recipe, 'inputs': self.inputs, 'rows': self.rows, 'units': dict(_UNITS),
-                'summary': self.summary}
+                'summary': self.summary, **({'warnings': self.warnings} if self.warnings else {})}
 
     def write_bundle(self, directory, *, ro_crate=False):
         """Write a new bundle of data, citations, and a residual figure."""
@@ -301,6 +307,7 @@ class AnalysisResult:
             f"The table contains {self.summary['rows']} rows and "
             f"{self.summary['paired_models_or_tables']} paired left and right values.\n\n"
             f"{sources}\n\n"
+            + ''.join(f'**Warning:** {note}\n\n' for note in self.warnings) +
             "All mass excesses, residuals, and reported uncertainties are in MeV. Differences "
             "subtract the second named column from the first. Blank values indicate missing "
             "or unreported data. Each status column records the source availability and, for "

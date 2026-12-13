@@ -44,7 +44,7 @@ jobs:
       - name: Confirm the tag matches riplpy.__version__
         # pyproject reads the version from riplpy/__init__.py, so a mistyped
         # tag would otherwise publish under the wrong number - unfixable
-        # afterwards, since PyPI versions are immutable.
+        # afterward, since PyPI versions are immutable.
         if: github.event_name == 'release'
         run: |
           version=$(python -c "import re,pathlib; \

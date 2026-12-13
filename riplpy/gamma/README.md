@@ -267,7 +267,9 @@ Notes:
   is very slow; prefer the per-element / per-nucleus loaders.
 - D1M / SMLO E1 packages are dicts/entries with `U` (photon-energy grid),
   `fE1` (cold-nucleus column), `T` (temperature labels), and `fE1_T` (full 2-D
-  array). PSF datasets carry `E`, `f`, `rows`, `columns`, `source`,
+  array).
+- Archives are unpacked once, into a cache directory named after the checksum
+  of the archive. PSF datasets carry `E`, `f`, `rows`, `columns`, `source`,
   `filename`; multiple datasets per nucleus are stored as a list.
 
 ## RIPL-3 legacy databases

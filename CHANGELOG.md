@@ -94,6 +94,8 @@ Regenerate exports that used any of these tables.
 - Selecting a release that the directory does not hold, such as `ripl3` for
   RIPL-4 files, raises an error. It returned empty tables. A load that fails
   leaves the selected release unchanged.
+- Functions that take a list of nuclides, such as `get_masses()`, raise a
+  `ValueError` for a single nuclide such as `(82, 208)`.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
   and completeness limits, so each still refers to the same level.
 

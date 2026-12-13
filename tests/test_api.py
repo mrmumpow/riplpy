@@ -863,6 +863,27 @@ class TestDatabaseNucleiProperty:
 # Batch Operations Tests
 # =============================================================================
 
+@pytest.mark.parametrize('getter', [
+    riplpy.get_masses, riplpy.get_mass_entries, riplpy.get_level_densities,
+    riplpy.get_gdrs, riplpy.get_resonances, riplpy.get_fission_barriers])
+@pytest.mark.parametrize('single', [
+    (82, 208), [82, 208], ('Pb', 208), 'Pb-208', 82208, {'Z': 82, 'A': 208},
+    Nuclide(Z=82, A=208)], ids=str)
+def test_batch_functions_refuse_a_single_nuclide(getter, single):
+    """(82, 208) was read as the codes 82 and 208, so skip_missing gave {}."""
+    with pytest.raises(ValueError, match=r'list of nuclides'):
+        getter(single, skip_missing=True)
+
+
+def test_batch_functions_accept_two_za_codes(ripl_path):
+    masses.load(directory=ripl_path)
+    assert list(riplpy.get_masses([82208, 82206])) == [Nuclide(Z=82, A=208), Nuclide(Z=82, A=206)]
+    assert list(riplpy.get_masses(('Pb-208', 82206))) == [Nuclide(Z=82, A=208), Nuclide(Z=82, A=206)]
+    assert list(riplpy.get_masses([1, 1001])) == [Nuclide(Z=0, A=1), Nuclide(Z=1, A=1)]
+    assert riplpy.get_masses([]) == {}
+    assert list(riplpy.get_masses({Nuclide(Z=82, A=208): 'doubly magic'})) == [Nuclide(Z=82, A=208)]
+
+
 class TestBatchOperations:
     """Tests for batch operation functions."""
 

@@ -1132,7 +1132,20 @@ def get_fission_barrier(Z_or_nuclide, A: int = None, model: str = 'empirical') -
 
 
 def _normalize_nuclei_list(nuclei: list) -> list:
-    """Resolve the selectors accepted by the scalar getters."""
+    """Resolve the selectors accepted by the scalar getters.
+
+    Raises:
+        ValueError: If ``nuclei`` is one nuclide. A pair such as (82, 208) would
+            otherwise be read as two ZA codes, both with Z = 0.
+    """
+    single = isinstance(nuclei, (str, int, NucleusBase)) or (
+        isinstance(nuclei, dict) and not {'Z', 'sym'}.isdisjoint(nuclei))
+    if isinstance(nuclei, (tuple, list)) and len(nuclei) == 2:
+        first, second = nuclei
+        single = single or (type(second) is int and second < 1000 and (
+            type(first) is int and first < 1000 or isinstance(first, str) and first.strip().isalpha()))
+    if single:
+        raise ValueError(f'Pass a list of nuclides, such as [(82, 208)], not the single nuclide {nuclei!r}.')
     result = []
     for item in nuclei:
         if type(item) in (tuple, list) and len(item) == 2:
@@ -1170,6 +1183,7 @@ def get_masses(nuclei: list, model: str = 'ame20', skip_missing: bool = False) -
     """
     from riplpy.exceptions import NucleusNotFoundError
 
+    nuclide_list = _normalize_nuclei_list(nuclei)
     if model not in masses.MASS_MODELS:
         raise ValueError(f"Unknown mass model '{model}'. Available: {list(masses.MASS_MODELS.keys())}")
 
@@ -1184,7 +1198,6 @@ def get_masses(nuclei: list, model: str = 'ame20', skip_missing: bool = False) -
             f"Mass model '{model}' database not loaded (data file missing)"
         )
 
-    nuclide_list = _normalize_nuclei_list(nuclei)
     result = {}
 
     for n in nuclide_list:
@@ -1226,6 +1239,7 @@ def get_mass_entries(nuclei: list, model: str = 'ame20', skip_missing: bool = Fa
     """
     from riplpy.exceptions import NucleusNotFoundError
 
+    nuclide_list = _normalize_nuclei_list(nuclei)
     if model not in masses.MASS_MODELS:
         raise ValueError(f"Unknown mass model '{model}'. Available: {list(masses.MASS_MODELS.keys())}")
 
@@ -1239,7 +1253,6 @@ def get_mass_entries(nuclei: list, model: str = 'ame20', skip_missing: bool = Fa
             f"Mass model '{model}' database not loaded (data file missing)"
         )
 
-    nuclide_list = _normalize_nuclei_list(nuclei)
     result = {}
 
     for n in nuclide_list:
@@ -1279,6 +1292,7 @@ def get_level_densities(nuclei: list, model: str = 'egsm', skip_missing: bool = 
     """
     from riplpy.exceptions import NucleusNotFoundError
 
+    nuclide_list = _normalize_nuclei_list(nuclei)
     if model not in densities.LEVEL_DENSITY_MODELS:
         raise ValueError(f"Unknown level density model '{model}'. Available: {list(densities.LEVEL_DENSITY_MODELS.keys())}")
 
@@ -1291,7 +1305,6 @@ def get_level_densities(nuclei: list, model: str = 'egsm', skip_missing: bool = 
             f"Level density model '{model}' database not loaded (data file missing)"
         )
 
-    nuclide_list = _normalize_nuclei_list(nuclei)
     result = {}
 
     for n in nuclide_list:
@@ -1374,6 +1387,7 @@ def get_resonances(nuclei: list, wave: str = 's', skip_missing: bool = False) ->
     """
     from riplpy.exceptions import NucleusNotFoundError
 
+    nuclide_list = _normalize_nuclei_list(nuclei)
     if wave == 's':
         db = getattr(resonances.db, 'swave', None)
     elif wave == 'p':
@@ -1389,7 +1403,6 @@ def get_resonances(nuclei: list, wave: str = 's', skip_missing: bool = False) ->
             f"The {wave}-wave resonance database is not loaded (data file missing)"
         )
 
-    nuclide_list = _normalize_nuclei_list(nuclei)
     result = {}
 
     for n in nuclide_list:
@@ -1427,6 +1440,7 @@ def get_fission_barriers(nuclei: list, model: str = 'empirical', skip_missing: b
     """
     from riplpy.exceptions import NucleusNotFoundError
 
+    nuclide_list = _normalize_nuclei_list(nuclei)
     if model not in fission.BARRIER_MODELS:
         raise ValueError(f"Unknown fission barrier model '{model}'. Available: {list(fission.BARRIER_MODELS.keys())}")
 
@@ -1439,7 +1453,6 @@ def get_fission_barriers(nuclei: list, model: str = 'empirical', skip_missing: b
             f"Fission barrier model '{model}' database not loaded (data file missing)"
         )
 
-    nuclide_list = _normalize_nuclei_list(nuclei)
     result = {}
 
     for n in nuclide_list:

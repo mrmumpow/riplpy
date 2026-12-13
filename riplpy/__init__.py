@@ -1145,9 +1145,9 @@ def get_masses(nuclei: list, model: str = 'ame20', skip_missing: bool = False) -
         Dictionary mapping Nuclide -> mass excess (MeV)
 
     Examples:
-        >>> nuclei = [Nuclide(82, 208), Nuclide(82, 206), (82, 204)]
+        >>> nuclei = [Nuclide(Z=82, A=208), 'Pb-206', (82, 204)]
         >>> masses = riplpy.get_masses(nuclei, model='ame20')
-        >>> masses[Nuclide(82, 208)]
+        >>> masses[Nuclide(Z=82, A=208)]
         -21.749
 
         >>> # Using tuples for convenience
@@ -1206,7 +1206,7 @@ def get_mass_entries(nuclei: list, model: str = 'ame20', skip_missing: bool = Fa
     Examples:
         >>> nuclei = [(82, 208), (82, 206), (82, 204)]
         >>> entries = riplpy.get_mass_entries(nuclei)
-        >>> entries[Nuclide(82, 208)].Mexp
+        >>> entries[Nuclide(Z=82, A=208)].Mexp
         -21.749
 
     Raises:

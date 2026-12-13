@@ -105,6 +105,7 @@ for name, db, field in models:
 ### Calculate Separation Energies
 
 ```python
+import riplpy
 import riplpy.masses as masses
 from riplpy import Nuclide
 
@@ -147,6 +148,7 @@ for A in range(204, 210):
 ### Calculate Q-values
 
 ```python
+import riplpy
 import riplpy.masses as masses
 from riplpy import Nuclide
 
@@ -179,6 +181,7 @@ print(f"Q-value for 12C(p,gamma)13N: {Q:.3f} MeV")
 ### Filter by Properties
 
 ```python
+import riplpy
 import riplpy.masses as masses
 
 masses.load(riplpy.get_path())
@@ -199,6 +202,7 @@ print(f"Found {len(precise.data)} nuclei with uncertainty < 10 keV")
 ### Natural Abundances
 
 ```python
+import riplpy
 import riplpy.masses as masses
 from riplpy import Nuclide
 
@@ -218,6 +222,7 @@ for A in [204, 206, 207, 208]:
 ### Ground State Deformations
 
 ```python
+import riplpy
 import riplpy.masses as masses
 from riplpy import Nuclide
 

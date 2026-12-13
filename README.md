@@ -519,7 +519,7 @@ layout, even under a new filename. Pass `format='ripl3'` or
 `format='ripl4'` to request a conversion.
 
 For ML/AI feature engineering, `to_dataframe` and `to_numpy` are the two
-primary forms — a labelled table or a raw array:
+primary forms — a labeled table or a raw array:
 
 ```python
 import numpy as np

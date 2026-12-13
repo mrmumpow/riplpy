@@ -19,9 +19,13 @@ The RIPL-4 GitHub release ships:
   experimental (`In=1`) and global systematics (`In=0`) values
   (`experiment_systematics_slo`, `experiment_systematics_smlo`).
 - **Microscopic strength functions** - per-Z D1M+QRPA E1/M1 tables, per-nucleus
-  SMLO E1 photoabsorption tables, per-Z SMLO M1 and TLO E1 tables, and the
-  experimental PSFDatabase-v2024.1. These are "heavy" (thousands of files) and
-  are loaded on demand (see [Heavy per-nucleus tables](#heavy-per-nucleus-tables)).
+  SMLO E1 photoabsorption tables, and per-Z SMLO M1 tables. These are "heavy"
+  (thousands of files) and are loaded on demand (see
+  [Heavy per-nucleus tables](#heavy-per-nucleus-tables)).
+
+RIPLpy also reads the per-Z TLO E1 tables and the experimental
+PSFDatabase-v2024.1. The RIPL-4 GitHub release does not contain them. Without
+those files their loaders log a warning and return an empty database.
 
 RIPL-3 legacy products (`theory_gdr`, MLO-only fits) are still exposed for
 backwards compatibility but are **not** part of the GitHub release; see
@@ -66,8 +70,8 @@ the RIPL-3 MLO table is exposed through the current SMLO API name.
 | D1M+QRPA (heavy) | `gsf_d1m` | Per-Z D1M+QRPA E1/M1 PSF tables; `None` unless `include_heavy=True` | RIPL-4 (heavy) |
 | SMLO E1 (heavy) | `smlo_e1` | Per-nucleus SMLO E1 photoabsorption; `None` unless `include_heavy=True` | RIPL-4 (heavy) |
 | SMLO M1 (heavy) | `smlo_m1` | Per-Z SMLO M1 strength; `None` unless `include_heavy=True` | RIPL-4 (heavy) |
-| TLO (heavy) | `tlo` | Per-Z TLO E1 strength; `None` unless `include_heavy=True` | RIPL-4 (heavy) |
-| PSF (heavy) | `psf` | Experimental PSFDatabase-v2024.1; `None` unless `include_heavy=True` | RIPL-4 (heavy) |
+| TLO (heavy) | `tlo` | Per-Z TLO E1 strength; `None` unless `include_heavy=True` | Separate download |
+| PSF (heavy) | `psf` | Experimental PSFDatabase-v2024.1; `None` unless `include_heavy=True` | Separate download |
 
 `gamma.load(directory, include_heavy=False)` is the default. The five "heavy"
 databases above are `None` after a normal load; access them via their direct
@@ -245,13 +249,25 @@ print(f"O-16 SMLO E1: Er1 = {o16_e1.get('Er1')} MeV, Wr1 = {o16_e1.get('Wr1')} "
 # Per-Z SMLO M1 strength table
 fe_m1 = gamma.smlo_m1.load_element(Z=26, directory=d)
 print(f"SMLO M1 nuclei for Z=26: {len(fe_m1)}")
+```
+
+The next example needs the TLO and PSF files, which are not in the RIPL-4
+GitHub release:
+
+```python
+import riplpy
+import riplpy.gamma as gamma
+from riplpy import Nuclide
+
+d = riplpy.get_path()
 
 # Per-Z TLO E1 strength table (deformation beta/gamma + EFF/INTER mode flag)
 se = gamma.tlo.load_element(Z=34, directory=d)
 se64 = Nuclide(Z=34, A=64)
-tp = se.get(se64)
-print(f"Se-64 TLO: beta = {tp['beta']}, gamma = {tp['gamma']}, "
-      f"mode = {tp['mode']}, {len(tp['U'])} energy points")
+if se64 in se.data:
+    tp = se.get(se64)
+    print(f"Se-64 TLO: beta = {tp['beta']}, gamma = {tp['gamma']}, "
+          f"mode = {tp['mode']}, {len(tp['U'])} energy points")
 
 # Experimental PSF database, one category at a time
 psf = gamma.psf.load_category('photonuclear', directory=d)
@@ -288,7 +304,7 @@ in the RIPL-4 GitHub release. On the GitHub layout they load as empty databases
   this database has `len(gamma.db.theory_gdr) == 0`. Its entries (when the
   legacy file is present) expose `E1`, `W1`, `E2`, `W2`, and `eta`.
 - **`gamma.db.experiment_mlo`** - RIPL-3 distributed MLO-only fits. RIPL-4
-  dropped them in favour of SMLO, so `experiment_mlo` is now a backwards-compat
+  dropped them in favor of SMLO, so `experiment_mlo` is now a backwards-compat
   **alias of `experiment_smlo`** (`gamma.db.experiment_mlo is
   gamma.db.experiment_smlo`).
 - **`experiment_slo_errors` / `experiment_smlo_errors`** - the RIPL-3 SLO and
@@ -401,15 +417,15 @@ import riplpy
 
 riplpy.load()
 
-# NOTE: riplpy.get_gdr() / get_gdrs() use the RIPL-3 LEGACY theory_gdr table,
-# which is EMPTY on the GitHub release (no gdr-parameters-theor.dat). On the
-# GitHub layout these lookups raise / skip. Prefer the RIPL-4 databases:
-import riplpy.gamma as gamma
-from riplpy import Nuclide
+# model='auto' uses the RIPL-4 SMLO compilation, or the theoretical table when
+# a RIPL-3 tree is loaded.
+gdr = riplpy.get_gdr(82, 208)
+print(f"Pb-208 (SMLO): E1 = {gdr.E1} MeV, W1 = {gdr.W1} MeV")
 
-pb208 = Nuclide(Z=82, A=208)
-e = gamma.db.experiment_slo.get(pb208)
-print(f"Pb-208 (SLO): Er1 = {e.Er1} MeV, Wr1 = {e.Wr1} MeV")
+# Name a model to choose the table yourself.
+fit = riplpy.get_gdr(82, 208, model='exp_slo')
+print(f"Pb-208 (SLO): Er1 = {fit.Er1} MeV, Wr1 = {fit.Wr1} MeV")
+gdrs = riplpy.get_gdrs([(82, 208), (50, 120)], model='smlo', skip_missing=True)
 ```
 
 ## Physical Background

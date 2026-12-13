@@ -9,7 +9,7 @@ which replaces it with the per-nucleus D1M+QRPA predictions under
 empty database with a warning when this legacy file is absent.
 
 Predictions of the Giant Dipole Resonance (GDR) energies and widths for about 6000 nuclei with 14<=Z<=110 lying between the proton and the neutron driplines.
-The GDR is represented in the Goldhaber-Teller model [1] where the neutron and proton densities perform an out-of-phase vibration around their centre of mass. 
+The GDR is represented in the Goldhaber-Teller model [1] where the neutron and proton densities perform an out-of-phase vibration around their center of mass. 
 The dynamics of the oscillation is assumed to be dominated by the np-interaction [2]. 
 The present table gives the GDR energies predicted by [2] with a renormalized np-interaction of strength derived from a least-square fit to the experimental GDR energies [3]. 
 The nucleon density distribution and ground-state deformation are taken from the Extended Thomas-Fermi plus Strutinsky Integral (ETFSI) compilation [4,5]. 

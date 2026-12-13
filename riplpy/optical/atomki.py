@@ -50,7 +50,7 @@ class AtomkiAlphaPotential:
         r_rms: Root-mean-square matter radius in fm.
         lambda_: Normalisation constant (lambda) parsed from line 2.
         JR: Reference volume integral JR in MeV*fm^3.
-        norm: The single floating-point normalisation on line 3.
+        norm: The single floating-point normalization on line 3.
         r: Radial mesh in fm.
         U_real: First potential column (real central potential, MeV).
         U_aux1: Second potential column, or an empty list for a two-column file.

@@ -152,9 +152,9 @@ entry = densities.db.bsk14_comb.get(fe56)
 # Access the positive-parity table
 pp = entry.positive_parity
 print("Fe-56 BSk14-comb level density (positive parity, first few values):")
-print(f"{'U (MeV)':>10} {'rho_tot':>12} {'T (MeV)':>10}")
+print(f"{'U (MeV)':>10} {'rho_obs':>12} {'T (MeV)':>10}")
 for i in range(min(10, len(pp.U))):
-    print(f"{pp.U[i]:10.2f} {pp.rho_tot[i]:12.2e} {pp.T[i]:10.3f}")
+    print(f"{pp.U[i]:10.2f} {pp.rho_obs[i]:12.2e} {pp.T[i]:10.3f}")
 
 # Level density (both parities) at the grid point nearest to 5 MeV
 rho_5 = entry.get_total_density(5.0)
@@ -176,7 +176,7 @@ print(f"BSk14-comb iron isotopes loaded: {len(db.data)}")
 fe56 = Nuclide(Z=26, A=56)
 entry = db.get(fe56)
 data = entry.positive_parity.get_density_at_energy(8.0)
-print(f"Fe-56 near U = 8 MeV: U={data['U']:.2f} MeV, rho_tot={data['rho_tot']:.3e}")
+print(f"Fe-56 near U = 8 MeV: U={data['U']:.2f} MeV, rho_obs={data['rho_obs']:.3e}")
 ```
 
 ### Shell Corrections (Myers-Swiatecki)

@@ -116,7 +116,7 @@ for iref, pot in list(rr_pots.data.items())[:1]:
     print(f"  Number of isotopes: {pot.n_isotopes}")
     for iso in pot.isotopes[:2]:
         print(f"  Isotope Z={iso.Z}, A={iso.A}:")
-        print(f"    Beta-2: {iso.beta2:.3f}")
+        print(f"    Deformations (beta2, beta4, ...): {iso.deformations}")
         print(f"    Levels: {len(iso.levels)}")
 ```
 

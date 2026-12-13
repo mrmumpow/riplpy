@@ -5,7 +5,7 @@ Per-Z files under ``gamma/smlo_M1/`` (e.g. ``z026_m1``). Each file packs many
 nuclei with the same column layout as the D1M+QRPA tables, so we reuse the
 multi-nucleus reader from :mod:`riplpy.gamma.d1m`.
 
-Each per-nucleus block uses two strength columns labelled ``T=0`` and ``T>0``
+Each per-nucleus block uses two strength columns labeled ``T=0`` and ``T>0``
 (cold versus finite-temperature limit), so ``fE1`` (alias of ``fM1``) is just
 the ``T=0`` column.
 

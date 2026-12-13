@@ -221,7 +221,7 @@ def resolve_directory(directory: str = None) -> str:
     An existing ``directory`` is returned unchanged. When it is None, the
     configured RIPL path is used (set_path(), RIPL_LOCATION env var,
     ~/.riplpyrc, or an auto-detected location). This gives every section
-    ``load()`` the same fallback behaviour as ``riplpy.load()``.
+    ``load()`` the same fallback behavior as ``riplpy.load()``.
 
     Args:
         directory: Explicit path, or None to use the configured path.

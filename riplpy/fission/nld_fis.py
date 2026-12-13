@@ -71,7 +71,7 @@ __all__ = (
 # Config key for the parent directory (subdirs Max1/Max2/Max3/Min1/Min2)
 CONFIG_KEY = 'fission_nld_bskg3_dir'
 
-# Recognised saddle/well sub-directories
+# Recognized saddle/well sub-directories
 SADDLES = ('Max1', 'Max2', 'Max3', 'Min1', 'Min2')
 
 # Banner middle line:
@@ -97,7 +97,7 @@ def parse_header(line: str) -> tuple | None:
     """Parse a banner middle line.
 
     Returns ``(Z, A, parity, b2, b30, b40, Icr)`` where parity is +1/-1,
-    or ``None`` if the line is not a recognisable banner.
+    or ``None`` if the line is not a recognizable banner.
     """
     m = _HEADER_RE.search(line)
     if not m:
@@ -137,6 +137,7 @@ def read_ascii_file(fpath: str, label: str) -> dict:
     cur_meta = None
     cur_data = None
     in_data = False
+    unreadable = 0
 
     def _flush():
         if cur_n is None or cur_data is None:
@@ -199,25 +200,21 @@ def read_ascii_file(fpath: str, label: str) -> dict:
             # Column-header line.
             if 'U[MeV]' in stripped or 'RHOTOT' in stripped:
                 in_data = True
+                spins = len(_re.findall(r'\bJ=', stripped))
                 continue
 
             if in_data and cur_data is not None:
-                tokens = stripped.split()
-                if len(tokens) < 5:
+                values = _db.read_density_row(stripped, spins)
+                if values is None:
+                    unreadable += 1
                     continue
-                try:
-                    cur_data['U'].append(float(tokens[0]))
-                    cur_data['T'].append(float(tokens[1]))
-                    cur_data['NCUMUL'].append(float(tokens[2]))
-                    cur_data['RHOOBS'].append(float(tokens[3]))
-                    cur_data['RHOTOT'].append(float(tokens[4]))
-                    cur_data['rho_J'].append([float(v) for v in tokens[5:]])
-                except (ValueError, IndexError):
-                    _logger.debug(f"Skipping malformed line: {stripped}")
-                    continue
+                for name, value in zip(('U', 'T', 'NCUMUL', 'RHOOBS', 'RHOTOT'), values):
+                    cur_data[name].append(value)
+                cur_data['rho_J'].append(values[5:])
 
-    # Finalise the last block.
+    # Finalize the last block.
     _flush()
+    _db.warn_unreadable_rows(fpath, unreadable)
 
     return d
 

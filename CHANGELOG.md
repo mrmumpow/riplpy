@@ -99,6 +99,11 @@ Regenerate exports that used any of these tables.
 - **BSkG3 fission barriers.** The energy and deformations of a barrier or isomer
   that the table does not give are `None`. They were 0.0: 847 of 2449 nuclides
   have no outer barrier and 1863 have no second one.
+- **Damaged level-density tables.** A row with an unreadable value is left out
+  whole and reported in a warning. Part of it was kept, which paired the later
+  densities with the wrong energies.
+- `get_total_density()` raises a `ValueError` for a parity other than 1, -1 or
+  `None`. It returned 0.0.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
   and completeness limits, so each still refers to the same level.
 

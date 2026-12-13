@@ -93,6 +93,7 @@ def read_ascii_file(fpath: str) -> dict:
 
     current_nuclide = None
     current_parity = None
+    unreadable = 0
     current_data = None
     in_data_section = False
 
@@ -143,21 +144,13 @@ def read_ascii_file(fpath: str) -> dict:
 
             # Parse data lines
             if in_data_section and current_data is not None:
-                try:
-                    values = line.split()
-                    if len(values) >= 5:
-                        current_data['U'].append(float(values[0]))
-                        current_data['T'].append(float(values[1]))
-                        current_data['Ncumul'].append(float(values[2]))
-                        current_data['rho_obs'].append(float(values[3]))
-                        current_data['rho_tot'].append(float(values[4]))
-
-                        # Spin-dependent densities (remaining columns)
-                        spin_densities = [float(v) for v in values[5:]]
-                        current_data['rho_J'].append(spin_densities)
-                except (ValueError, IndexError) as e:
-                    _logger.debug(f"Skipping malformed line: {line.strip()}")
+                values = _db.read_density_row(line, len(current_data['spin_labels']))
+                if values is None:
+                    unreadable += 1
                     continue
+                for name, value in zip(('U', 'T', 'Ncumul', 'rho_obs', 'rho_tot'), values):
+                    current_data[name].append(value)
+                current_data['rho_J'].append(values[5:])
 
             # Check if we've reached the end of a parity block
             # This happens when we encounter a new header or end of file
@@ -173,6 +166,7 @@ def read_ascii_file(fpath: str) -> dict:
             d[current_nuclide]['positive_parity'] = current_data
         else:
             d[current_nuclide]['negative_parity'] = current_data
+    _db.warn_unreadable_rows(fpath, unreadable)
 
     return d
 
@@ -293,8 +287,11 @@ class Entry(_db.NuclideDatabaseEntry):
             Level density summed over spins, in MeV^-1
 
         Raises:
-            ValueError: If the energy lies outside the tabulated range.
+            ValueError: If the energy lies outside the tabulated range, or
+                the parity is not one of the values above.
         """
+        if parity not in (None, 1, -1):
+            raise ValueError(f'Use parity=1, parity=-1, or None for the sum of both, not {parity!r}.')
         result = 0.0
 
         if parity is None or parity == 1:

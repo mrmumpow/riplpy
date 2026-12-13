@@ -13,6 +13,7 @@ import csv as _csv
 
 # JSON
 import json as _json
+import warnings as _warnings
 
 # Dataclasses
 from dataclasses import dataclass as _dataclass, fields as _fields, is_dataclass as _is_dataclass
@@ -25,6 +26,25 @@ from riplpy.collections import NucleusBase
 from riplpy.exceptions import NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError
 
 __all__ = ('DatabaseEntry', 'NuclideDatabaseEntry', 'PacketEntry', 'Database', 'NuclideDatabase', 'ElementDatabase', '_DbAccessor', 'load')
+
+
+def read_density_row(line: str, spins: int) -> list[float] | None:
+    """Read one energy of a level-density table, or return None if any value is unreadable.
+
+    A row holds U, T, NCUMUL, RHOOBS and RHOTOT and then one density per spin.
+    """
+    try:
+        values = [float(token) for token in line.split()]
+    except ValueError:
+        return None
+    return values if len(values) == 5 + spins else None
+
+
+def warn_unreadable_rows(fpath: str, count: int) -> None:
+    """Warn that ``count`` rows of a data file were left out."""
+    if count:
+        _warnings.warn(f"{count} row{'s' if count > 1 else ''} of {fpath} could not be read and "
+                       "are left out. Compare the file with the RIPL original.", UserWarning, stacklevel=2)
 
 
 def write_fortran_record(writer, values) -> str:

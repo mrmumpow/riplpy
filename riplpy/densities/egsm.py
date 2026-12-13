@@ -66,7 +66,7 @@ LEGACY_FILE_HEADER = (
     "#                [MeV]    [keV]         [keV]         [MeV]         [1/MeV] [1/MeV] [1/MeV]\n"
 )
 # The RIPL-4 github release reformatted this file (added Def, Dcalc, a_sys
-# columns). We use whitespace-tokenised parsing so we remain tolerant of small
+# columns). We use whitespace-tokenized parsing so we remain tolerant of small
 # layout tweaks; ``fortranformat`` is kept imported only for symmetry with
 # other section readers.
 FORTRAN_FORMAT = None

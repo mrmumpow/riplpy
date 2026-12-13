@@ -9,6 +9,7 @@ import pytest
 from pathlib import Path
 
 import riplpy.densities as densities
+import riplpy.fission as fission
 from riplpy import RiplLibrary
 from riplpy.collections import Nuclide
 from riplpy.exceptions import RiplFileNotFoundError
@@ -46,12 +47,40 @@ def test_combinatorial_density_uses_level_counts(tmp_path, model):
     assert entry.get_total_density(8.0, parity=1) == 921
     assert entry.get_total_density(8.0, parity=-1) == 1730
     assert entry.negative_parity.rho_tot == [16800]
+    for unknown in (0, '+', 2):
+        with pytest.raises(ValueError, match='parity'):
+            entry.get_total_density(8.0, parity=unknown)
 
     library = RiplLibrary.open(tmp_path, version='ripl4')
     dataset = library.dataset(f'densities.{model}')
     fields = dataset.describe()['fields']['positive_parity']['fields']
     assert fields['rho_obs']['description'] == 'Total level density [MeV^-1]'
     assert fields['rho_tot']['description'] == 'Total state density [MeV^-1]'
+
+
+_DENSITY_ROWS = (
+    ' U[MeV] T[MeV] NCUMUL  RHOOBS   RHOTOT   J=00     J=01\n'
+    '  0.25  0.50  1.0E+00 1.0E+00 2.0E+00 3.0E+00 4.0E+00\n'
+    '  0.50  0.50  1.0E+00 ******* 2.0E+00 3.0E+00 4.0E+00\n'
+    '  0.75  0.50  1.0E+00 5.0E+00 6.0E+00 7.0E+00 8.0E+00\n'
+    '  1.00  0.50  1.0E+00 5.0E+00 6.0E+00 7.0E+00\n')
+
+
+@pytest.mark.parametrize('read', [
+    lambda path: densities.hfb.read_ascii_file(path),
+    lambda path: fission.nld_fis.read_ascii_file(path, 'Max1'),
+], ids=['densities', 'fission'])
+def test_rows_with_an_unreadable_value_are_dropped_whole(tmp_path, read):
+    """Half of such a row was kept, which shifted the later densities by one energy."""
+    path = tmp_path / 'z090.tab'
+    path.write_text('*  Z= 90 A=230: Positive-Parity Spin-dependent Level Density '
+                    'b2 = 0.66 b2 = 0.66 b30= 0.05 b40= 0.41 Icr= 25.48 *\n' + _DENSITY_ROWS)
+    with pytest.warns(UserWarning, match=r'2 rows of .*z090\.tab'):
+        block = read(str(path))[Nuclide(Z=90, A=230)]['positive_parity']
+    columns = {name.lower().replace('_', ''): values for name, values in block.items() if isinstance(values, list)}
+    assert columns['u'] == [0.25, 0.75]
+    assert columns['rhoobs'] == [1.0, 5.0] and columns['rhotot'] == [2.0, 6.0]
+    assert columns['rhoj'] == [[3.0, 4.0], [7.0, 8.0]]
 
 
 def _bsfg_available(ripl_path):

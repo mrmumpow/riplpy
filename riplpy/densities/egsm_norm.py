@@ -60,11 +60,11 @@ def read_ascii_file(fpath: str) -> dict:
     # Read data from file
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
         for line in fp:
-            # Normalise line endings (handle CRLF) and skip blanks / comments
+            # Normalize line endings (handle CRLF) and skip blanks / comments
             stripped = line.strip()
             if not stripped or stripped.startswith('#'):
                 continue
-            # Whitespace tokenisation is more robust than the historical
+            # Whitespace tokenization is more robust than the historical
             # fixed-width fortran format (the github release has CRLF endings).
             tokens = stripped.split()
             if len(tokens) < 2:

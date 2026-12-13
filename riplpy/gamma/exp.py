@@ -600,6 +600,7 @@ class SLO_Database(_db.NuclideDatabase):
         Raises:
             NucleusNotFoundError: If ``n`` has no fit in this database.
         """
+        n = self._key(n)
         if n not in self.fits:
             raise _NucleusNotFoundError(f"Nuclide {n!r} not found in database.")
         return list(self.fits[n])

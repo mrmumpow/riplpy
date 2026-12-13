@@ -20,7 +20,7 @@ import warnings as _warnings
 # Mapping and lock for tables read one element at a time
 from collections.abc import MutableMapping as _MutableMapping
 from contextlib import contextmanager as _contextmanager
-from numbers import Real as _Real
+from numbers import Integral as _Integral, Real as _Real
 from threading import RLock as _RLock
 
 # Dataclasses
@@ -30,7 +30,7 @@ from dataclasses import dataclass as _dataclass, fields as _fields, is_dataclass
 from typing import ClassVar as _ClassVar
 
 # RIPLpy
-from riplpy.collections import Element, NucleusBase
+from riplpy.collections import Element, NucleusBase, Nuclide as _Nuclide
 from riplpy.exceptions import NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError
 
 __all__ = ('DatabaseEntry', 'NuclideDatabaseEntry', 'PacketEntry', 'Database', 'NuclideDatabase', 'ElementDatabase', '_DbAccessor', 'load')
@@ -898,11 +898,21 @@ class Database:
             )
         writer(fpath, self.data)
 
+    @classmethod
+    def _key(cls, key: object) -> object:
+        """Return the key of this table for a nuclide given by name, pair or number."""
+        by_nuclide = issubclass(cls, NuclideDatabase) or (
+            isinstance(cls.entry, type) and issubclass(cls.entry, NuclideDatabaseEntry))
+        if by_nuclide and isinstance(key, (str, tuple, list, dict, _Integral)):
+            return _Nuclide.parse(key)
+        return key
+
     def get(self, key: object) -> object:
         """Return the entry from the database given the key.
 
         Args:
-            key (object): The key to retrieve the entry.
+            key (object): The key to retrieve the entry. A table of nuclides also takes
+                a name such as 'Pb-208' or a (Z, A) pair.
 
         Returns:
             object: The entry from the database.
@@ -911,7 +921,9 @@ class Database:
             NucleusNotFoundError: If a nuclide is not found.
             ElementNotFoundError: If the key is not found in an ElementDatabase.
             KeyError: If the key is not found in a generic Database.
+            ValueError: If a name or pair does not describe a nuclide.
         """
+        key = self._key(key)
         try:
             return self.data[key]
         except KeyError:
@@ -931,6 +943,7 @@ class Database:
 
         In a table with several fits per key the value replaces the primary fit.
         """
+        key = self._key(key)
         if hasattr(self, 'fits'):
             fits, primary = self.fits.get(key, []), self.data.get(key)
             if any(fit is primary for fit in fits):
@@ -945,6 +958,7 @@ class Database:
 
     def remove(self, key: object) -> None:
         """Remove an existing entry in the database by providing a key (typically a nucleus-like) object. """
+        key = self._key(key)
         self.data.pop(key)
         getattr(self, 'fits', {}).pop(key, None)
 
@@ -1597,7 +1611,7 @@ class Database:
 
     def __contains__(self, key) -> bool:
         """Check if a key exists in the database."""
-        return key in self.data
+        return self._key(key) in self.data
 
     def contains(self, key) -> bool:
         """Check if a key exists in the database.
@@ -1617,7 +1631,7 @@ class Database:
             >>> n in db  # Equivalent using `in` operator
             True
         """
-        return key in self.data
+        return key in self
 
     def __iter__(self, ) -> iter:
         """Return the list of keys for the data property as an iterable. """

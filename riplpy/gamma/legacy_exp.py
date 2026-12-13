@@ -128,6 +128,7 @@ class Database(_db.NuclideDatabase):
 
     def get_fits(self, n) -> list:
         """Return all fits for ``n`` in file order."""
+        n = self._key(n)
         if n not in self.fits:
             from riplpy.exceptions import NucleusNotFoundError
             raise NucleusNotFoundError(f'Nuclide {n!r} not found in database.')

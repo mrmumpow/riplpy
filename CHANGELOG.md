@@ -79,7 +79,9 @@ Regenerate exports that used any of these tables.
 - **Home folder.** `~` is expanded in `RIPL_LOCATION` and in `~/.riplpyrc`.
 - **Selectors.** NumPy integers work in every selector. `in_ripl()`, `in_sections()` and
   `in_dbs()` take names and pairs such as `'Pb-208'` and `(82, 208)`, which returned
-  `False` before. `Element(Z=26.9)` and filters that can match nothing, such as
+  `False` before. So do `get()`, `set()`, `remove()`, `get_fits()` and `in` on a loaded
+  table, where `get('Pb-208')` said that the nuclide was not in the database.
+  `Element(Z=26.9)` and filters that can match nothing, such as
   `filter(Z='82')`, raise an error.
 - **Optical references.** With the older optical files of RIPL-4, whose reference numbers
   lead to other papers, the pages of `RiplLibrary`, the command line and the agent tools

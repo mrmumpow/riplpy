@@ -23,6 +23,7 @@ from typing import ClassVar as _ClassVar
 
 # Functools
 from functools import partial as _partial
+from numbers import Integral as _Integral
 
 # Fortran format
 import fortranformat as _ff
@@ -138,6 +139,13 @@ class Database(_db.NuclideDatabase):
     reader: object = read_ascii_file
     entry : object = Entry
     writer: object = write_ascii_file
+
+    @classmethod
+    def _key(cls, key: object) -> object:
+        """Return the element for a name, symbol or number."""
+        if isinstance(key, str):
+            return _c.Element(sym=key)
+        return _c.Element(Z=key) if isinstance(key, _Integral) else key
 
 
 # Create the local 'load' function with config, database object, and file_path_key pre-filled

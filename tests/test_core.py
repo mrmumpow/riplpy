@@ -272,6 +272,37 @@ class TestInputForms:
         with pytest.raises(ValueError):
             riplpy.in_ripl(None)
 
+    @pytest.mark.parametrize('selector', ['Pb-208', '208Pb', (82, 208), 82208, {'Z': 82, 'N': 126}])
+    def test_a_table_accepts_the_selectors_of_the_getters(self, selector):
+        from riplpy.fission import bskg3
+        from riplpy.masses import ame20
+        from riplpy.resonances import swave
+        lead = Nuclide(Z=82, A=208)
+        for module in (ame20, bskg3, swave):
+            db = module.Database()
+            db.set(selector, entry := module.Entry(n=lead))
+            assert list(db.data) == [lead]
+            assert db.get(selector) is db.get(lead) is entry
+            assert selector in db and db.contains(selector)
+            assert 'Pb-206' not in db
+            with pytest.raises(riplpy.exceptions.NucleusNotFoundError):
+                db.get('Pb-206')
+            if hasattr(db, 'fits'):
+                assert db.get_fits(selector) == [entry]
+            db.remove(selector)
+            assert not db.data
+            with pytest.raises(ValueError):
+                db.get('lead')
+
+    @pytest.mark.parametrize('selector', ['Fe', 'iron', 26])
+    def test_the_table_by_element_accepts_names_and_numbers(self, selector):
+        from riplpy.densities import egsm_norm
+        db = egsm_norm.Database()
+        iron = riplpy.Element(Z=26)
+        db.data[iron] = entry = object()
+        assert db.get(selector) is entry and selector in db
+        assert 'Co' not in db
+
     def test_filter_rejects_values_that_can_match_nothing(self):
         from riplpy.masses import ame20
         lead = Nuclide(Z=82, A=208)

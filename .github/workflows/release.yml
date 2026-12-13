@@ -1,8 +1,12 @@
 name: release
 
-# Publishes to PyPI when a GitHub Release is published. The full test gate
-# runs first: nothing reaches PyPI on a red suite. A PyPI version can never
-# be re-uploaded, so every check here is deliberately fail-closed.
+# Publishes to PyPI when a final GitHub Release is published. The full test
+# gate runs first: nothing reaches PyPI on a red suite. A PyPI version can
+# never be re-uploaded, so every check here is deliberately fail-closed.
+#
+# Release candidates stay on TestPyPI. Start this workflow by hand on the
+# candidate commit to upload it there. Publishing a GitHub release marked as a
+# pre-release runs the tests and the build, and uploads nothing.
 on:
   release:
     types: [published]
@@ -53,6 +57,15 @@ jobs:
             exit 1
           fi
 
+      - name: Refuse a candidate version in a final release
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          if ! [[ "$tag" =~ ^[0-9]+(\.[0-9]+)*(\.post[0-9]+)?$ ]]; then
+            echo "::error::'$tag' is not a final version; mark the GitHub release as a pre-release"
+            exit 1
+          fi
+
       - name: Smoke test the installed wheel and agent assets
         run: |
           python -m venv /tmp/smoke
@@ -85,7 +98,9 @@ jobs:
 
   pypi:
     needs: build
-    if: github.event_name == 'release' && github.event.action == 'published'
+    if: >-
+      github.event_name == 'release' && github.event.action == 'published'
+      && !github.event.release.prerelease
     runs-on: ubuntu-latest
     environment: pypi        # add a required reviewer here for a manual gate
     permissions:
@@ -113,7 +128,7 @@ jobs:
   # additionally expose every private repository the account can reach.
   sync-ripl4:
     needs: pypi
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
       - name: Check out riplpy at the released tag

@@ -1,8 +1,9 @@
 name: tests
 
-# Runs the full suite against the real RIPL-4 database. The suite is slow
-# (14-20 min, disk-bound on a 4.5 GB data tree), so the full interpreter
-# matrix is reserved for pull requests into main; pushes to dev get a single
+# Runs the full suite against the real RIPL-4 database. The suite took
+# 14-20 min here before the element files were read on request, and takes
+# 1.5 min on a laptop now. The download of the data remains, so the full
+# interpreter matrix is reserved for pull requests into main; pushes to dev get a single
 # version for fast feedback.
 on:
   push:
@@ -29,7 +30,7 @@ env:
   # RIPL tree: BSFG/CT/HFB density files, gdr-parameters-theor.dat, legacy HFB
   # barriers, frdm95/hfb14 masses, shellmengoninakajima.dat, and the TLO and
   # PSFDatabase tables, which RIPL-4 does not publish at all.
-  # Verified 2026-12 against a pristine RIPL-4 checkout: 770 passed,
+  # Verified 2026-12 against a pristine RIPL-4 checkout: 847 passed,
   # 24 skipped, 0 failed. A reorganized tree with TLO/PSF data present skips
   # 22 instead, which the gate reports as a notice rather than a failure.
   SKIP_BASELINE: "24"
@@ -37,7 +38,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45   # observed 14:18-19:54; generous so a slow runner is not a false red
+    timeout-minutes: 45   # observed 14:18-19:54 before the faster loading; generous so a slow runner is not a false red
 
     strategy:
       fail-fast: false
@@ -47,7 +48,7 @@ jobs:
         # reusable workflow github.event_name is the CALLER's event, so a
         # release reads as 'release' and would otherwise collapse to one
         # version on the run that matters most.
-        python-version: ${{ fromJSON((github.event_name == 'pull_request' || inputs.full-matrix) && '["3.10","3.11","3.12","3.13"]' || '["3.12"]') }}
+        python-version: ${{ fromJSON((github.event_name == 'pull_request' || inputs.full-matrix) && '["3.10","3.11","3.12","3.13","3.14"]' || '["3.12"]') }}
 
     steps:
       - name: Check out riplpy

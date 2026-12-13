@@ -55,7 +55,13 @@ _legacy/absent in this release_
 
 ### hfb  (0 entries, key=Nuclide, entry=None)
 
-_(no field metadata)_
+_no data in this release_
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `n` |  | Nucleus whose level density is tabulated |
+| `positive_parity` |  | Level density data for positive parity states |
+| `negative_parity` |  | Level density data for negative parity states |
 
 ### qrpabe  (2706 entries, key=Nuclide, entry=Entry)
 
@@ -137,6 +143,12 @@ _legacy/absent in this release_
 | `dVb` | float | Uncertainty on Vb [MeV] |
 | `hwb` | float | Outer barrier curvature [MeV] |
 | `dwb` | float | Uncertainty on hwb [MeV] |
+| `Deltaf` | float | RIPL-3 pairing correlation at the fission saddle [MeV] |
+| `Vc` | float | Third-hump barrier height [MeV] (RIPL-3 extended table) |
+| `dVc` | float | Third-hump barrier-height uncertainty [MeV] |
+| `hwc` | float | Third-hump curvature [MeV] |
+| `dwc` | float | Third-hump curvature uncertainty [MeV] |
+| `three_humped` | bool | Whether the RIPL-3 record is marked as three-humped |
 
 ### empirical_barriers_new  (77 entries, key=Nuclide, entry=Entry)
 
@@ -154,10 +166,32 @@ _legacy/absent in this release_
 | `dVb` | float | Uncertainty on Vb [MeV] |
 | `hwb` | float | Outer barrier curvature [MeV] |
 | `dwb` | float | Uncertainty on hwb [MeV] |
+| `Deltaf` | float | RIPL-3 pairing correlation at the fission saddle [MeV] |
+| `Vc` | float | Third-hump barrier height [MeV] (RIPL-3 extended table) |
+| `dVc` | float | Third-hump barrier-height uncertainty [MeV] |
+| `hwc` | float | Third-hump curvature [MeV] |
+| `dwc` | float | Third-hump curvature uncertainty [MeV] |
+| `three_humped` | bool | Whether the RIPL-3 record is marked as three-humped |
 
 ### hfb_barriers  (0 entries, key=Nuclide, entry=None)
 
-_(no field metadata)_
+_no data in this release_
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `n` |  | Fissioning nucleus |
+| `Bin` |  | Inner barrier height [MeV] |
+| `hwin` |  | Inner barrier curvature [MeV] |
+| `alphain` |  | Inner barrier asymmetry [MeV^-1/2] |
+| `deltain` |  | Inner barrier pairing correction [MeV] |
+| `Bout` |  | First outer barrier height [MeV] |
+| `hwout` |  | First outer barrier curvature [MeV] |
+| `alphaout` |  | First outer barrier asymmetry [MeV^-1/2] |
+| `deltaout` |  | First outer barrier pairing correction [MeV] |
+| `Bout2` |  | Second outer barrier height [MeV] |
+| `hwout2` |  | Second outer barrier curvature [MeV] |
+| `alphaout2` |  | Second outer barrier asymmetry [MeV^-1/2] |
+| `deltaout2` |  | Second outer barrier pairing correction [MeV] |
 
 ### hfbpath_bskg3
 _legacy/absent in this release_
@@ -178,6 +212,9 @@ _legacy/absent in this release_
 | `dE` | list | Energy above ground state E-Egs [MeV] |
 | `MI` | list | Collective inertia MI_ATD [hbar^2/MeV] (wrt line number) |
 | `idx` | list | Index flag: -1 ground state, 1 barrier, 2 well |
+
+### hfbpath_hfb2007
+_legacy/absent in this release_
 
 ### nld_fis  (2467 entries, key=Nuclide, entry=Entry)
 
@@ -212,7 +249,7 @@ _legacy/absent in this release_
 
 ## gamma
 
-### experiment_mlo  (157 entries, key=Nuclide, entry=Entry)
+### experiment_mlo  (163 entries, key=Nuclide, entry=Entry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -245,7 +282,7 @@ _legacy/absent in this release_
 | `reac` | int | Reaction flag |
 | `reference` | str | Reference key |
 
-### experiment_slo  (157 entries, key=Nuclide, entry=Entry)
+### experiment_slo  (163 entries, key=Nuclide, entry=Entry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -278,7 +315,7 @@ _legacy/absent in this release_
 | `reac` | int | Reaction flag |
 | `reference` | str | Reference key |
 
-### experiment_slo_errors  (157 entries, key=Nuclide, entry=Entry)
+### experiment_slo_errors  (163 entries, key=Nuclide, entry=Entry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -311,7 +348,7 @@ _legacy/absent in this release_
 | `reac` | int | Reaction flag |
 | `reference` | str | Reference key |
 
-### experiment_smlo  (157 entries, key=Nuclide, entry=Entry)
+### experiment_smlo  (163 entries, key=Nuclide, entry=Entry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -344,7 +381,7 @@ _legacy/absent in this release_
 | `reac` | int | Reaction flag |
 | `reference` | str | Reference key |
 
-### experiment_smlo_errors  (157 entries, key=Nuclide, entry=Entry)
+### experiment_smlo_errors  (163 entries, key=Nuclide, entry=Entry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -414,7 +451,8 @@ _legacy/absent in this release_
 | Field | Type | Description |
 |-------|------|-------------|
 | `U` | list | Photon-energy grid [MeV] |
-| `fE1` | list | E1 strength column [mb/MeV for legacy gamma-strength-micro files; MeV^-3 for the D1M+QRPA fallback] |
+| `fE1` | list | E1 strength in the unit given by fE1_unit |
+| `fE1_unit` | str | mb/MeV for RIPL-3 gamma-strength-micro files, MeV^-3 for the RIPL-4 D1M+QRPA tables |
 
 ### gsf_d1m  (43 entries, key=Nuclide, entry=Entry)
 
@@ -422,21 +460,40 @@ _legacy/absent in this release_
 |-------|------|-------------|
 | `n` | Nuclide | Nuclide whose photon strength is tabulated |
 | `U` | list | Photon-energy grid [MeV] |
-| `fE1` | list | Cold-nucleus (T=0) E1 photon strength function [MeV^-3] |
-| `T` | list | Temperature/excitation column labels [MeV] |
-| `fE1_T` | list | Per-temperature E1 strength rows (rows = U, cols = T) [MeV^-3] |
+| `fE1` | list | E1 photon strength function for an initial state at zero excitation energy [MeV^-3] |
+| `T` | list | Column labels as printed. E1: excitation energy of the initial state, e.g. U=002MeV. M1: T=0 and T>0 |
+| `fE1_T` | list | E1 strength, one row per photon energy and one column per label in T [MeV^-3] |
 
-### psf  (103 entries, key=Nuclide, entry=Entry)
+### legacy_experimental_gdr  (0 entries, key=Nuclide, entry=None)
+
+_no data in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Nuclide whose photon strength is tabulated |
-| `E` | list | Photon energy grid [MeV] |
-| `f` | list | Photon strength function [MeV^-3] |
-| `rows` | list | Raw numeric data table (one list per data line) |
-| `columns` | list | Column labels parsed from the file header |
-| `source` | str | Experimental technique category (subdirectory name) |
-| `filename` | str | Source data file name |
+| `n` |  | Target nucleus (A=0 denotes natural composition) |
+| `N` |  | Number of fits listed for this nucleus |
+| `M` |  | Number of Lorentzian peaks (1 or 2) |
+| `E1` |  | First peak energy [MeV] |
+| `CS1` |  | First peak cross section [mb] |
+| `W1` |  | First peak full width at half maximum [MeV] |
+| `E2` |  | Second peak energy [MeV] |
+| `CS2` |  | Second peak cross section [mb] |
+| `W2` |  | Second peak full width at half maximum [MeV] |
+| `reference` |  | Reference key |
+
+### psf  (0 entries, key=Nuclide, entry=None)
+
+_no data in this release_
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `n` |  | Nuclide whose photon strength is tabulated |
+| `E` |  | Photon energy grid [MeV] |
+| `f` |  | Photon strength function [MeV^-3] |
+| `rows` |  | Raw numeric data table (one list per data line) |
+| `columns` |  | Column labels parsed from the file header |
+| `source` |  | Experimental technique category (subdirectory name) |
+| `filename` |  | Source data file name |
 
 ### smlo_e1  (1 entries, key=Nuclide, entry=Entry)
 
@@ -446,10 +503,13 @@ _legacy/absent in this release_
 | `U` | list | Photon-energy grid [MeV] |
 | `fE1` | list | Cold-nucleus (T=0) E1 photon strength function [MeV^-3] |
 | `fE1_T` | list | Per-temperature E1 strength rows (rows = U, cols = T) [MeV^-3] |
-| `T` | list | Temperature column labels (T=0.0..2.0 MeV) |
-| `Er1` | float | SMLO Lorentzian peak energy [MeV] |
-| `Wr1` | float | SMLO Lorentzian width [MeV] |
-| `S1` | float | SMLO Lorentzian strength [TRK units] |
+| `T` | list | Column labels of fE1_T: nuclear temperature from T=0.0 to T=2.0, in MeV |
+| `Er1` | float | Energy of the first SMLO peak [MeV] |
+| `Wr1` | float | Width of the first SMLO peak [MeV] |
+| `S1` | float | Strength of the first SMLO peak [TRK units] |
+| `Er2` | float | Energy of the second SMLO peak, null for a one-peak nucleus [MeV] |
+| `Wr2` | float | Width of the second SMLO peak, null for a one-peak nucleus [MeV] |
+| `S2` | float | Strength of the second SMLO peak, null for a one-peak nucleus [TRK units] |
 | `beta` | float | Quadrupole deformation parameter |
 
 ### smlo_m1  (43 entries, key=Nuclide, entry=Entry)
@@ -458,25 +518,38 @@ _legacy/absent in this release_
 |-------|------|-------------|
 | `n` | Nuclide | Nuclide whose photon strength is tabulated |
 | `U` | list | Photon-energy grid [MeV] |
-| `fE1` | list | Cold-nucleus (T=0) M1 photon strength function [MeV^-3] |
+| `fM1` | list | Cold-nucleus (T=0) M1 photon strength function [MeV^-3] |
 | `T` | list | Strength column labels (T=0, T>0) |
-| `fE1_T` | list | M1 strength rows (rows = U, cols = T=0 / T>0) [MeV^-3] |
+| `fM1_T` | list | M1 strength rows (rows = U, cols = T=0 / T>0) [MeV^-3] |
+| `fE1` | list | Legacy alias for the cold-nucleus M1 strength [MeV^-3] |
+| `fE1_T` | list | Legacy alias for the M1 strength rows [MeV^-3] |
 
 ### theory_gdr  (0 entries, key=Nuclide, entry=None)
 
-_(no field metadata)_
-
-### tlo  (53 entries, key=Nuclide, entry=Entry)
+_no data in this release_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Nuclide whose photon strength is tabulated |
-| `U` | list | Photon-energy grid [MeV] |
-| `fE1` | list | E1 dipole strength function [MeV^-3] |
-| `fE1_T` | list | Full per-nucleus strength rows (rows = U) [MeV^-3] |
-| `beta` | float | Ground-state beta deformation parameter (Delaroche et al.) |
-| `gamma` | float | Ground-state gamma deformation parameter [deg] |
-| `mode` | str | Deformation mode flag (EFF = reduced near shells, INTER = interpolated odd nuclei, 5DCH = Delaroche et al.) |
+| `n` |  | Target nucleus |
+| `E1` |  | First GDR peak energy [MeV] |
+| `W1` |  | First GDR peak width [MeV] |
+| `E2` |  | Second GDR peak energy [MeV] |
+| `W2` |  | Second GDR peak width [MeV] |
+| `eta` |  | Deformation parameter (symmetry axis / perpendicular diameter) |
+
+### tlo  (0 entries, key=Nuclide, entry=None)
+
+_no data in this release_
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `n` |  | Nuclide whose photon strength is tabulated |
+| `U` |  | Photon-energy grid [MeV] |
+| `fE1` |  | E1 dipole strength function [MeV^-3] |
+| `fE1_T` |  | Full per-nucleus strength rows (rows = U) [MeV^-3] |
+| `beta` |  | Ground-state beta deformation parameter (Delaroche et al.) |
+| `gamma` |  | Ground-state gamma deformation parameter [deg] |
+| `mode` |  | Deformation mode flag (EFF = reduced near shells, INTER = interpolated odd nuclei, 5DCH = Delaroche et al.) |
 
 ## levels
 
@@ -484,7 +557,7 @@ _(no field metadata)_
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `n` | Nuclide | Nucleus whose level density is tabulated |
+| `n` | Nuclide | Target nucleus |
 | `T` | float | Nuclear temperature [MeV] |
 | `dT` | float | Uncertainty on T [MeV] |
 | `U0` | float | Back-shift energy [MeV] |
@@ -568,7 +641,20 @@ _legacy/absent in this release_
 
 ### frdm1995  (0 entries, key=Nuclide, entry=None)
 
-_(no field metadata)_
+_no data in this release_
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `n` |  | Target nucleus |
+| `flag` |  | Data quality flag (0=no exp, 1=recommended, 2=measured) |
+| `Mexp` |  | Experimental mass excess [MeV] |
+| `Err` |  | Uncertainty on mass excess [MeV] |
+| `Mth` |  | Calculated FRDM1995 mass excess [MeV] |
+| `Emic` |  | Microscopic correction energy [MeV] |
+| `beta2` |  | Quadrupole deformation |
+| `beta3` |  | Octupole deformation |
+| `beta4` |  | Hexadecapole deformation |
+| `beta6` |  | Hexacontatetrapole deformation |
 
 ### frdm2012  (9420 entries, key=Nuclide, entry=Entry)
 
@@ -587,7 +673,23 @@ _(no field metadata)_
 
 ### hfb14  (0 entries, key=Nuclide, entry=None)
 
-_(no field metadata)_
+_no data in this release_
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `n` |  | Target nucleus |
+| `flag` |  | Data quality flag (0=no exp, 1=recommended, 2=measured) |
+| `Mexp` |  | Experimental mass excess [MeV] |
+| `Err` |  | Uncertainty on mass excess [MeV] |
+| `Mth` |  | Calculated HFB-14 mass excess [MeV] |
+| `beta2` |  | Quadrupole deformation |
+| `beta4` |  | Hexadecapole deformation |
+| `rhon` |  | Neutron density amplitude [fm^-3] |
+| `rn` |  | Neutron density radius [fm] |
+| `an` |  | Neutron density diffuseness [fm] |
+| `rhop` |  | Proton density amplitude [fm^-3] |
+| `rp` |  | Proton density radius [fm] |
+| `ap` |  | Proton density diffuseness [fm] |
 
 ### hfb27  (10277 entries, key=Nuclide, entry=Entry)
 
@@ -619,28 +721,62 @@ _(no field metadata)_
 | `Mexp` | float | Experimental mass excess [MeV] |
 | `Err` | float | Uncertainty on mass excess [MeV] |
 | `Mth` | float | Calculated WS4 mass excess [MeV] |
-| `Esh` | float | Shell correction energy [MeV] |
+| `Esh` | float | Shell correction energy, null where the source column holds minus the binding energy [MeV] |
 | `beta2` | float | Quadrupole deformation |
 | `beta4` | float | Hexadecapole deformation |
 | `beta6` | float | Hexacontatetrapole deformation |
+| `Esh_column` | float | Number printed in the source column labeled Esh [MeV] |
 
 ## optical
 
 ### deformations  (1423 entries, key=tuple, entry=DeformationEntry)
 
-_(no field metadata)_
+| Field | Type | Description |
+|-------|------|-------------|
+| `Z` |  | Atomic number |
+| `A` |  | Mass number |
+| `element` |  | Element symbol |
+| `Ex` |  | Excitation energy [MeV] |
+| `spin` |  | Spin of the excited level |
+| `parity` |  | Parity (+1, -1, or 0 if unknown) |
+| `L` |  | Order of deformation (2=quadrupole, 3=octupole) |
+| `beta` |  | Deformation parameter value |
+| `reference` |  | Data source |
 
-### index  (581 entries, key=int, entry=IndexEntry)
+### index  (587 entries, key=int, entry=IndexEntry)
 
-_(no field metadata)_
+| Field | Type | Description |
+|-------|------|-------------|
+| `iref` |  | Library reference number (unique ID) |
+| `projectile` |  | Incident particle ('n', 'p', 'd', 't', 'He3', 'a') |
+| `model_type` |  | Model type ('spher.', 'CC rot.', 'CC vib.', 'CC soft') |
+| `dispersive` |  | Uses dispersion relations |
+| `relativistic` |  | Uses relativistic kinematics |
+| `Z_min` |  | Minimum target atomic number |
+| `Z_max` |  | Maximum target atomic number |
+| `A_min` |  | Minimum target mass number |
+| `A_max` |  | Maximum target mass number |
+| `E_min` |  | Minimum valid energy [MeV] |
+| `E_max` |  | Maximum valid energy [MeV] |
+| `ref_num` |  | Reference number in the list published with this index |
+| `first_author` |  | First author name |
 
 ### potentials  (584 entries, key=int, entry=CoupledChannelOMP)
 
-_(no field metadata)_
+| Field | Type | Description |
+|-------|------|-------------|
+| `header` |  | Metadata (iref, author, reference, summary) |
+| `validity` |  | Energy, Z, and A validity ranges |
+| `flags` |  | Model and physics flags |
+| `components` |  | List of 6 potential components |
+| `coulomb` |  | List of Coulomb parameter sets |
 
-### references  (143 entries, key=int, entry=Reference)
+### references  (147 entries, key=int, entry=Reference)
 
-_(no field metadata)_
+| Field | Type | Description |
+|-------|------|-------------|
+| `ref_num` |  | Reference number in the library |
+| `citation` |  | Full bibliographic citation |
 
 ### rop2013  (79 entries, key=tuple, entry=ROP2013Entry)
 
@@ -664,6 +800,8 @@ _(no field metadata)_
 | `Gerr` | float | Uncertainty on Gam (RIPL-3) [eV] |
 | `Str` | float | Neutron strength function (RIPL-3) [10^-4] |
 | `Serr` | float | Uncertainty on Str (RIPL-3) [10^-4] |
+| `reference` | str | RIPL-3 source/reference key |
+| `estimated_from_D1` | bool | RIPL-3 flag: D0 and its uncertainty were estimated from D1 |
 | `D_BNL` | float | Average resonance spacing (BNL) [eV] |
 | `D_BNL_err` | float | Uncertainty on D_BNL [eV] |
 | `Gam_BNL` | float | Average radiative width (BNL) [eV] |
@@ -687,6 +825,8 @@ _(no field metadata)_
 | `Gerr` | float | Uncertainty on Gam (RIPL-3) [eV] |
 | `Str` | float | Neutron strength function (RIPL-3) [10^-4] |
 | `Serr` | float | Uncertainty on Str (RIPL-3) [10^-4] |
+| `reference` | str | RIPL-3 source/reference key |
+| `estimated_from_D1` | bool | RIPL-3 flag: D0 and its uncertainty were estimated from D1 |
 | `D_BNL` | float | Average resonance spacing (BNL) [eV] |
 | `D_BNL_err` | float | Uncertainty on D_BNL [eV] |
 | `Gam_BNL` | float | Average radiative width (BNL) [eV] |

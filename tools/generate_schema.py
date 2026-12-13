@@ -61,6 +61,13 @@ def _entry_schema(entry) -> dict:
     return {}
 
 
+def _reader_schema(db) -> dict:
+    """Describe the fields of a table whose data file is absent."""
+    entry_class = getattr(db, 'entry', None)
+    described = getattr(entry_class, '_field_info', None) or {}
+    return {name: {'type': '', 'description': text} for name, text in described.items()}
+
+
 def _heavy_samples():
     """Map section.attr -> a thunk loading a single element/nucleus.
 
@@ -73,7 +80,7 @@ def _heavy_samples():
     fe = Nuclide(Z=26, A=56)
     return {
         ('gamma', 'gsf_d1m'): lambda: g.d1m.load_element(Z=26),
-        ('gamma', 'smlo_e1'): lambda: g.smlo_e1.load_nucleus(Nuclide(Z=8, A=16)),
+        ('gamma', 'smlo_e1'): lambda: g.smlo_e1.load_nucleus(Nuclide(Z=92, A=238)),
         ('gamma', 'smlo_m1'): lambda: g.smlo_m1.load_element(Z=26),
         ('gamma', 'tlo'): lambda: g.tlo.load_element(Z=34),
         ('gamma', 'gsf'): lambda: g.gsf.load_nucleus(fe),
@@ -118,8 +125,10 @@ def main() -> int:
                 'key_type': _key_type(db),
                 'entry_class': type(entry).__name__ if entry is not None else None,
                 'n_entries': len(db.data),
-                'fields': _entry_schema(entry),
+                'fields': _entry_schema(entry) or _reader_schema(db),
             }
+            if entry is None:
+                catalog[section][db_name]['status'] = 'no data in this release'
 
     with open(OUT_JSON, 'w') as fp:
         json.dump(catalog, fp, indent=2, sort_keys=True)
@@ -137,7 +146,7 @@ def main() -> int:
         lines.append("")
         for db_name in sorted(catalog[section]):
             meta = catalog[section][db_name]
-            if meta.get('status') != 'available':
+            if 'fields' not in meta:
                 lines.append(f"### {db_name}")
                 lines.append(f"_{meta.get('status')}_")
                 lines.append("")
@@ -147,6 +156,9 @@ def main() -> int:
                 f"key={meta['key_type']}, entry={meta['entry_class']})"
             )
             lines.append("")
+            if meta['status'] != 'available':
+                lines.append(f"_{meta['status']}_")
+                lines.append("")
             fields = meta.get('fields') or {}
             if fields:
                 lines.append("| Field | Type | Description |")

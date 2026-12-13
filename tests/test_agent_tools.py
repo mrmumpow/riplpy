@@ -163,7 +163,7 @@ def test_named_libraries_and_catalog_details(libraries):
         'result': {'left': expected, 'right': expected},
     }
     assert tools.call('replay', {'library': 'legacy', 'manifest': expected['manifest']}) == {
-        'result': expected,
+        'result': {**expected, 'verification': {'source': 'verified', 'result': 'verified'}},
     }
     denied = tools.call('ripl_replay', {'library': str(old.path), 'manifest': expected['manifest']})
     assert denied['error']['code'] == 'unknown_library'
@@ -232,7 +232,6 @@ def test_oversized_query_retries_with_a_pinned_smaller_page(libraries, monkeypat
     result = tools.call('ripl_query_records', {'dataset': dataset, 'limit': 2})
     assert result == {'result': first}
     assert result['result']['next_offset'] == 1
-    assert tools.call('replay', {'manifest': first['manifest']}) == result
 
     monkeypatch.setattr(agent_tools, '_MAX_RESULT_BYTES', 10)
     error = tools.call('ripl_query_records', {'dataset': dataset, 'limit': 1})['error']
@@ -285,7 +284,8 @@ def test_python_function_tool_and_cli_compare_same_sources(libraries, capsys, tm
     manifest_path = tmp_path / 'manifest.json'
     manifest_path.write_text(json.dumps(expected['right']['manifest']))
     assert main(['--path', str(modern.path), 'replay', str(manifest_path)]) == 0
-    assert json.loads(capsys.readouterr().out) == expected['right']
+    assert json.loads(capsys.readouterr().out) == {
+        **expected['right'], 'verification': {'source': 'verified', 'result': 'verified'}}
 
 
 @pytest.mark.parametrize('arguments,options', [

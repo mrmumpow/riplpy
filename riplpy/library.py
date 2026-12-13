@@ -57,6 +57,17 @@ def _citation(source, kind, records):
     }
 
 
+def _result_digest(page):
+    """Checksum the part of a page that a reader change could alter."""
+    content = {name: page[name] for name in ('records', 'units', 'axes', 'next_offset')}
+    return {
+        'algorithm': 'sha256',
+        'digest': sha256(json.dumps(content, sort_keys=True, separators=(',', ':'), allow_nan=False)
+                         .encode('utf-8')).hexdigest(),
+        'scope': 'records, units, axes and next_offset',
+    }
+
+
 def _record_locator(db, key, occurrence):
     if hasattr(key, 'Z'):
         native = {'Z': key.Z}
@@ -574,8 +585,8 @@ class RiplLibrary:
                     occurrence = next((i for i, fit in enumerate(fits) if fit is value), None)
                     yield key, value, occurrence
 
-        page = list(islice(matches(), offset, offset + limit + 1))
-        rows = page[:limit]
+        found = list(islice(matches(), offset, offset + limit + 1))
+        rows = found[:limit]
         model = spec.model3 if self.release == 'ripl3' else spec.model4
         source = {
             'dataset': dataset, 'release': self.release, 'riplpy_version': __version__,
@@ -588,12 +599,12 @@ class RiplLibrary:
         records = [_serialize(db, key, entry, fields, energy, parity, spin)
                    for key, entry, _ in rows]
         present = {name for record in records for name, value in record.items() if value is not None}
-        return {
+        page = {
             'schema_version': QUERY_SCHEMA_VERSION,
             'records': records,
             **({'status': 'empty_slice'} if records and
                all(row.get('slice_status') == 'empty_slice' for row in records) else {}),
-            'next_offset': offset + limit if len(page) > limit else None,
+            'next_offset': offset + limit if len(found) > limit else None,
             'units': _units(schema, present),
             'axes': _axes(dataset, schema, present),
             'source': source,
@@ -611,9 +622,19 @@ class RiplLibrary:
                           'parity': parity, 'spin': spin_label},
             },
         }
+        page['manifest']['result'] = _result_digest(page)
+        return page
 
     def replay(self, manifest):
-        """Re-run a page query against the recorded release and source bytes."""
+        """Re-run a page query and compare it with what the manifest recorded.
+
+        The source bytes and the returned values are checked separately. A
+        different reader version can return other numbers from unchanged source
+        bytes, which raises ``result_changed``. The returned page carries a
+        ``verification`` entry. Its ``result`` is ``not_recorded`` when the
+        manifest was saved without a result checksum, so only the source bytes
+        were confirmed.
+        """
         if not isinstance(manifest, dict) or manifest.get('schema_version') != QUERY_SCHEMA_VERSION:
             raise QueryError('invalid_manifest', 'Unsupported or missing manifest schema version.')
         source, query = manifest.get('source'), manifest.get('query')
@@ -638,12 +659,25 @@ class RiplLibrary:
                     or not isinstance(locator.get('records'), list)
                     or _citation(source, locator.get('kind'), locator['records']) != citation):
                 raise QueryError('invalid_manifest', 'Manifest has inconsistent reader or citation metadata.')
+        recorded = manifest.get('result')
+        if 'result' in manifest and (
+                not isinstance(recorded, dict) or recorded.get('algorithm') != 'sha256'
+                or not isinstance(recorded.get('digest'), str)
+                or re.fullmatch('[0-9a-f]{64}', recorded['digest']) is None):
+            raise QueryError('invalid_manifest', 'Manifest has an unusable result checksum.')
         page = self.query(**query, expected_sha256=source['sha256'])
         if _citation_source(page['source']) != _citation_source(source):
             raise QueryError('source_changed', 'Manifest points to a different source file, member or model.')
         if citation is not None and page['citation']['locator'] != citation['locator']:
             raise QueryError('invalid_manifest', 'Manifest points to different records than the replayed query.')
-        return page
+        if recorded is not None and recorded != page['manifest']['result']:
+            raise QueryError(
+                'result_changed',
+                'The source file is unchanged but the returned values, units or axes differ from the '
+                f"saved result. It was saved by RIPLpy {source.get('riplpy_version', 'unknown')}; this is "
+                f"RIPLpy {page['source']['riplpy_version']}.")
+        return {**page, 'verification': {
+            'source': 'verified', 'result': 'verified' if recorded is not None else 'not_recorded'}}
 
     def compare_records(self, dataset, other_dataset, *, Z=None, A=None, nuclide=None, other=None,
                         fields=None, other_fields=None, limit=50):

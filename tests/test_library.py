@@ -6,6 +6,7 @@ import json
 import pytest
 
 from riplpy import Nuclide, QueryError, RiplLibrary, ZNTuple, config
+from riplpy import library as library_module
 
 
 @pytest.fixture
@@ -100,6 +101,9 @@ def test_library_query_preserves_fields_provenance_and_lookup_failures(libraries
         assert failure.value.code == code
 
 
+REPLAYED = {'source': 'verified', 'result': 'verified'}
+
+
 def test_replay_accepts_legacy_manifests_and_relocated_installations(libraries, tmp_path):
     old, _ = libraries
     page = old.query('resonances.swave', nuclide='Al-27')
@@ -115,10 +119,46 @@ def test_replay_accepts_legacy_manifests_and_relocated_installations(libraries, 
     copied_file.parent.mkdir(parents=True)
     copied_file.write_bytes((old.path / relative).read_bytes())
     relocated = RiplLibrary.open(root)
-    assert relocated.replay(manifest) == page
+    assert relocated.replay(manifest) == {**page, 'verification': REPLAYED}
 
+    # A manifest saved before result checksums existed proves only the source.
     legacy = {name: manifest[name] for name in ('schema_version', 'source', 'query')}
-    assert relocated.replay(legacy) == page
+    assert relocated.replay(legacy) == {
+        **page, 'verification': {'source': 'verified', 'result': 'not_recorded'}}
+
+
+def test_replay_reports_values_that_a_different_reader_changes(libraries, monkeypatch):
+    """Unchanged source bytes do not guarantee unchanged numbers: a later
+    reader can cut the columns differently or report another unit."""
+    from riplpy.resonances import swave
+
+    old, _ = libraries
+    manifest = old.query('resonances.swave', nuclide='Al-27')['manifest']
+    load = swave.Database.load
+
+    def other_reader(self, path):
+        load(self, path)
+        for entry in self.data.values():
+            entry.D = entry.D / 1000
+
+    library_module._load_file.cache_clear()
+    with monkeypatch.context() as patch:
+        patch.setattr(swave.Database, 'load', other_reader)
+        with pytest.raises(QueryError, match='returned values') as failure:
+            old.replay(manifest)
+    library_module._load_file.cache_clear()
+    assert failure.value.code == 'result_changed'
+    assert old.replay(manifest)['verification'] == REPLAYED
+
+
+@pytest.mark.parametrize('result', [None, {}, {'algorithm': 'sha256', 'digest': 'x'}, 'abc'])
+def test_replay_rejects_an_unusable_result_checksum(libraries, result):
+    old, _ = libraries
+    manifest = old.query('resonances.swave', nuclide='Al-27')['manifest']
+    manifest['result'] = result
+    with pytest.raises(QueryError) as failure:
+        old.replay(manifest)
+    assert failure.value.code == 'invalid_manifest'
 
 
 def test_replay_detects_changed_file_before_reader_errors(libraries, monkeypatch):
@@ -169,7 +209,7 @@ def test_nuclide_selectors_share_canonical_query(libraries, selector):
     dataset = 'resonances.swave'
     expected = old.query(dataset, Z=13, A=27)
     assert old.query(dataset, nuclide=selector) == expected
-    assert old.replay(expected['manifest']) == expected
+    assert old.replay(expected['manifest']) == {**expected, 'verification': REPLAYED}
     assert old.get_records(dataset, [selector]) == [
         {'nuclide': {'Z': 13, 'A': 27}, 'result': expected},
     ]
@@ -210,7 +250,7 @@ def test_compound_query_accepts_nuclide_selector(libraries):
     assert dataset.describe()['supports_nuclide_selector']
     page = dataset.query('56Fe')
     assert page['records'][0]['key'] == [26, 56, 0.0, 2]
-    assert library.replay(page['manifest']) == page
+    assert library.replay(page['manifest']) == {**page, 'verification': REPLAYED}
     assert dataset.get_records(['Fe-56'])[0]['result'] == page
 
 
@@ -310,7 +350,7 @@ def test_compact_slo_query_keeps_duplicates_and_detects_source_changes(tmp_path)
     assert second['citation']['locator']['records'] == [{'key': {'Z': 6, 'A': 12}, 'occurrence': 1}]
     primary = library.query(dataset, Z=6, A=12, all_fits=False)
     assert primary['citation']['locator'] == first['citation']['locator']
-    assert library.replay(second['manifest']) == second
+    assert library.replay(second['manifest']) == {**second, 'verification': REPLAYED}
     source.write_text(source.read_text().replace('19.9', '20.0'))
     with pytest.raises(QueryError) as failure:
         library.query(dataset, Z=6, A=12, expected_sha256=digest)
@@ -344,7 +384,7 @@ def test_archive_query_matches_loose_member_and_reports_checksum(libraries):
     with ZipFile(archive, 'w') as bundle:
         bundle.writestr(member, payload)
         bundle.writestr('elsewhere', b'different archive bytes')
-    assert library.replay(page['manifest']) == page
+    assert library.replay(page['manifest']) == {**page, 'verification': REPLAYED}
     with ZipFile(archive, 'w') as bundle:
         bundle.writestr(member, b'unreadable replacement')
     with pytest.raises(QueryError) as failure:

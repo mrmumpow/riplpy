@@ -53,6 +53,12 @@ def read_ascii_file(fpath: str) -> dict:
             Z     = data[0]
             A     = data[1]
             n       = _c.Nuclide(Z=Z, A=A)
+            # Zeros stand for values that were not determined: all four fit
+            # columns where there is no temperature, and the spin cutoff
+            # (the smallest one determined is 1.053).
+            if data[3:7] == [0.0] * 4:
+                data[3:7] = [None] * 4
+            data[19] = data[19] or None
             package = {'n': n,            # Nucleus
                        'T': data[3],      # Temperature T in the CT model
                        'dT': data[4],     # Uncertainty of T
@@ -86,7 +92,9 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         fp.write(FILE_HEADER)
         # Loop over data
         for n in data.keys():
-            line = data[n].as_tuple
+            line = list(data[n].as_tuple)
+            for i in (3, 4, 5, 6, 19):
+                line[i] = 0.0 if line[i] is None else line[i]
             fp.write(_db.write_fortran_record(writer, line)+"\n")
 
 
@@ -99,7 +107,7 @@ class Entry(_db.NuclideDatabaseEntry):
 
     Attributes:
         n: Target nucleus (Nuclide object with Z, A, N properties)
-        T: Nuclear temperature [MeV]
+        T: Nuclear temperature [MeV]. None, like dT, U0 and dU0, if there is no fit
         dT: Uncertainty on T [MeV]
         U0: Back-shift energy [MeV]
         dU0: Uncertainty on U0 [MeV]
@@ -115,7 +123,7 @@ class Entry(_db.NuclideDatabaseEntry):
         NoX: Number of levels with +X notation
         Xm: First level with +X notation
         Ex: Energy of first +X level [MeV]
-        sigma: Spin cutoff parameter
+        sigma: Spin cutoff parameter. None if it was not determined
     """
 
     n    : _c.Nuclide = None
@@ -156,7 +164,7 @@ class Entry(_db.NuclideDatabaseEntry):
         'NoX': 'Number of levels with +X notation',
         'Xm': 'First level with +X notation',
         'Ex': 'Energy of first +X level [MeV]',
-        'sigma': 'Spin cutoff parameter',
+        'sigma': 'Spin cutoff parameter (None if not determined)',
     }
 
 

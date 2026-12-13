@@ -25,6 +25,26 @@ def test_level_fit_writer_preserves_chi_precision(tmp_path):
     assert levels.ct.load(file_path=str(output)).data == db.data
 
 
+def test_level_fit_that_was_not_made_is_none_and_saved_as_printed(tmp_path):
+    """The table prints zeros for a temperature or a spin cutoff that was not determined."""
+    rows = ('   1   2 H    0.00000   0.00000   0.00000   0.00000   1   1   1   1'
+            '  0.00000  0.00000                  0             0.000\n'
+            '   2  10 He   7.01710   4.26273   0.00000   1.00000   3   1   1   1'
+            '  0.00000  0.00000                  0             0.000\n')
+    source, saved = tmp_path / 'levels-param.data', tmp_path / 'saved.dat'
+    source.write_text(rows)
+    db = levels.ct.load(file_path=str(source))
+    unfitted, systematic = db.data.values()
+    assert (unfitted.T, unfitted.dT, unfitted.U0, unfitted.dU0, unfitted.sigma) == (None,) * 5
+    # The first level lies at 0 MeV, so this zero is a value.
+    assert unfitted.Umax == 0.0
+    assert (systematic.T, systematic.U0, systematic.sigma) == (7.0171, 0.0, None)
+
+    db.save(str(saved))
+    assert [line.rstrip() for line in saved.read_text().splitlines() if line[0] != '#'] == [
+        line.rstrip() for line in rows.splitlines()]
+
+
 def test_level_scheme_uses_source_numbers_and_preserves_ascii_fields(tmp_path, monkeypatch):
     from riplpy.db import _DbAccessor
 
@@ -108,9 +128,9 @@ class TestLevelsCT:
         """Test that temperature values are in reasonable range."""
         db = levels.ct.load(directory=ripl_path)
         for n, entry in list(db.data.items())[:100]:
-            # Temperature typically 0-10 MeV (0 for nuclei with no fit)
+            # Temperature typically 0-10 MeV (None for nuclei with no fit)
             if entry.T is not None:
-                assert 0 <= entry.T < 20, f"T out of range for {n}"
+                assert 0 < entry.T < 20, f"T out of range for {n}"
 
     def test_write_and_read_roundtrip(self, ripl_path, temp_output_dir):
         """Test that writing and re-reading produces identical data."""

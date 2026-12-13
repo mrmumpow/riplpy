@@ -301,12 +301,12 @@ print(f"  Number of gammas: {level.num_gammas}")
 | Field | Description |
 |-------|-------------|
 | `n` | Nuclide object |
-| `T`, `dT` | Nuclear temperature and 1-sigma uncertainty [MeV] |
-| `U0`, `dU0` | Energy backshift and 1-sigma uncertainty [MeV] |
+| `T`, `dT` | Nuclear temperature and 1-sigma uncertainty [MeV]; `None` if there is no fit |
+| `U0`, `dU0` | Energy backshift and 1-sigma uncertainty [MeV]; `None` if there is no fit |
 | `Nlev`, `Nmax`, `N0`, `Nc` | Level counts used in the CT fit |
 | `Umax`, `Uc` | Matching energy and cutoff energy [MeV] |
 | `Chi`, `Fit`, `Flag` | Fit quality and provenance flags |
-| `sigma` | Spin cutoff [MeV] |
+| `sigma` | Spin cutoff parameter (no unit); `None` if it was not determined |
 
 ## Writing & Exporting
 

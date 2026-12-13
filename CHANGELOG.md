@@ -144,6 +144,8 @@ Regenerate exports that used any of these tables.
   to leave a shortened file, and an entry that cannot be written an incomplete one.
   Saving over a write-protected file raises an error. If the program is killed
   during a save, a file that ends in `.tmp` stays behind and can be deleted.
+- **Rows that were left out are not deleted.** A table with damaged rows can no longer
+  be saved over its own file, which would remove those rows. Save it under another name.
 - Unpacked gamma archives are cached under the checksum of the archive. Two RIPL
   installations no longer share one cache entry. Folders left in the cache by
   earlier versions are not used and can be deleted.

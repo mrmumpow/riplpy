@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from riplpy import Nuclide, densities, fission, gamma, levels, library, masses, optical, resonances
+from riplpy.exceptions import RIPLPyError
 
 
 def _file(parser):
@@ -249,6 +250,27 @@ def test_damaged_potential_profile_is_reported(tmp_path):
         assert optical.atomki.load_nucleus(26, 56, directory=str(tmp_path)).r == [0.025]
 
 
+def _refuses_to_save_over(reader, path):
+    """Rows that were left out are only in the file, so a save over it would delete them."""
+    before = path.read_bytes()
+    db = reader()
+    with pytest.warns(UserWarning):
+        db.load(str(path))
+    for write in (db.save, db.to_csv, db.to_json):
+        with pytest.raises(RIPLPyError, match='another name'):
+            write(str(path))
+        assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize('name', [
+    name for name, (reader, *_) in SAMPLES.items()
+    if isinstance(reader, type) and getattr(reader, 'writer', None)])
+def test_rows_that_were_left_out_are_not_deleted_by_a_save(tmp_path, name):
+    path = tmp_path / 'z092.dat'
+    path.write_text(SAMPLES[name][1])
+    _refuses_to_save_over(SAMPLES[name][0], path)
+
+
 @pytest.mark.parametrize('damage', [
     (' 57Fe   57   26    2', ' 57Fe   57   26    x'), ('0.969500', '0.96x500'), ('1     0.9695', 'x     0.9695'),
     ('  2   0.9', '  x   0.9'), (' 57Fe   57', ' 5xFe   5x')])
@@ -263,6 +285,7 @@ def test_damaged_level_scheme_is_left_out_with_a_warning(tmp_path, damage):
         data = _file(levels.discrete.Database)(path)
     assert [n.A for n in data] == [56, 58]
     assert [len(entry.levels) for entry in data.values()] == [2, 2]
+    _refuses_to_save_over(levels.discrete.Database, path)
 
 
 def test_stars_are_a_value_that_is_not_given(tmp_path):

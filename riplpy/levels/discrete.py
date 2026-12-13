@@ -140,6 +140,7 @@ def read_ascii_file(fpath: str) -> dict:
     finish()
 
     if incomplete:
+        _db.note_left_out(fpath)
         _warnings.warn(f"{', '.join(incomplete)} left out: {fpath} lacks some of the announced levels or "
                        "gamma transitions. Compare the file with the RIPL original.", UserWarning, stacklevel=2)
     return d

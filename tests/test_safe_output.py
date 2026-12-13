@@ -11,6 +11,7 @@ import pytest
 import riplpy
 from riplpy import Nuclide, masses
 from riplpy.db import open_output
+from riplpy.exceptions import RIPLPyError
 
 ROW = '  26  {0} Fe 2   -60.607     0.000\n'
 WRITERS = {'save': lambda db, path: db.save(path), 'to_csv': lambda db, path: db.to_csv(path),
@@ -164,3 +165,37 @@ def test_other_files_in_a_folder_of_tables_are_not_read(tmp_path, module, folder
         warnings.simplefilter('error')
         db.load_all(str(tmp_path))
     assert list(db.data) == [Nuclide(Z=26, A=56)]
+
+
+@pytest.mark.parametrize('writer', WRITERS)
+@pytest.mark.parametrize('damage', [lambda t: t.replace('-60.607', '-60.6x7', 1), lambda t: t[:-9]],
+                         ids=['unreadable value', 'cut-off file'])
+def test_rows_that_were_left_out_are_not_deleted_by_a_save(table, writer, damage):
+    """The rows are only in the file, so writing the table over it would lose them."""
+    path, _ = table
+    path.write_text(damage(path.read_text()))
+    before = path.read_bytes()
+    db = masses.ame20.Database()
+    with pytest.warns(UserWarning):
+        db.load(str(path))
+    link = path.with_name('link.dat')
+    link.symlink_to(path)
+    for target in (path, link):
+        with pytest.raises(RIPLPyError, match='could not be read.*another name'):
+            WRITERS[writer](db, str(target))
+        assert path.read_bytes() == before
+    WRITERS[writer](db, str(path.with_name('other.dat')))
+    assert path.with_name('other.dat').stat().st_size
+
+
+def test_repaired_file_can_be_saved_again(table):
+    path, good = table
+    text = path.read_text()
+    path.write_text(text.replace('-60.607', '-60.6x7', 1))
+    db = masses.ame20.Database()
+    with pytest.warns(UserWarning):
+        db.load(str(path))
+    path.write_text(text)
+    db.load(str(path))
+    db.save(str(path))
+    assert path.read_text().count(' Fe 2 ') == len(good.data) == 30

@@ -34,7 +34,8 @@ from typing import ClassVar as _ClassVar
 
 # RIPLpy
 from riplpy.collections import Element, NucleusBase, Nuclide as _Nuclide
-from riplpy.exceptions import NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError
+from riplpy.exceptions import (
+    NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError, RIPLPyError)
 
 __all__ = ('DatabaseEntry', 'NuclideDatabaseEntry', 'PacketEntry', 'Database', 'NuclideDatabase', 'ElementDatabase', '_DbAccessor', 'load')
 
@@ -82,6 +83,22 @@ def table_lines(fp) -> list[str]:
     return lines
 
 
+# Files whose rows were not all read, with the state of the file at that time
+_not_fully_read = {}
+
+
+def _file_state(path: str) -> tuple:
+    status = _os.stat(path)
+    return status.st_ino, status.st_size, status.st_mtime_ns
+
+
+def note_left_out(fpath: str) -> None:
+    """Remember that data of this file were left out, so that a save cannot delete them."""
+    path = _os.path.realpath(fpath)
+    with _suppress(OSError):
+        _not_fully_read[path] = _file_state(path)
+
+
 @_contextmanager
 def open_output(fpath: str, newline: str | None = None):
     """Open a text file for writing without putting an existing file at risk.
@@ -89,7 +106,8 @@ def open_output(fpath: str, newline: str | None = None):
     The text goes to a temporary file in the same folder. It takes the place of an
     existing file only after all of it has reached the disk. If an entry cannot be
     written, the disk is full or the program is interrupted, the existing file stays
-    as it was.
+    as it was. A file with rows that were left out when it was read is not replaced,
+    because those rows would be lost.
     """
     target = _os.path.realpath(fpath)
     existing = _os.path.exists(target)
@@ -100,6 +118,9 @@ def open_output(fpath: str, newline: str | None = None):
         return
     if existing and not _os.access(target, _os.W_OK):
         raise PermissionError(_errno.EACCES, _os.strerror(_errno.EACCES), str(fpath))
+    if existing and _not_fully_read.get(target) == _file_state(target):
+        raise RIPLPyError(f"{fpath} has rows that could not be read. Writing over the file would delete them. "
+                          "Save under another name, or repair the file and load it again.")
     if not _os.path.isdir(_os.path.dirname(target)):
         raise FileNotFoundError(_errno.ENOENT, _os.strerror(_errno.ENOENT), str(fpath))
 
@@ -121,18 +142,21 @@ def open_output(fpath: str, newline: str | None = None):
 def warn_unreadable_rows(fpath: str, count: int) -> None:
     """Warn that ``count`` rows of a data file were left out."""
     if count:
+        note_left_out(fpath)
         _warnings.warn(f"{count} row{'s' if count > 1 else ''} of {fpath} could not be read and "
                        "are left out. Compare the file with the RIPL original.", UserWarning, stacklevel=2)
 
 
 def warn_unreadable_file(fpath: str, error: Exception) -> None:
     """Warn that a data file was left out."""
+    note_left_out(fpath)
     _warnings.warn(f"{fpath} could not be read and is left out: {error}", UserWarning, stacklevel=2)
 
 
 def warn_cut_text(fpath: str, lines: list[str]) -> None:
     """Warn that a file with free text, where no row length is known, was cut off."""
     if lines and not lines[-1].endswith('\n'):
+        note_left_out(fpath)
         _warnings.warn(f"{fpath} ends inside a line, so it may be incomplete", UserWarning, stacklevel=3)
 
 
@@ -581,6 +605,7 @@ class ElementFiles(_MutableMapping):
         """Return the nuclides of element ``Z``. A file has no others unless it was overwritten."""
         own = [n for n in nuclides if n.Z == Z]
         if len(own) < len(nuclides):
+            note_left_out(path)
             _warnings.warn(f"{path} has nuclides of other elements than Z = {Z}. They are left out. Compare the "
                            "file with the RIPL original, or load it by itself to get them.", UserWarning, stacklevel=2)
         return own

@@ -277,3 +277,38 @@ class TestLevelsCoverage:
 
         # Should cover many elements
         assert len(z_values) > 50
+
+
+@pytest.mark.parametrize('removed', ['last', 'first'])
+def test_a_level_scheme_without_all_its_gammas_is_left_out(ripl_path, tmp_path, removed):
+    """Fe-48 has nine transitions. Eight of them used to be returned without a word."""
+    from riplpy.levels import discrete
+    lines = (Path(ripl_path) / 'levels' / 'z026.dat').read_text().splitlines(keepends=True)
+    start = next(i for i, line in enumerate(lines) if line.split()[0] == '48Fe')
+    end = next(i for i, line in enumerate(lines) if line.split()[0] == '49Fe')
+    scheme, following = lines[start:end], lines[end:end + 3000]
+    following = following[:next(i for i, line in enumerate(following) if line.split()[0] == '50Fe')]
+    gammas = [i for i, line in enumerate(scheme) if line[:39].isspace()]
+    path = tmp_path / 'levels.dat'
+    path.write_text(''.join(scheme + following))
+    db = discrete.Database()
+    db.load(str(path))
+    assert db.get(Nuclide(Z=26, A=48)).total_number_gammas == 9
+
+    del scheme[gammas[-1 if removed == 'last' else 0]]
+    path.write_text(''.join(scheme + following))
+    db = discrete.Database()
+    with pytest.warns(UserWarning, match='48Fe'):
+        db.load(str(path))
+    assert [n.A for n in db.data] == [49]
+
+
+def test_saved_scheme_counts_the_gammas_that_are_written(ripl_path, tmp_path):
+    from riplpy.levels import discrete
+    db = discrete.load_element(26, ripl_path).filter(A=56)
+    entry = db.get(Nuclide(Z=26, A=56))
+    entry.levels = entry.levels[:5]
+    db.save(str(tmp_path / 'saved.dat'))
+    again = discrete.Database()
+    again.load(str(tmp_path / 'saved.dat'))
+    assert again.get(Nuclide(Z=26, A=56)).num_levels == 5

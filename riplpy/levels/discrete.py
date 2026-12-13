@@ -101,6 +101,17 @@ def read_ascii_file(fpath: str) -> dict:
     # Placeholder for data
     d = {}
     nucleus = None
+    incomplete = []
+
+    def finish():
+        """Keep the scheme read last if it has every level and gamma that the file announces."""
+        if nucleus is None:
+            return
+        if (len(levels) == int(header[3]) and sum(map(len, gammas.values())) == int(header[4])
+                and all(len(gammas.get(int(level[0]), ())) == int(level[5]) for level in levels)):
+            d[nucleus] = (header, levels, gammas, header[5:9])
+        else:
+            incomplete.append(nucleus.strip())
 
     # RIPL discrete level files have no headers
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:    
@@ -116,19 +127,16 @@ def read_ascii_file(fpath: str) -> dict:
                 level = read_level_record(line)
                 levels.append(level)
             else:
+                finish()
                 header     = _db.read_fortran_record(ident_reader, line)
                 nucleus    = header[0]
-                num_levels = int(header[3])
-                extras     = header[5:9]
                 levels     = []
                 gammas     = _defaultdict(list)
-            # Check if we save data to the dictionary
-            if len(levels) == num_levels:
-                d[nucleus] = (header, levels, gammas, extras)
+    finish()
 
-    if nucleus is not None and nucleus not in d:
-        _warnings.warn(f"{nucleus.strip()} is left out because {fpath} ends before its last level. "
-                       "Compare the file with the RIPL original.", UserWarning, stacklevel=2)
+    if incomplete:
+        _warnings.warn(f"{', '.join(incomplete)} left out: {fpath} lacks some of the announced levels or "
+                       "gamma transitions. Compare the file with the RIPL original.", UserWarning, stacklevel=2)
     return d
 
 
@@ -196,7 +204,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
         for nucleus, entry in data.items():
             # Extract header information from LevelEntry
             num_levels = entry.num_levels
-            num_gammas = entry.total_number_gammas  # Total gammas in all levels
+            num_gammas = sum(len(entry.gammas.get(i + 1, ())) for i in range(num_levels))
 
             # Construct the header record for this nucleus
             header_record = [

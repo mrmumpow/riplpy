@@ -229,3 +229,17 @@ def test_missing_nuclide_raises_the_documented_error(ripl_path, model):
     fission.load(directory=ripl_path)
     with pytest.raises(NucleusNotFoundError):
         riplpy.get_fission_barrier(8, 16, model=model)
+
+
+def test_repeated_fission_path_keeps_the_one_that_matches_the_barrier_table(tmp_path):
+    """hfbpath-bskg3/z097.dat gives Bk-243 twice. barriers-bskg3.dat agrees with the first."""
+    from riplpy import Nuclide
+    from riplpy.fission import hfbpath
+    title = '# Z=  97 A=  243 Bk   nbeta=   2 Egs=   -1825.782 MeV  \n'
+    row = '      {:.3f}      0.000      0.000      {:.3f}      0.085      {:2d}\n'
+    path = tmp_path / 'z097.dat'
+    path.write_text(title + row.format(0.280, 0.000, -1) + row.format(0.591, 6.215, 1)
+                    + title + row.format(0.280, 0.001, -1) + row.format(0.581, 5.808, 1))
+    entry = hfbpath.read_ascii_file(str(path))[Nuclide(Z=97, A=243)]
+    assert entry['dE'] == [0.0, 6.215]
+    assert entry['beta20'] == [0.28, 0.591]

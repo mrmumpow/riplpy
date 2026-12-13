@@ -142,6 +142,10 @@ def read_ascii_file(fpath: str) -> dict:
     A=, nbeta and Egs) is followed by ``nbeta`` data lines. Comment lines
     starting with ``#`` that are not headers (banner rules, column labels)
     are skipped.
+
+    The first path is kept when a nuclide is repeated. This is the case for
+    Bk-243 in the BSkG3 files, where ``barriers-bskg3.dat`` agrees with the
+    first path and not with the second.
     """
     d = {}
 
@@ -168,7 +172,7 @@ def read_ascii_file(fpath: str) -> dict:
                     'dE': [], 'MI': [], 'idx': [],
                 }
                 nbeta_expected = nbeta
-                d[cur_n] = cur
+                d.setdefault(cur_n, cur)
                 continue
 
             # Skip comment / banner lines that are not headers.

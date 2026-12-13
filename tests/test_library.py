@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 
 import pytest
 
@@ -102,6 +103,13 @@ def test_library_query_preserves_fields_provenance_and_lookup_failures(libraries
 
 
 REPLAYED = {'source': 'verified', 'result': 'verified'}
+
+
+@pytest.mark.parametrize('offset', [10**6, sys.maxsize, 10**30])
+def test_offset_beyond_the_last_record_gives_an_empty_page(libraries, offset):
+    old, _ = libraries
+    page = old.query('resonances.swave', offset=offset)
+    assert page['records'] == [] and page['next_offset'] is None
 
 
 def test_replay_accepts_legacy_manifests_and_relocated_installations(libraries, tmp_path):

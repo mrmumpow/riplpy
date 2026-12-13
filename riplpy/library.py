@@ -14,6 +14,7 @@ from zipfile import BadZipFile, ZipFile
 import json
 import os
 import re
+import sys
 
 from . import config
 from .collections import Nuclide
@@ -601,7 +602,8 @@ class RiplLibrary:
                     occurrence = next((i for i, fit in enumerate(fits) if fit is value), None)
                     yield key, value, occurrence
 
-        found = list(islice(matches(), offset, offset + limit + 1))
+        start = min(offset, sys.maxsize - limit - 1)  # islice accepts no more.
+        found = list(islice(matches(), start, start + limit + 1))
         rows = found[:limit]
         model = spec.model3 if self.release == 'ripl3' else spec.model4
         source = {

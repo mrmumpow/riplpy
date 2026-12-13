@@ -232,6 +232,14 @@ db = optical.load_with_modifications(riplpy.get_path())
 print(f"Total potentials (with modifications): {len(db.data)}")
 ```
 
+Some of these files are older than the 2026 library. Applying them returns K of
+the W-183 ground-state band in potential 1481 from 1/2 to 0. Compare the two
+versions before using `load_with_modifications()`.
+
+Potential 4610 in the 2026 library has K = 1/2 for W-182 and K = 0 for W-183.
+The spins of the levels listed there, and potential 610, indicate the reverse.
+RIPLpy returns the values as printed.
+
 ### Database Statistics
 
 ```python

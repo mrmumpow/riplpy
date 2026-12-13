@@ -241,12 +241,12 @@ for n, entry in list(low_barrier.data.items())[:10]:
 |-------|-------------|
 | `n` | Nuclide object |
 | `s` | Element symbol |
-| `Ea` | Inner barrier height [MeV] |
+| `Va` | Inner barrier height [MeV] (also available as `Ea`) |
 | `dVa` | Inner barrier-height uncertainty [MeV] |
 | `hwa` | Inner barrier curvature [MeV] |
 | `dwa` | Inner curvature uncertainty [MeV] |
 | `syma` | Inner saddle point symmetry |
-| `Eb` | Outer barrier height [MeV] |
+| `Vb` | Outer barrier height [MeV] (also available as `Eb`) |
 | `dVb` | Outer barrier-height uncertainty [MeV] |
 | `hwb` | Outer barrier curvature [MeV] |
 | `dwb` | Outer curvature uncertainty [MeV] |

@@ -884,7 +884,8 @@ def get_mass(Z_or_nuclide, A: int = None, model: str = 'ame20') -> float:
                'hfb14', 'hfb27', 'bskg3', 'd1m'. Default: 'ame20'
 
     Returns:
-        Mass excess in MeV
+        Mass excess in MeV, or None if the table lists the nucleus without one.
+        The theoretical tables do so for about 100 light nuclei.
 
     Examples:
         >>> riplpy.get_mass(82, 208)  # Using Z, A
@@ -1028,7 +1029,7 @@ def get_gdr(Z_or_nuclide, A: int = None, model: str = 'auto') -> object:
                nuclei); entry.In is 1 for a recommended experimental value
                and 0 for a systematics value.
                'exp_smlo' / 'exp_slo' -- RIPL-4 recommended experimental fits
-               only (157 nuclei), with uncertainties and fitted energy range.
+               only (163 nuclei), with uncertainties and fitted energy range.
                'theory' -- RIPL-3 theoretical table (full RIPL-3 distribution
                only).
                'auto' (default) -- 'theory' if that table is loaded, else
@@ -1622,7 +1623,8 @@ def get_omp_reference(ref_num: int) -> object:
     """Get bibliographic reference for an optical model potential.
 
     Args:
-        ref_num: Reference number
+        ref_num: Number in the list of references. It is not the number of the
+            potential (iref), whose reference is in ``get_omp(iref).header``.
 
     Returns:
         Reference object with citation text

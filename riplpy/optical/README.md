@@ -44,7 +44,7 @@ import riplpy.optical as optical
 # Load optical database
 optical.load(riplpy.get_path())
 
-# Get a specific potential by reference number
+# Get a specific potential by its number (iref)
 pot = optical.db.potentials.get(2405)
 print(f"Potential iref=2405:")
 print(f"  Author: {pot.header.author}")
@@ -204,7 +204,8 @@ import riplpy.optical as optical
 
 optical.load(riplpy.get_path())
 
-# Get reference for a potential
+# Get an entry of the reference list. Its number is not the iref of a potential,
+# whose own reference is in optical.db.potentials.get(iref).header.
 ref = optical.db.references.get(100)
 print(f"Reference 100:")
 print(f"  Citation: {ref.citation}")
@@ -271,7 +272,7 @@ to `optical.omp.load(file_path=...)`.
 ### Spherical OMP
 | Field | Description |
 |-------|-------------|
-| `iref` | Reference number |
+| `iref` | Number of the potential. The references have their own numbers. |
 | `header` | Author, title, reference info |
 | `validity` | Z, A, E ranges of validity |
 | `flags` | Model type, relativistic, dispersive flags |
@@ -281,7 +282,7 @@ to `optical.omp.load(file_path=...)`.
 ### Coupled-Channel OMP
 | Field | Description |
 |-------|-------------|
-| `iref` | Reference number |
+| `iref` | Number of the potential. The references have their own numbers. |
 | `header` | Author, title, reference info |
 | `validity` | Z, A, E ranges of validity |
 | `flags` | Model type flags |
@@ -340,7 +341,7 @@ pot = riplpy.get_omp(2405)
 potentials = riplpy.find_omp('n', 82, 208, E=14.0)
 irefs = riplpy.list_omps(projectile='n')
 deforms = riplpy.get_deformations(94, 239)   # every row for Pu-239
-ref = riplpy.get_omp_reference(100)
+ref = riplpy.get_omp_reference(100)          # number in the reference list, not iref
 ```
 
 ## Physical Background

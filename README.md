@@ -346,7 +346,7 @@ print(riplpy.in_sections(n))
 
 # Find specific databases containing a nucleus
 print(riplpy.in_dbs(n))
-# [('masses', 'ame20'), ('levels', 'discrete_levels'), ...]
+# [('densities', 'bsk14_comb'), ('densities', 'bskg3_comb'), ...]
 ```
 
 ### Convenience Functions

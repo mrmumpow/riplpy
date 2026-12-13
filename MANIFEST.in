@@ -2,7 +2,7 @@
 # at build time; these rules only shape what lands in the sdist. README.md and
 # LICENSE.txt are pulled in automatically by the `readme`/`license-files`
 # fields.
-include CHANGELOG.md pytest.ini tests/conftest.py
+include CHANGELOG.md pytest.ini tests/__init__.py tests/conftest.py
 
 # Never ship editor/OS cruft or bytecode.
 global-exclude .DS_Store

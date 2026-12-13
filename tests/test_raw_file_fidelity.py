@@ -33,6 +33,7 @@ import riplpy.densities as densities
 from riplpy.collections import Nuclide
 from riplpy import optical, resonances
 from riplpy.fission import empire
+from riplpy.optical import coupled_channel
 
 
 # ---------------------------------------------------------------------------
@@ -427,3 +428,74 @@ class TestDeformationSources:
         db = optical.deformations.load(directory=ripl_path)
         read = [e for key in db.data for e in db.get_fits(key)]
         assert sorted(_deformation_rows(read)) == sorted(raw)
+
+
+# ---------------------------------------------------------------------------
+# Coupled-channel levels of the rigid-soft and soft deformed rotor models
+# ---------------------------------------------------------------------------
+
+def _isotope(parse, header, hamiltonian, level):
+    return parse(iter(['1', header, *hamiltonian, level]))[0].levels[0]
+
+
+_HAMILTONIAN = ['1 1 1 1 1 1', '1 1 1 1 1 1', '1 1 1 1 1']
+
+
+class TestCoupledChannelLevelColumns:
+    """Column meanings follow OMIN30 in optical/om-summary-2026/om_retrieve.f."""
+
+    def test_rigid_soft_level_has_four_integers_before_the_deformation(self):
+        """Potential 2412, 238U: the fourth integer is a filler zero."""
+        level = _isotope(coupled_channel.parse_rigid_soft_isotopes,
+                         '92 238 1 8 6 .0 2.300E-01 6.000E-02 -6.400E-03', [],
+                         '  1.06030000    2.0   1 4 0 4 0  0.020   1.0')
+        assert (level.ko, level.nca, level.numb) == (4, 0, 4)
+        assert (level.defv, level.defr) == (0.02, 1.0)
+
+    def test_soft_deformed_level_with_twelve_columns(self):
+        """Potential 2421, 232Th."""
+        level = _isotope(coupled_channel.parse_soft_deformed_isotopes,
+                         '90 232 1 8 6 .0 0.2 0.1 0.0', _HAMILTONIAN,
+                         ' .7144200-00     1   -1 0 0 1     0.000 1.0     1 0 0 1')
+        assert (level.ko, level.nca, level.numb, level.defv, level.defr) == (0, 0, 1, 0.0, 1.0)
+        assert (level.ntu, level.nnb, level.nng, level.nno) == (1, 0, 0, 1)
+
+    def test_soft_deformed_level_without_deformation_columns(self):
+        """Potential 2420 leaves the two deformation columns out for some isotopes."""
+        level = _isotope(coupled_channel.parse_soft_deformed_isotopes,
+                         '92 233 1 8 6 2.5 0.2 0.1 0.0', _HAMILTONIAN,
+                         ' .3000000-00   2.5   -1 5 0 3     1 0 0 2')
+        assert (level.ko, level.nca, level.numb, level.defv, level.defr) == (5, 0, 3, None, None)
+        assert (level.ntu, level.nnb, level.nng, level.nno) == (1, 0, 0, 2)
+
+    def test_unknown_column_count_is_refused(self):
+        with pytest.raises(ValueError, match='level'):
+            _isotope(coupled_channel.parse_rigid_soft_isotopes,
+                     '92 238 1 8 6 .0 0.2 0.1 0.0', [], '1.0603 2.0 1 4 0 4')
+
+    def test_every_level_of_the_source_file(self, ripl_path):
+        path = os.path.join(ripl_path, 'optical', 'om-data', 'om-parameter-u.dat')
+        with open(path, encoding='utf-8', errors='replace') as fp:
+            blocks = re.split(r'^\+{20,}.*$', fp.read().replace('\r', ''), flags=re.M)
+        raw = {}
+        for block in blocks:
+            lines = block.strip('\n').split('\n')
+            if len(lines) < 11 or lines[10].split()[0] not in ('4', '5'):
+                continue
+            for tokens in map(str.split, lines[11:]):
+                if len(tokens) < 9 or tokens[2] not in ('1', '+1', '-1'):
+                    continue
+                deformation = {9: tokens[7:9], 10: None, 12: tokens[6:8]}[len(tokens)]
+                soft = tokens[-4:] if len(tokens) > 9 else [0, 0, 0, 0]
+                raw.setdefault(int(lines[0].split()[0]), []).append((
+                    *map(int, tokens[3:6]), *(map(float, deformation) if deformation else (None, None)),
+                    *map(int, soft)))
+
+        db = optical.omp.load(directory=ripl_path)
+        read = {
+            iref: [(e.ko, e.nca, e.numb, e.defv, e.defr, e.ntu, e.nnb, e.nng, e.nno)
+                   for isotope in omp.isotopes for e in isotope.levels]
+            for iref, omp in db.data.items() if omp.flags.imodel in (4, 5)
+        }
+        assert sum(map(len, raw.values())) == 221
+        assert read == raw

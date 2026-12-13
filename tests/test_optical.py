@@ -31,6 +31,8 @@ class TestFortranFloatParser:
         assert parse_fortran_float("1.00000+3") == pytest.approx(1.0e+3)
         assert parse_fortran_float("-1.00000-3") == pytest.approx(-1.0e-3)
         assert parse_fortran_float("2.5-2") == pytest.approx(2.5e-2)
+        # The nearest number, as for the same value with an E.
+        assert parse_fortran_float("1.1-2") == 1.1e-2
 
     def test_zero_values(self):
         """Test parsing zero and near-zero values."""

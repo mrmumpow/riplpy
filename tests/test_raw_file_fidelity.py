@@ -499,3 +499,30 @@ class TestCoupledChannelLevelColumns:
         }
         assert sum(map(len, raw.values())) == 221
         assert read == raw
+
+
+# ---------------------------------------------------------------------------
+# Meaning of the strength coefficients pot(22) to pot(25)
+# ---------------------------------------------------------------------------
+
+def _strength(**coefficients):
+    values = [0.0] * 25
+    for name, value in coefficients.items():
+        values[int(name[1:]) - 1] = value
+    return optical.core.PotentialStrength(values)
+
+
+class TestStrengthForms:
+
+    def test_only_one_form_applies(self):
+        """om_retrieve.f tests pot(24), then pot(23), then pot(22)."""
+        koning = _strength(k22=1.65, k23=56.0, k24=1.0)
+        assert (koning.is_koning_form, koning.is_varner_form, koning.is_smith_form) == (True, False, False)
+        varner = _strength(k22=1.0, k23=1.0)
+        assert (varner.is_varner_form, varner.is_smith_form) == (True, False)
+        assert _strength(k22=1.0).is_smith_form
+
+    def test_coulomb_shift_does_not_select_a_form(self):
+        """Potential 4108: pot(25) is set but the standard form applies."""
+        assert _strength(k2=-0.32, k25=0.84).energy_dep == -0.32
+        assert _strength(k2=-0.32, k24=1.0).energy_dep is None

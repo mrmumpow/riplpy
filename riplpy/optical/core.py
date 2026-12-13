@@ -118,17 +118,21 @@ class PotentialStrength:
     @property
     def energy_dep(self) -> Optional[float]:
         """Direct linear-energy coefficient for the standard form, if applicable."""
-        return None if any(self.values[21:]) else self.values[1]
+        return None if any(self.values[21:24]) else self.values[1]
+
+    # om_retrieve.f tests pot(24), then pot(23), then pot(22), and the first
+    # nonzero one selects the form. Koning records reuse pot(22) for AlphaV and
+    # pot(23) for a reference mass number. pot(25) is a Coulomb shift.
 
     @property
     def is_smith_form(self) -> bool:
         """Check if using Smith parameterization."""
-        return self.values[21] != 0.0
+        return self.values[21] != 0.0 and not any(self.values[22:24])
 
     @property
     def is_varner_form(self) -> bool:
         """Check if using Varner parameterization."""
-        return self.values[22] != 0.0
+        return self.values[22] != 0.0 and self.values[23] == 0.0
 
     @property
     def is_koning_form(self) -> bool:

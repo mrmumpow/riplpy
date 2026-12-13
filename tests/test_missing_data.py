@@ -86,6 +86,14 @@ def test_release_that_contradicts_the_files_is_refused(trees):
     assert riplpy.get_version(current) == 'ripl4'
 
 
+@pytest.mark.parametrize('section', riplpy.sections)
+def test_loading_one_section_from_a_folder_without_its_files_warns(section, tmp_path):
+    """A wrong folder must not look like a successful load of nothing."""
+    with pytest.warns(MissingDataWarning, match=rf'riplpy\.{section}\.load\(\).*{section}\.') as caught:
+        getattr(riplpy, section).load(str(tmp_path))
+    assert caught[0].filename == __file__
+
+
 def test_lookup_in_a_table_without_data_says_so(ripl_path):
     """RIPL-4 has no FRDM1995 table, which is not the same as no Pb-208 in it."""
     riplpy.masses.load(directory=ripl_path)

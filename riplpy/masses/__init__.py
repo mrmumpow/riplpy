@@ -5,6 +5,7 @@ import logging as _logging
 # RIPLpy
 from riplpy.config import get_version as _get_version
 from riplpy.config import resolve_directory as _resolve_directory
+from riplpy.config import warns_if_missing as _warns_if_missing
 from riplpy.db import _DbAccessor
 from riplpy.exceptions import RiplFileNotFoundError as _RiplFileNotFoundError
 
@@ -133,6 +134,7 @@ def load_only_masses(directory: str) -> None:
     db.ws4 = load_model('ws4', ws4.load, 'WS4')
 
 
+@_warns_if_missing
 def load(directory: str = None, include_heavy: bool = False) -> None:
     """Load the entire database of the Masses section of RIPL.
 

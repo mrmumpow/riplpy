@@ -16,10 +16,12 @@ Attributes:
 """
 
 # OS
+import functools
 import os
+import sys
 import warnings
 
-from riplpy.exceptions import RiplFileNotFoundError
+from riplpy.exceptions import MissingDataWarning, RiplFileNotFoundError
 
 # ========================
 # Path Management
@@ -556,7 +558,53 @@ RIPL3_UNAVAILABLE_DATABASES = {
     'fission': {'bskg3_barriers', 'd1m_barriers', 'empire_barriers'},
     'gamma': {'experiment_systematics_slo', 'experiment_systematics_smlo'},
     'masses': {'ame20', 'bskg3', 'd1m', 'frdm2012', 'hfb27', 'ws4'},
+    'optical': {'rop2013'},
 }
+
+
+def missing_in_section(module, directory: str = None) -> list:
+    """List the databases of a section module that hold no entries.
+
+    Leaves out the tables that the section skips unless asked and those that
+    the selected release never had.
+    """
+    accessor = getattr(module, 'db', None)
+    if not callable(accessor):
+        return []
+    section = module.__name__.rpartition('.')[2]
+    ignored = set(getattr(module, '_deferred', ()))
+    if get_version(directory) == 'ripl3':
+        ignored |= RIPL3_UNAVAILABLE_DATABASES.get(section, set())
+    missing = set(accessor._absent)
+    for name in accessor():
+        value = getattr(accessor, name)
+        try:
+            empty = value is None or len(value) == 0
+        except TypeError:
+            continue  # Not a sized container; cannot tell, so do not report
+        if empty:
+            missing.add(name)
+    return sorted(missing - ignored)
+
+
+def warns_if_missing(load):
+    """Make the ``load()`` of a section warn about the databases it left empty.
+
+    riplpy.load() calls the undecorated function and warns once for all sections.
+    """
+    @functools.wraps(load)
+    def wrapper(directory: str = None, *args, **kwargs):
+        load(directory, *args, **kwargs)
+        missing = missing_in_section(sys.modules[load.__module__], directory)
+        if missing:
+            section = load.__module__.rpartition('.')[2]
+            warnings.warn(
+                f"{load.__module__}.load(): {len(missing)} database(s) are empty because their data "
+                f"files were not found (or held no entries) under {resolve_directory(directory)}: "
+                f"{', '.join(f'{section}.{name}' for name in missing)}. "
+                "Lookups in these databases will fail.",
+                MissingDataWarning, stacklevel=2)
+    return wrapper
 
 RIPL4_DATA_DIRS = {
     'densities_bsk14_comb': (os.path.join('densities', 'total', 'bsk14-comb'),),

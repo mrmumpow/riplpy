@@ -1,6 +1,7 @@
 
 # RIPLpy
 import riplpy as _riplpy
+from riplpy.config import warns_if_missing as _warns_if_missing
 from riplpy.db import _DbAccessor
 from riplpy.exceptions import RiplFileNotFoundError as _RiplFileNotFoundError
 
@@ -68,6 +69,7 @@ def _safe_load(loader, model_name: str, directory: str, db_cls):
         return db_cls()
 
 
+@_warns_if_missing
 def load(directory: str = None, include_paths: bool = False) -> None:
     """Load the entire database of the Fission section of RIPL.
 

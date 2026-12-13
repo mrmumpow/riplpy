@@ -2,6 +2,7 @@
 # RIPLpy
 from riplpy import logger as _logger
 from riplpy.config import resolve_directory as _resolve_directory
+from riplpy.config import warns_if_missing as _warns_if_missing
 from riplpy.db import _DbAccessor
 from riplpy.exceptions import RiplFileNotFoundError
 
@@ -52,6 +53,7 @@ def _safe_load(name: str, loader, *args, **kwargs):
         return None
 
 
+@_warns_if_missing
 def load(directory: str = None) -> None:
     """Load the entire database of the Densities section of RIPL.
 

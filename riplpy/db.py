@@ -1485,16 +1485,18 @@ class _DbAccessor:
         """Store dynamically assigned attributes and aliases separately. """
         super().__setattr__("_attributes", set())
         super().__setattr__("_aliases", {})
+        # Databases a section loader found no file for and did not create.
+        super().__setattr__("_absent", ())
 
     def __setattr__(self, name, value):
         """Set attribute so long as it isn't protected. """
-        if name not in ("_attributes", "_aliases") and not name.startswith("__"):
+        if name not in ("_attributes", "_aliases", "_absent") and not name.startswith("__"):
             self._attributes.add(name)
         super().__setattr__(name, value)
 
     def __delattr__(self, name):
         """Remove an attribute and its name from the public database index."""
-        if name in ("_attributes", "_aliases"):
+        if name in ("_attributes", "_aliases", "_absent"):
             raise AttributeError(f"Cannot delete protected accessor attribute {name!r}")
         super().__delattr__(name)
         if not name.startswith("__"):

@@ -107,7 +107,8 @@ def _parallel_load(section: str, directory: str = None) -> None:
       for name in module.db():
          setattr(module.db, name, None)
       try:
-         module.load(directory=directory)
+         # Without the warning per section: _load_databases() gives one for all.
+         getattr(module.load, '__wrapped__', module.load)(directory=directory)
       except Exception as exc:  # noqa: BLE001
          logger.warning(
             f"load(): section '{section}' could not be fully loaded: {exc}"
@@ -234,29 +235,8 @@ def missing_databases(directory: str = None) -> list:
       >>> riplpy.missing_databases()
       ['densities.bsfg', 'densities.ct', ...]
    """
-   missing = []
-   version = config.get_version(directory)
-   unavailable = (config.RIPL3_UNAVAILABLE_DATABASES
-                  if version == 'ripl3' else {})
-   for section in sections:
-      module = globals()[section]
-      accessor = getattr(module, 'db', None)
-      if not callable(accessor):
-         continue
-      deferred = getattr(module, '_deferred', ())
-      for name in accessor():
-         if name in deferred or name in unavailable.get(section, ()):
-            continue
-         value = getattr(accessor, name)
-         if value is None:
-            missing.append(f"{section}.{name}")
-            continue
-         try:
-            if len(value) == 0:
-               missing.append(f"{section}.{name}")
-         except TypeError:
-            continue  # Not a sized container; cannot tell, so do not report
-   return sorted(missing)
+   return sorted(f'{section}.{name}' for section in sections
+                 for name in config.missing_in_section(globals()[section], directory))
 
 
 def _database_contains_nucleus(db_obj, x) -> bool:

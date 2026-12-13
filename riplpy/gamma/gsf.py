@@ -263,7 +263,8 @@ class Database(_db.Database):
         write_ascii_file(fpath, self.data, entry)
 
     def save_entries_by_Z(self, directory: str) -> None:
-        """Save entries grouped by element to separate files. """
+        """Save each nuclide to its own file, creating the directory if needed."""
+        _os.makedirs(directory, exist_ok=True)
         for entry in self.data.keys():
             fn = f"gsf_Z{entry.Z:03d}A{entry.A:03d}.dat"
             fpath = _os.path.join(directory, fn)

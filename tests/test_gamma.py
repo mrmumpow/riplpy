@@ -47,6 +47,15 @@ def test_saved_strength_states_the_unit_of_its_values(tmp_path):
     assert 'fE1[mb/MeV]' in saved.read_text()
 
 
+def test_saving_one_file_per_nuclide_creates_the_directory(tmp_path):
+    source = tmp_path / 'source.dat'
+    source.write_text(' Z=   8 A=  17 O\n  U[MeV]  fE1[mb/MeV]\n    0.200   1.484E-05\n')
+    db = gamma.gsf.Database()
+    db.load(str(source))
+    db.save_entries_by_Z(str(tmp_path / 'new' / 'tables'))
+    assert (tmp_path / 'new/tables/gsf_Z008A017.dat').is_file()
+
+
 @pytest.mark.parametrize('load', [gamma.exp.load_slo, gamma.exp.load_mlo])
 def test_compact_ripl3_gdr_retains_repeated_fits_and_uncertainties(tmp_path, load):
     source = tmp_path / 'compact.dat'

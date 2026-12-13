@@ -98,7 +98,7 @@ def read_ascii_file(fpath: str) -> dict:
     in_data_section = False
 
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
+        for line in _db.table_lines(fp):
             line_stripped = line.strip()
 
             # Skip empty lines
@@ -108,7 +108,13 @@ def read_ascii_file(fpath: str) -> dict:
             # Check for header block start/end
             if line_stripped.startswith('*') and 'Z=' in line_stripped and 'A=' in line_stripped:
                 # Parse the header
-                Z, A, parity = parse_header(line_stripped)
+                try:
+                    Z, A, parity = parse_header(line_stripped)
+                except ValueError:
+                    # The rows that follow belong to an unknown nuclide.
+                    current_data = None
+                    unreadable += 1
+                    continue
                 current_nuclide = _c.Nuclide(Z=Z, A=A)
                 current_parity = parity
 
@@ -134,17 +140,22 @@ def read_ascii_file(fpath: str) -> dict:
                 continue
 
             # Skip asterisk-only lines and column headers
-            if line_stripped.startswith('*'):
+            if not line_stripped.strip('*'):
                 continue
             if 'U[MeV]' in line_stripped or 'RHOTOT' in line_stripped:
+                if current_data and current_data['U']:
+                    # The heading of this block is missing, so its nuclide is unknown.
+                    current_data = None
+                    unreadable += 1
                 if current_data is not None:
-                    current_data['spin_labels'] = _re.findall(r'\bJ=\s*(\d+(?:/2)?)', line)
+                    current_data['spin_labels'] = _re.findall(r'\bJ=\s*(\d+(?:/2)?)(?!\S)', line)
                 in_data_section = True
                 continue
 
             # Parse data lines
-            if in_data_section and current_data is not None:
-                values = _db.read_density_row(line, len(current_data['spin_labels']))
+            if current_nuclide is not None:
+                values = (_db.read_density_row(line, len(current_data['spin_labels']))
+                          if in_data_section and current_data else None)
                 if values is None:
                     unreadable += 1
                     continue

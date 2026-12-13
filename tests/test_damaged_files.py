@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from riplpy import fission, library, masses, resonances
+from riplpy import Nuclide, densities, fission, library, masses, resonances
 
 
 def _file(parser):
@@ -86,6 +86,8 @@ SAMPLES = {
     'saddle-point density': (
         lambda path: fission.nld_fis.read_ascii_file(path, 'Max1'),
         _BLOCK.format(206, _LEVELS) + _BLOCK.format('2x7', _LEVELS), 1),
+    'combinatorial density': (
+        densities.hfb.Database, _BLOCK.format(206, _LEVELS) + _BLOCK.format('2x7', _LEVELS), 1),
 }
 
 
@@ -96,6 +98,27 @@ def test_damaged_record_is_left_out_with_a_warning(tmp_path, name):
     path.write_text(text)
     with pytest.warns(UserWarning, match=r'row.*table\.dat could not be read'):
         assert len(_file(parser)(path)) == expected
+
+
+def test_damaged_spin_label_is_not_read_as_another_spin(tmp_path):
+    path = tmp_path / 'table.dat'
+    path.write_text(_BLOCK.format(206, _LEVELS) + _BLOCK.format(207, _LEVELS).replace('J=00', 'J=0x'))
+    with pytest.warns(UserWarning, match='1 row of'):
+        data = _file(densities.hfb.Database)(path)
+    assert data[Nuclide(Z=92, A=206)].positive_parity.spin_labels == ['00']
+    assert data[Nuclide(Z=92, A=207)].positive_parity is None
+
+
+@pytest.mark.parametrize('name', ['saddle-point density', 'combinatorial density'])
+@pytest.mark.parametrize('missing', ['Z= 92 A=207', 'U[MeV]'])
+def test_missing_heading_line_does_not_mix_two_blocks(tmp_path, name, missing):
+    path = tmp_path / 'table.dat'
+    second = ''.join(line for line in _BLOCK.format(207, _LEVELS).splitlines(True) if missing not in line)
+    path.write_text(_BLOCK.format(206, _LEVELS) + second)
+    with pytest.warns(UserWarning, match=r'row.*table\.dat could not be read'):
+        data = _file(SAMPLES[name][0])(path)
+    block = getattr(data[Nuclide(Z=92, A=206)], 'positive_parity', None) or data[Nuclide(Z=92, A=206)]['positive_parity']
+    assert (block['U'] if isinstance(block, dict) else block.U) == [0.25]
 
 
 @pytest.mark.parametrize('read, heading, number', [

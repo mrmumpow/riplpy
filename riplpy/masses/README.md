@@ -249,6 +249,14 @@ print(f"  beta2: {deform.beta2:.3f}  +/- {deform.error:.3f}")
 | `Emic` | Microscopic correction [MeV] |
 | `beta2`, `beta4`, ... | Deformation parameters |
 
+RIPLpy returns `None` where a table holds a placeholder instead of a value.
+Saving the database writes the placeholder back.
+
+| Table | Field | Placeholder |
+|-------|-------|-------------|
+| D1M | `Rch` | 9.999 in 2217 rows |
+| HFB-27 | `beta20`, `beta40`, `Rch` | -99.999, -99.999, 0.000 in 196 rows |
+
 ## Writing & Exporting
 
 Every loaded database exposes the standard export interface (CSV, JSON,

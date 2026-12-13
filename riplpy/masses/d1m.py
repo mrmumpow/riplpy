@@ -58,6 +58,11 @@ FORTRAN_FORMAT = '(2i4,1x,a2,1x,i1,3f10.3,f8.3,f8.3)'
 reader = _ff.FortranRecordReader(FORTRAN_FORMAT)
 writer = _ff.FortranRecordWriter(FORTRAN_FORMAT)
 
+# The RIPL-4 file prints this radius for 2217 nuclei from Z=5 to Z=110, 208Pb
+# included; the largest other value is 6.584 fm. Its readme does not explain it.
+# It is read as "not reported" and written back unchanged.
+UNREPORTED_RADIUS = 9.999
+
 # ========================
 
 def read_ascii_file(fpath: str) -> dict:
@@ -80,7 +85,7 @@ def read_ascii_file(fpath: str) -> dict:
                     'Err': data[5],
                     'Mth': data[6],
                     'beta20': data[7],
-                    'Rch': data[8],
+                    'Rch': None if data[8] == UNREPORTED_RADIUS else data[8],
                 }
                 data_dict[n] = package
             except Exception as e:
@@ -103,7 +108,8 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                 entry.Err,
                 entry.Mth,
                 entry.beta20,
-                entry.Rch,
+                # Rows without a calculation leave the radius blank.
+                UNREPORTED_RADIUS if entry.Rch is None and entry.Mth is not None else entry.Rch,
             )
             fp.write(_db.write_fortran_record(writer, line) + "\n")
 
@@ -122,7 +128,7 @@ class Entry(_db.NuclideDatabaseEntry):
         Err: Uncertainty on mass excess [MeV]
         Mth: Calculated D1M mass excess [MeV]
         beta20: Quadrupole deformation
-        Rch: Charge radius [fm]
+        Rch: Charge radius [fm], None where the source prints 9.999
     """
     n      : _c.Nuclide = None
     flag   : int = None

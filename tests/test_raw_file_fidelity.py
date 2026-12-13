@@ -604,3 +604,47 @@ class TestPotentialCitations:
         assert 2405 in optical.db.index.data
         optical.load(directory=str(tmp_path / 'two'))
         assert not hasattr(optical.db, 'index')
+
+
+# ---------------------------------------------------------------------------
+# Placeholders in the mass tables
+# ---------------------------------------------------------------------------
+
+# Rows copied from masses/mass-d1m.dat and mass-hfb27.dat.
+_D1M_PLACEHOLDER = '  82 208 Pb 2   -21.749     0.001   -24.823   0.000   9.999\n'
+_HFB27_PLACEHOLDER = '  14  58 Si 0                       153.045 -99.999 -99.999   0.000\n'
+_EXPERIMENT_ONLY = '   1   2 H  2    13.136     0.000\n'
+
+
+def _load_rows(module, path, *rows):
+    path.write_text(''.join(rows))
+    return module.load(file_path=str(path))
+
+
+class TestMassTablePlaceholders:
+
+    def test_d1m_radius_placeholder_is_not_a_radius(self, tmp_path):
+        """9.999 fm is printed for 2217 nuclei from Z=5 to Z=110."""
+        db = _load_rows(masses.d1m, tmp_path / 'd1m.dat', _D1M_PLACEHOLDER, _EXPERIMENT_ONLY)
+        lead = db.get(Nuclide(Z=82, A=208))
+        assert (lead.Mth, lead.beta20, lead.Rch) == (-24.823, 0.0, None)
+
+    def test_hfb27_deformation_placeholder_is_not_a_deformation(self, tmp_path):
+        db = _load_rows(masses.hfb27, tmp_path / 'hfb27.dat', _HFB27_PLACEHOLDER)
+        silicon = db.get(Nuclide(Z=14, A=58))
+        assert (silicon.Mth, silicon.beta20, silicon.beta40, silicon.Rch) == (153.045, None, None, None)
+
+    def test_saving_writes_the_source_placeholders_back(self, tmp_path):
+        for module, row in ((masses.d1m, _D1M_PLACEHOLDER), (masses.hfb27, _HFB27_PLACEHOLDER)):
+            saved = tmp_path / 'saved.dat'
+            _load_rows(module, tmp_path / 'source.dat', row, _EXPERIMENT_ONLY).save(str(saved))
+            rows = [line.split() for line in saved.read_text().splitlines() if not line.startswith('#')]
+            assert rows == [row.split(), _EXPERIMENT_ONLY.split()]
+
+    def test_no_placeholder_remains_in_the_released_tables(self, ripl_path):
+        d1m = masses.d1m.load(directory=ripl_path).data.values()
+        assert max(e.Rch for e in d1m if e.Rch is not None) < 7
+        assert sum(e.Mth is not None and e.Rch is None for e in d1m) == 2217
+        hfb27 = masses.hfb27.load(directory=ripl_path).data.values()
+        assert min(e.beta20 for e in hfb27 if e.beta20 is not None) > -1
+        assert min(e.Rch for e in hfb27 if e.Rch is not None) > 2

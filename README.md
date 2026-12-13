@@ -294,8 +294,9 @@ print(riplpy.get_path())
 ## Core API
 
 The section loaders and `riplpy.load()` populate the global database accessors.
-An eager load of the full RIPL-4 tree can take about a minute and use several
-gigabytes of memory. Use `RiplLibrary` for selected queries.
+`riplpy.load()` takes a second or two. The discrete levels and the spin-dependent
+level densities are stored in one file per element, and the file of an element is
+read when you first use it. If you change the files, load them again.
 
 ### Working with Nuclei
 
@@ -451,10 +452,10 @@ In addition to the scalar parameter tables, the RIPL-4 release ships large
 per-nucleus / per-Z **array (spectral/tabular) datasets**.
 
 `riplpy.load()` skips the gamma strength functions, fission paths and
-saddle-point level densities. It does read the four combinatorial level-density
-tables, which take about 8 GB of memory, and needs about a minute. If you want
-one table or one element, use `RiplLibrary` (see [Quick start](#quick-start)),
-load one section such as `riplpy.masses.load()`, or call the helpers below.
+saddle-point level densities. Use `RiplLibrary` (see [Quick start](#quick-start))
+or the helpers below for those. The four combinatorial level-density tables are
+read one element at a time as you use them. Exporting one of them whole reads
+every element, and all four together take about 8 GB of memory.
 
 Every entry is a uniform
 `PacketEntry` supporting both `entry['U']` and `entry.U` access plus

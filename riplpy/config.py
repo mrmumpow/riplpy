@@ -577,12 +577,8 @@ def missing_in_section(module, directory: str = None) -> list:
         ignored |= RIPL3_UNAVAILABLE_DATABASES.get(section, set())
     missing = set(accessor._absent)
     for name in accessor():
-        value = getattr(accessor, name)
-        try:
-            empty = value is None or len(value) == 0
-        except TypeError:
-            continue  # Not a sized container; cannot tell, so do not report
-        if empty:
+        # Truth rather than length: counting could read a whole table.
+        if not getattr(accessor, name):
             missing.add(name)
     return sorted(missing - ignored)
 

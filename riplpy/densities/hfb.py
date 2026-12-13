@@ -358,6 +358,14 @@ class Database(_db.NuclideDatabase):
     entry: object = Entry
     writer: object = write_ascii_file
 
+    @staticmethod
+    def nuclides_in(fpath: str) -> list:
+        """List the nuclides of a file from its block titles, without reading the densities."""
+        with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+            titles = [line.strip() for line in fp if 'Z=' in line and 'A=' in line]
+        found = (parse_header(title) for title in titles if title.startswith('*'))
+        return list(dict.fromkeys(_c.Nuclide(Z=Z, A=A) for Z, A, _ in found))
+
     def load(self, fpath: str) -> None:
         """Load HFB level density data from an ASCII file."""
         _data = type(self).reader(fpath)
@@ -367,16 +375,14 @@ class Database(_db.NuclideDatabase):
             self.data[n] = Entry(n=n, positive_parity=positive, negative_parity=negative)
 
     def load_all(self, directory: str) -> None:
-        """Load HFB level densities from all element files."""
+        """Make every element available. The file of an element is read when it is first used."""
         db_loc = _config.resolve_data_dir('densities_hfb', directory)
         if not _os.path.exists(db_loc):
             _logger.warning(f"HFB level density directory not found: {db_loc}")
             return
 
-        for fn in _os.listdir(db_loc):
-            if fn.endswith('.tab'):
-                fpath = _os.path.join(db_loc, fn)
-                self.load(fpath)
+        self._load_element_files([_os.path.join(db_loc, fn) for fn in sorted(_os.listdir(db_loc))
+                                  if fn.endswith('.tab')])
 
     def load_element(self, Z: int, directory: str) -> None:
         """Load HFB level densities for a specific element."""
@@ -393,7 +399,7 @@ class Database(_db.NuclideDatabase):
         """Save HFB level densities for a specific element to a file."""
         fpath = _os.path.join(directory, f"z{Z:03d}.tab")
         # Filter entries for this element
-        element_data = {k: v for k, v in self.data.items() if v.n.Z == Z}
+        element_data = self.filter(Z=Z).data
         if element_data:
             type(self).writer(fpath, element_data)
 

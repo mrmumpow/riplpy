@@ -368,13 +368,10 @@ class Database(_db.NuclideDatabase):
             self.data[entry] = _data[entry]
 
     def load_all(self, directory: str) -> None:
-        """Read the entire database into memory from many individual ASCII files. """
+        """Make every element available. The file of an element is read when it is first used."""
         directory = _config.resolve_directory(directory)
-        # Loop over the element numbers
-        for Z in range(1, 119):
-            fpath = _os.path.join(directory, local_data_dir, f"z{Z:03d}.dat")
-            if _os.path.isfile(fpath):
-                self.load(fpath)
+        paths = [_os.path.join(directory, local_data_dir, f"z{Z:03d}.dat") for Z in range(1, 119)]
+        self._load_element_files([path for path in paths if _os.path.isfile(path)])
 
     def load_element(self, Z: int, directory: str) -> None:
         """Read the database entry for element with proton number (Z). """

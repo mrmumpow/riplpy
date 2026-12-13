@@ -17,6 +17,7 @@ logger.addHandler(_logging.NullHandler())
 from . import config as config
 from .collections import *
 from .collections import _integer_count
+from .db import ElementFiles as _ElementFiles
 from .models import Models
 from . import densities
 from . import fission
@@ -145,6 +146,10 @@ def load(directory: str = None, quick: bool = False,
        A section whose backing data is absent (e.g. a legacy RIPL-3 layout, or
        a partial install) is skipped with a warning rather than aborting the
        whole load. Each call replaces the previously loaded data.
+
+       Discrete levels and spin-dependent level densities have one file per
+       element. It is read when that element is first used, so a damaged file
+       is reported then.
    """
    with _load_lock:
       _load_databases(directory, quick, version)
@@ -243,6 +248,8 @@ def _database_contains_nucleus(db_obj, x) -> bool:
    """Match a nuclide or element against database keys and entry fields."""
    if x in db_obj.data:
       return True
+   if isinstance(x, Element) and isinstance(db_obj.data, _ElementFiles):
+      return bool(db_obj.data.element(x.Z))
    if isinstance(x, Element):
       for key, value in db_obj.data.items():
          candidates = value if isinstance(value, list) else (value,)
@@ -298,7 +305,7 @@ def in_sections(x: Nuclide | Element) -> list:
       Examples:
          (1) Return the section names that the input is in::
             $ import riplpy
-            $ riplpy.load() # This will take some time
+            $ riplpy.load()
             $ n = riplpy.Nuclide(Z=46, a=119)
             $ riplpy.in_sections(n) # ['densities', 'gamma', 'levels', 'masses']
    """
@@ -389,18 +396,7 @@ def list_databases(section: str = None, include_empty: bool = True) -> list | di
         names = list(accessor())
         if include_empty:
             return names
-        kept = []
-        for name in names:
-            value = getattr(accessor, name)
-            if value is None:
-                continue
-            try:
-                if len(value) == 0:
-                    continue
-            except TypeError:
-                pass  # Not a sized container; keep it
-            kept.append(name)
-        return kept
+        return [name for name in names if getattr(accessor, name)]
 
     if section is not None:
         if section not in sections:

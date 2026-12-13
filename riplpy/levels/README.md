@@ -20,7 +20,7 @@ import riplpy
 import riplpy.levels as levels
 from riplpy import Nuclide
 
-# Load levels data (may take some time)
+# Load levels data. The file of an element is read on first use.
 levels.load(riplpy.get_path())
 
 # Get discrete levels for Fe-56

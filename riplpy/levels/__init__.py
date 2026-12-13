@@ -29,8 +29,7 @@ def load(directory: str = None) -> None:
                is used (set_path(), RIPL_LOCATION env var, ~/.riplpyrc, or an
                auto-detected location).
 
-       Once this method is called, the databases cannot be unloaded.
-       Warning: this method can take a long time to complete.
+       The level schemes of an element are read when they are first used.
     """
     directory = _resolve_directory(directory)
 

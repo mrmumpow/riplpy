@@ -35,11 +35,10 @@ import riplpy
 import riplpy.densities as densities
 from riplpy import Nuclide
 
-# Read one table. densities.load() reads all of them and needs about 8 GB.
-egsm = densities.egsm.load(riplpy.get_path())
+densities.load(riplpy.get_path())
 
 # Get EGSM parameters for Fe-57 (RIPL-4; works with the GitHub release)
-entry = egsm.get(Nuclide(Z=26, A=57))
+entry = densities.db.egsm.get(Nuclide(Z=26, A=57))
 print(f"Level density parameter a: {entry.a:.3f} MeV^-1")
 ```
 
@@ -144,7 +143,7 @@ from riplpy import Nuclide
 densities.load(riplpy.get_path())
 
 # The combinatorial tables (bsk14_comb, bskg3_comb, qrpabe, thfb_comb) are
-# spin- and parity-dependent. densities.load() populates them automatically.
+# spin- and parity-dependent. The file of an element is read on first use.
 fe56 = Nuclide(Z=26, A=56)
 entry = densities.db.bsk14_comb.get(fe56)
 

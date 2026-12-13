@@ -22,6 +22,12 @@
   RIPL-4 table of SLO fits with uncertainties gives 478 rows instead of 163. Pass
   `all_fits=False` for one row per nuclide.
 
+- `riplpy.load()` takes about a second and 0.1 GB of memory instead of a minute and
+  8 GB. The discrete levels and the spin-dependent level densities of an element
+  are read when they are first used. Lookups, filters and exports are called as before.
+  The `data` of these tables is a mapping that reads on demand, not a `dict`; use
+  `dict(db.data)` where a `dict` is required.
+
 ### Corrections
 
 - RIPLpy 0.6.6 and the previous 1.0 candidate lost the minus sign on
@@ -139,6 +145,10 @@ Regenerate exports that used any of these tables.
 - `python -m riplpy` runs the command line.
 - `Nuclide()` raises a `ValueError` when its fields contradict each other, such
   as `Z=82, N=126, A=200`.
+- `riplpy.levels.load()` and the other section loaders give a warning that names
+  the tables they found no files for.
+- The last row of a table file that is cut off is left out with a warning. A
+  shortened number was read as a value.
 - A `RIPL_LOCATION` that is not a directory gives a warning that names the folder
   used instead.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
@@ -152,6 +162,8 @@ Regenerate exports that used any of these tables.
 - Saved EGSM and spin-dependent density tables use the published column
   positions. Earlier versions wrote wider columns that fixed-format readers
   would misread.
+- Saved tables print element symbols in the RIPL columns: one-letter symbols
+  start in the first one, and elements beyond 118 give the last two digits of Z.
 - Saved strength files state the unit of their values, also available as
   `fE1_unit`.
 - The wheel and the source archive contain the section guides.

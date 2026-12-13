@@ -10,10 +10,15 @@ import os as _os
 
 # CSV
 import csv as _csv
+import re as _re
 
 # JSON
 import json as _json
 import warnings as _warnings
+
+# Mapping and lock for tables read one element at a time
+from collections.abc import MutableMapping as _MutableMapping
+from threading import RLock as _RLock
 
 # Dataclasses
 from dataclasses import dataclass as _dataclass, fields as _fields, is_dataclass as _is_dataclass
@@ -447,6 +452,90 @@ class PacketEntry:
         return f"{type(self).__name__}({', '.join(parts)})"
 
 
+_READ_LOCK = _RLock()
+
+
+class ElementFiles(_MutableMapping):
+    """Entries of a table stored in one file per element, read when first used.
+
+    Behaves like the dictionary it replaces. A lookup reads the file of that
+    element, and anything that needs every entry reads the remaining files.
+
+    Args:
+        db_class: Database class whose ``load()`` reads one of the files. If it
+            has a ``nuclides_in()``, the nuclides are listed without a full read.
+        files: Path of the file of each element, keyed by atomic number.
+    """
+
+    def __init__(self, db_class, files: dict) -> None:
+        self._db_class = db_class
+        self._unread = {Z: _os.path.abspath(files[Z]) for Z in sorted(files)}
+        self._elements = dict.fromkeys(self._unread)
+        self._listed = {}
+
+    def element(self, Z: int) -> dict:
+        """Return the entries of one element, reading its file if necessary."""
+        if Z in self._unread:
+            with _READ_LOCK:
+                if Z in self._unread:
+                    db = self._db_class()
+                    try:
+                        db.load(self._unread[Z])
+                    except Exception as exc:
+                        raise FileFormatError(f"Failed to read {self._unread[Z]}: {exc}") from exc
+                    self._elements[Z] = db.data
+                    del self._unread[Z]
+        return self._elements.get(Z) or {}
+
+    def items_of(self, wanted):
+        """Iterate over the entries of the elements for which ``wanted(Z)`` is true."""
+        for Z in [Z for Z in self._elements if wanted(Z)]:
+            yield from self.element(Z).items()
+
+    def _keys_of(self, Z):
+        """List the keys of one element, from the headings of its file if it is unread."""
+        list_nuclides = getattr(self._db_class, 'nuclides_in', None)
+        path = self._unread.get(Z)
+        if path is None or list_nuclides is None:
+            return self.element(Z)
+        if Z not in self._listed:
+            self._listed[Z] = list_nuclides(path)
+        return self._listed[Z]
+
+    def __getitem__(self, key):
+        return self.element(getattr(key, 'Z', None))[key]
+
+    def __contains__(self, key) -> bool:
+        return key in self.element(getattr(key, 'Z', None))
+
+    def __setitem__(self, key, value) -> None:
+        Z = getattr(key, 'Z', None)
+        self.element(Z)
+        self._elements.setdefault(Z, {})[key] = value
+
+    def __delitem__(self, key) -> None:
+        del self.element(getattr(key, 'Z', None))[key]
+
+    def __iter__(self):
+        for Z in list(self._elements):
+            yield from self._keys_of(Z)
+
+    def __len__(self) -> int:
+        return sum(len(self._keys_of(Z)) for Z in self._elements)
+
+    def __bool__(self) -> bool:
+        return bool(self._unread) or any(self._elements.values())
+
+    def clear(self) -> None:
+        self._unread, self._elements, self._listed = {}, {}, {}
+
+    def copy(self) -> dict:
+        return dict(self)
+
+    def __repr__(self) -> str:
+        return f"<{len(self._elements)} element files, {len(self._elements) - len(self._unread)} read>"
+
+
 class Database:
     """A generic representation of a RIPL database that accesses information from a single ASCII file. 
     
@@ -559,10 +648,11 @@ class Database:
         if module_name.startswith('riplpy.'):
             module_name = module_name[7:]  # Remove 'riplpy.' prefix
 
-        count = len(self.data)
-
-        if count == 0:
+        if not self.data:
             return f"<{class_name}: {module_name} (empty)>"
+        if isinstance(self.data, ElementFiles):
+            return f"<{class_name}: {module_name} ({repr(self.data)[1:-1]})>"
+        count = len(self.data)
 
         # Try to get Z range for nuclide databases
         z_info = ""
@@ -1266,8 +1356,12 @@ class Database:
 
         # Create a new database of the same type
         result = type(self)()
+        items = self.data.items()
+        if predicate is None and 'Z' in kwargs and isinstance(self.data, ElementFiles):
+            Z = kwargs['Z']
+            items = self.data.items_of(Z if callable(Z) else Z.__eq__)
 
-        for key, entry in self.data.items():
+        for key, entry in items:
             # If predicate is provided, use it directly
             if predicate is not None:
                 if callable(predicate) and predicate(entry):
@@ -1288,6 +1382,8 @@ class Database:
         which is indistinguishable from a valid empty answer.
         """
         entry_cls = self.entry
+        if all(name in ('Z', 'A', 'N') for name in kwargs):
+            return
         sample = next(iter(self.data.values()), None)
         if entry_cls is None and sample is not None:
             entry_cls = type(sample)
@@ -1370,7 +1466,11 @@ class Database:
             >>> db.filter_by_range('Mth', max_val=0)
         """
         result = type(self)()
-        for key, entry in self.data.items():
+        items = self.data.items()
+        if attr == 'Z' and isinstance(self.data, ElementFiles):
+            items = self.data.items_of(lambda Z: ((min_val is None or Z >= min_val)
+                                                  and (max_val is None or Z <= max_val)))
+        for key, entry in items:
             # Try to get value from nucleus first, then from entry
             value = None
             if attr in ('Z', 'A', 'N'):
@@ -1424,6 +1524,10 @@ class Database:
         """Return the number of entries in the database."""
         return len(self.data)
 
+    def __bool__(self) -> bool:
+        """Return whether the database has entries, without reading all of them."""
+        return bool(self.data)
+
     def __contains__(self, key) -> bool:
         """Check if a key exists in the database."""
         return key in self.data
@@ -1455,6 +1559,24 @@ class Database:
 
 class NuclideDatabase(Database):
     """Data in this type of RIPL database are accessible via a single nucleus. """
+
+    def _load_element_files(self, paths) -> None:
+        """Register files named ``zNNN`` for reading when their element is first used.
+
+        A file with another name is read at once, and so is every file if the
+        database already holds entries.
+        """
+        paths = [path for path in paths if _os.path.getsize(path)]
+        files = {}
+        if not self.data:
+            for path in paths:
+                name = _re.fullmatch(r'z(\d+)\.\w+', _os.path.basename(path))
+                if name:
+                    files[int(name[1])] = path
+            self.data = ElementFiles(type(self), files)
+        for path in paths:
+            if path not in files.values():
+                self.load(path)
 
     @property
     def nuclei(self, ) -> list:

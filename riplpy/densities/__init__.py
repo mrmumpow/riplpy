@@ -62,7 +62,9 @@ def load(directory: str = None) -> None:
                is used (set_path(), RIPL_LOCATION env var, ~/.riplpyrc, or an
                auto-detected location).
 
-       Once this method is called, the databases cannot be unloaded.
+       The spin-dependent tables (``hfb``, ``bsk14_comb``, ``bskg3_comb``,
+       ``qrpabe`` and ``thfb_comb``) have one file per element, which is read
+       when that element is first used.
 
        Loaders for files that are not present in the github RIPL-4 release are
        gracefully skipped with a warning, so a partial installation will still

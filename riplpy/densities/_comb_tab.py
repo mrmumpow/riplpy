@@ -47,14 +47,13 @@ class Database(_hfb.Database):
         return _os.path.join(directory, self.local_data_dir)
 
     def load_all(self, directory: str) -> None:
-        """Load all per-Z .tab files from the model directory."""
+        """Make every element available. The file of an element is read when it is first used."""
         db_loc = self._data_dir(directory)
         if not _os.path.exists(db_loc):
             _logger.warning(f"Combinatorial level density directory not found: {db_loc}")
             return
-        for fn in sorted(_os.listdir(db_loc)):
-            if fn.endswith('.tab'):
-                self.load(_os.path.join(db_loc, fn))
+        self._load_element_files([_os.path.join(db_loc, fn) for fn in sorted(_os.listdir(db_loc))
+                                  if fn.endswith('.tab')])
 
     def load_element(self, Z: int, directory: str) -> None:
         """Load the .tab file for a specific element."""

@@ -72,6 +72,8 @@ Regenerate exports that used any of these tables.
   that table no longer fail.
 - **RIPL-3 strength functions.** `Str` is `None` for the 34 nuclides whose s-wave
   strength function is printed as 0.00, as it is for the same nuclides in RIPL-4.
+- **Bk-243 fission path.** The BSkG3 file gives two paths for this nuclide. RIPLpy returns
+  the one that agrees with the BSkG3 barrier table, not the other one as before.
 - **Experimental photon strength.** `f` is read from the column labeled as strength.
   Two photonuclear files (He-4 and Se-78) gave the energy bin width instead.
 - **Home folder.** `~` is expanded in `RIPL_LOCATION` and in `~/.riplpyrc`.

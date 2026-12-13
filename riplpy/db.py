@@ -54,7 +54,9 @@ def table_lines(fp) -> list[str]:
     """
     lines = fp.readlines()
     if len(lines) > 1 and not lines[-1].endswith('\n'):
-        lengths = {len(line.rstrip('\r\n')) for line in lines[:-1] if not line.startswith('#')}
+        # Comments and column titles say nothing about the length of a row.
+        lengths = {len(line.rstrip('\r\n')) for line in lines[:-1]
+                   if not line.startswith('#') and not _re.search('[A-Za-z]{4}', line)}
         if lengths and len(lines[-1]) not in lengths:
             warn_unreadable_rows(fp.name, 1)
             lines.pop()

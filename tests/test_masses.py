@@ -44,6 +44,15 @@ def test_a_row_cut_off_at_the_end_of_the_file_is_left_out(tmp_path):
     assert [n.A for n in masses.frdm12.load(file_path=str(source)).data] == [338, 339]
 
 
+def test_a_title_as_long_as_the_cut_off_row_does_not_hide_the_cut(tmp_path):
+    """The column titles of the RIPL-3 CT density table are 3 characters shorter than its rows."""
+    import riplpy.db as db
+    source = tmp_path / 'table.dat'
+    source.write_text('  Z   A  pairing    T\n' + '  12  26 2.0000 2.01313\n' + '  12  27 2.0000 1.06512'[:21])
+    with source.open() as fp, pytest.warns(UserWarning, match='1 row of'):
+        assert len(db.table_lines(fp)) == 2
+
+
 class TestAME20:
     """Tests for the AME2020 atomic mass evaluation database."""
 

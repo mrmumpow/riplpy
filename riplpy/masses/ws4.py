@@ -60,6 +60,19 @@ writer = _ff.FortranRecordWriter(FORTRAN_FORMAT)
 
 # ========================
 
+def _shell_correction(n, Mth, column):
+    """Return the Esh column unless it holds minus the binding energy.
+
+    The readme defines the column as the shell correction energy. In the RIPL-4
+    file of 18 April 2024 all 10237 values equal minus the binding energy
+    implied by Mth, to within 0.02 MeV. For 208Pb that is -1635.958 MeV.
+    """
+    if column is None or Mth is None:
+        return column
+    binding = n.Z * 7.28897 + n.N * 8.07132 - Mth  # H and n mass excesses [MeV]
+    return None if abs(column + binding) < 1.0 else column
+
+
 def read_ascii_file(fpath: str) -> dict:
     """Read data from an ASCII file and return a dictionary."""
     data_dict = {}
@@ -79,10 +92,11 @@ def read_ascii_file(fpath: str) -> dict:
                     'Mexp': data[4],
                     'Err': data[5],
                     'Mth': data[6],
-                    'Esh': data[7],
+                    'Esh': _shell_correction(n, data[6], data[7]),
                     'beta2': data[8],
                     'beta4': data[9],
                     'beta6': data[10],
+                    'Esh_column': data[7],
                 }
                 data_dict[n] = package
             except Exception as e:
@@ -104,7 +118,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                 entry.Mexp,
                 entry.Err,
                 entry.Mth,
-                entry.Esh,
+                entry.Esh if entry.Esh_column is None else entry.Esh_column,
                 entry.beta2,
                 entry.beta4,
                 entry.beta6,
@@ -125,10 +139,12 @@ class Entry(_db.NuclideDatabaseEntry):
         Mexp: Experimental mass excess [MeV]
         Err: Uncertainty on mass excess [MeV]
         Mth: Calculated WS4 mass excess [MeV]
-        Esh: Shell correction energy [MeV]
+        Esh: Shell correction energy [MeV]. None when the source column holds
+            minus the binding energy, as in the RIPL-4 file
         beta2: Quadrupole deformation
         beta4: Hexadecapole deformation
         beta6: Hexacontatetrapole deformation
+        Esh_column: Number printed in the source column labeled Esh [MeV]
     """
     n      : _c.Nuclide = None
     flag   : int = None
@@ -139,6 +155,7 @@ class Entry(_db.NuclideDatabaseEntry):
     beta2  : float = None
     beta4  : float = None
     beta6  : float = None
+    Esh_column: float = None
 
     # Field descriptions for help/info display
     _field_info: _ClassVar[dict] = {
@@ -147,10 +164,11 @@ class Entry(_db.NuclideDatabaseEntry):
         'Mexp': 'Experimental mass excess [MeV]',
         'Err': 'Uncertainty on mass excess [MeV]',
         'Mth': 'Calculated WS4 mass excess [MeV]',
-        'Esh': 'Shell correction energy [MeV]',
+        'Esh': 'Shell correction energy, null where the source column holds minus the binding energy [MeV]',
         'beta2': 'Quadrupole deformation',
         'beta4': 'Hexadecapole deformation',
         'beta6': 'Hexacontatetrapole deformation',
+        'Esh_column': 'Number printed in the source column labeled Esh [MeV]',
     }
 
     @classmethod
@@ -166,6 +184,7 @@ class Entry(_db.NuclideDatabaseEntry):
             beta2=data['beta2'],
             beta4=data['beta4'],
             beta6=data['beta6'],
+            Esh_column=data.get('Esh_column'),
         )
 
 

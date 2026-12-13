@@ -607,12 +607,13 @@ class TestPotentialCitations:
 
 
 # ---------------------------------------------------------------------------
-# Placeholders in the mass tables
+# Placeholders and a mislabeled column in the mass tables
 # ---------------------------------------------------------------------------
 
-# Rows copied from masses/mass-d1m.dat and mass-hfb27.dat.
+# Rows copied from masses/mass-d1m.dat, mass-hfb27.dat and mass-ws4.dat.
 _D1M_PLACEHOLDER = '  82 208 Pb 2   -21.749     0.001   -24.823   0.000   9.999\n'
 _HFB27_PLACEHOLDER = '  14  58 Si 0                       153.045 -99.999 -99.999   0.000\n'
+_WS4_BINDING = '  82 208 Pb 2   -21.749     0.001   -21.268 -1635.958  -0.002   0.002   0.000\n'
 _EXPERIMENT_ONLY = '   1   2 H  2    13.136     0.000\n'
 
 
@@ -635,11 +636,22 @@ class TestMassTablePlaceholders:
         assert (silicon.Mth, silicon.beta20, silicon.beta40, silicon.Rch) == (153.045, None, None, None)
 
     def test_saving_writes_the_source_placeholders_back(self, tmp_path):
-        for module, row in ((masses.d1m, _D1M_PLACEHOLDER), (masses.hfb27, _HFB27_PLACEHOLDER)):
+        for module, row in ((masses.d1m, _D1M_PLACEHOLDER), (masses.hfb27, _HFB27_PLACEHOLDER),
+                            (masses.ws4, _WS4_BINDING)):
             saved = tmp_path / 'saved.dat'
             _load_rows(module, tmp_path / 'source.dat', row, _EXPERIMENT_ONLY).save(str(saved))
             rows = [line.split() for line in saved.read_text().splitlines() if not line.startswith('#')]
             assert rows == [row.split(), _EXPERIMENT_ONLY.split()]
+
+    def test_ws4_binding_energy_is_not_a_shell_correction(self, tmp_path):
+        """The column labeled Esh holds minus the binding energy in RIPL-4."""
+        lead = _load_rows(masses.ws4, tmp_path / 'ws4.dat', _WS4_BINDING).get(Nuclide(Z=82, A=208))
+        assert (lead.Esh, lead.Esh_column) == (None, -1635.958)
+
+    def test_a_corrected_ws4_column_is_read_as_the_shell_correction(self, tmp_path):
+        row = _WS4_BINDING.replace('-1635.958', '  -11.100')
+        lead = _load_rows(masses.ws4, tmp_path / 'ws4.dat', row).get(Nuclide(Z=82, A=208))
+        assert (lead.Esh, lead.Esh_column) == (-11.1, -11.1)
 
     def test_no_placeholder_remains_in_the_released_tables(self, ripl_path):
         d1m = masses.d1m.load(directory=ripl_path).data.values()
@@ -648,3 +660,4 @@ class TestMassTablePlaceholders:
         hfb27 = masses.hfb27.load(directory=ripl_path).data.values()
         assert min(e.beta20 for e in hfb27 if e.beta20 is not None) > -1
         assert min(e.Rch for e in hfb27 if e.Rch is not None) > 2
+        assert all(e.Esh is None for e in masses.ws4.load(directory=ripl_path).data.values())

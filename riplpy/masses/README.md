@@ -256,6 +256,7 @@ Saving the database writes the placeholder back.
 |-------|-------|-------------|
 | D1M | `Rch` | 9.999 in 2217 rows |
 | HFB-27 | `beta20`, `beta40`, `Rch` | -99.999, -99.999, 0.000 in 196 rows |
+| WS4 | `Esh` | All 10237 rows of the RIPL-4 file repeat the binding energy with opposite sign in this column. `Esh_column` keeps the number as printed |
 
 ## Writing & Exporting
 

@@ -47,6 +47,19 @@ def warn_unreadable_rows(fpath: str, count: int) -> None:
                        "are left out. Compare the file with the RIPL original.", UserWarning, stacklevel=2)
 
 
+def table_symbol(nucleus) -> str:
+    """Return the symbol as RIPL tables print it in a two-character column.
+
+    One-letter symbols are followed by a space, and the neutron is ``n``.
+    Elements beyond oganesson have three-letter systematic symbols. RIPL prints
+    the last two digits of the atomic number instead, for example 19 for 119.
+    """
+    if nucleus.Z == 0:
+        return 'n '
+    symbol = nucleus.element_symbol
+    return f'{symbol:<2}' if len(symbol) <= 2 else f'{nucleus.Z % 100:02d}'
+
+
 def write_fortran_record(writer, values) -> str:
     """Format a record without converting missing numeric values to zero.
 
@@ -214,7 +227,7 @@ class NuclideDatabaseEntry(DatabaseEntry):
     @property
     def as_tuple(self, ) -> tuple:
         """Return a tuple representation of the object. Intended for writing to file. """
-        lst = [self.n.Z, self.n.A, self.n.element_symbol]
+        lst = [self.n.Z, self.n.A, table_symbol(self.n)]
         for f in _fields(self.__class__):
             if f.name != 'n':
                 lst.append(getattr(self, f.name))

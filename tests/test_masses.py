@@ -12,6 +12,23 @@ import riplpy.masses as masses
 from riplpy.collections import Nuclide
 
 
+@pytest.mark.parametrize('module, row', [
+    (masses.frdm12, ' 119 284 19 0                       201.460    -5.420   0.080   0.000   0.001   0.000'),
+    (masses.ame20, '   0   1 n  2     8.071     0.000'),
+    (masses.bskg3, '   1   1 H  2     7.289     0.000'),
+    (masses.frdm95, ' 119 284 19 0                       201.460    -5.420   0.080   0.000   0.001   0.000'),
+    (masses.hfb27, ' 119 284 19 0                       204.230   0.370   0.000   6.300'),
+    (masses.ws4, ' 119 280 19 0                       208.260   0.100   0.000   0.010   0.000'),
+])
+def test_symbol_column_is_written_as_ripl_prints_it(module, row, tmp_path):
+    """Beyond oganesson RIPL prints the last two digits of Z, not a cut-off Uue."""
+    source, saved = tmp_path / 'source.dat', tmp_path / 'saved.dat'
+    source.write_text(row + '\n')
+    module.load(file_path=str(source)).save(str(saved))
+    written = [line for line in saved.read_text().splitlines() if not line.startswith('#')]
+    assert [line[:13] for line in written] == [row[:13]]
+
+
 class TestAME20:
     """Tests for the AME2020 atomic mass evaluation database."""
 

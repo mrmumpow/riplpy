@@ -165,7 +165,7 @@ class Entry(_db.NuclideDatabaseEntry):
     @property
     def as_tuple(self) -> tuple:
         """Return a tuple representation matching the ASCII file format."""
-        return (self.n.Z, self.n.N, self.n.A, self.n.element_symbol,
+        return (self.n.Z, self.n.N, self.n.A, _db.table_symbol(self.n),
                 self.Bin, self.hwin, self.alphain, self.deltain,
                 self.Bout, self.hwout, self.alphaout, self.deltaout,
                 self.Bout2, self.hwout2, self.alphaout2, self.deltaout2)

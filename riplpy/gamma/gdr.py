@@ -117,7 +117,7 @@ class Entry(_core.Theory_GDR_Parameter, _db.NuclideDatabaseEntry):
     @property
     def as_tuple(self) -> tuple:
         """Return a tuple representation matching the ASCII file format: Z, A, El, eta, E1, W1, E2, W2"""
-        return (self.n.Z, self.n.A, self.n.element_symbol, self.eta, self.E1, self.W1, self.E2, self.W2)
+        return (self.n.Z, self.n.A, _db.table_symbol(self.n), self.eta, self.E1, self.W1, self.E2, self.W2)
 
 
 class Database(_db.NuclideDatabase):

@@ -110,7 +110,7 @@ def write_ascii_file(fpath: str, data: dict) -> None:
             line = (
                 n.Z,
                 n.A,
-                n.symbol,
+                _db.table_symbol(n),
                 entry.flag,
                 entry.Mexp,
                 entry.Err,

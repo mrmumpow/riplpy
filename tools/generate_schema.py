@@ -69,25 +69,28 @@ def _reader_schema(db) -> dict:
 
 
 def _heavy_samples():
-    """Map section.attr -> a thunk loading a single element/nucleus.
+    """Map section.attr -> (what is loaded, function that loads it).
 
     Heavy array datasets are skipped by ``riplpy.load()``; load a small slice
-    of each so its schema can still be catalogued.
+    of each so its schema can still be cataloged. The first item is None when
+    the function loads the whole table.
     """
     import riplpy.gamma as g
     import riplpy.fission as f
     import riplpy.densities as d
     fe = Nuclide(Z=26, A=56)
     return {
-        ('gamma', 'gsf_d1m'): lambda: g.d1m.load_element(Z=26),
-        ('gamma', 'smlo_e1'): lambda: g.smlo_e1.load_nucleus(Nuclide(Z=92, A=238)),
-        ('gamma', 'smlo_m1'): lambda: g.smlo_m1.load_element(Z=26),
-        ('gamma', 'tlo'): lambda: g.tlo.load_element(Z=34),
-        ('gamma', 'gsf'): lambda: g.gsf.load_nucleus(fe),
-        ('gamma', 'psf'): lambda: g.psf.load_category('oslo'),
-        ('fission', 'hfbpath_d1m'): lambda: f.hfbpath.load_d1m(),
-        ('fission', 'rmf_axial'): lambda: f.rmf.load_axial(),
-        ('fission', 'nld_fis'): lambda: f.nld_fis.load('Max1'),
+        ('gamma', 'gsf_d1m'): ('Z=26', lambda: g.d1m.load_element(Z=26)),
+        ('gamma', 'smlo_e1'): ('U-238', lambda: g.smlo_e1.load_nucleus(Nuclide(Z=92, A=238))),
+        ('gamma', 'smlo_m1'): ('Z=26', lambda: g.smlo_m1.load_element(Z=26)),
+        ('gamma', 'tlo'): ('Z=34', lambda: g.tlo.load_element(Z=34)),
+        ('gamma', 'gsf'): ('Fe-56', lambda: g.gsf.load_nucleus(fe)),
+        ('gamma', 'psf'): ('the oslo category', lambda: g.psf.load_category('oslo')),
+        ('fission', 'hfbpath_bskg3'): (None, lambda: f.hfbpath.load_bskg3()),
+        ('fission', 'hfbpath_d1m'): (None, lambda: f.hfbpath.load_d1m()),
+        ('fission', 'rmf_axial'): (None, lambda: f.rmf.load_axial()),
+        ('fission', 'rmf_triaxial'): (None, lambda: f.rmf.load_triaxial()),
+        ('fission', 'nld_fis'): ('Max1', lambda: f.nld_fis.load('Max1')),
     }
 
 
@@ -102,9 +105,10 @@ def main() -> int:
         module = getattr(riplpy, section)
         for db_name in riplpy.list_databases(section):
             db = getattr(getattr(module, 'db'), db_name)
+            sample = None
             if db is None:
                 # Heavy/legacy DB not populated by load(); try a small sample.
-                thunk = heavy.get((section, db_name))
+                sample, thunk = heavy.get((section, db_name), (None, None))
                 if thunk is not None:
                     try:
                         db = thunk()
@@ -127,6 +131,9 @@ def main() -> int:
                 'n_entries': len(db.data),
                 'fields': _entry_schema(entry) or _reader_schema(db),
             }
+            if sample:
+                # n_entries counts the sample, not the table.
+                catalog[section][db_name]['sample'] = sample
             if entry is None:
                 catalog[section][db_name]['status'] = 'no data in this release'
 
@@ -152,7 +159,8 @@ def main() -> int:
                 lines.append("")
                 continue
             lines.append(
-                f"### {db_name}  ({meta['n_entries']} entries, "
+                f"### {db_name}  ({meta['n_entries']} entries"
+                f"{' in the sample ' + meta['sample'] if 'sample' in meta else ''}, "
                 f"key={meta['key_type']}, entry={meta['entry_class']})"
             )
             lines.append("")

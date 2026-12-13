@@ -26,6 +26,7 @@ PATHS=(
   README.md
   LICENSE.txt
   CATALOG.md
+  CHANGELOG.md
   SCHEMA.json
   pyproject.toml
   pytest.ini

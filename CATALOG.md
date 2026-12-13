@@ -193,8 +193,22 @@ _no data in this release_
 | `alphaout2` |  | Second outer barrier asymmetry [MeV^-1/2] |
 | `deltaout2` |  | Second outer barrier pairing correction [MeV] |
 
-### hfbpath_bskg3
-_legacy/absent in this release_
+### hfbpath_bskg3  (2491 entries, key=Nuclide, entry=Entry)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `n` | Nuclide | Fissioning nucleus |
+| `Z` | int | Charge number |
+| `A` | int | Mass number |
+| `sym` | str | Element symbol from the title line |
+| `nbeta` | int | Number of beta deformation points |
+| `Egs` | float | Ground-state binding energy [MeV] |
+| `beta20` | list | Quadrupole deformation parameter |
+| `beta22` | list | Quadrupole (triaxial) deformation parameter |
+| `beta30` | list | Octupole deformation parameter |
+| `dE` | list | Energy above ground state E-Egs [MeV] |
+| `MI` | list | Collective inertia MI_ATD [hbar^2/MeV] (wrt line number) |
+| `idx` | list | Index flag: -1 ground state, 1 barrier, 2 well |
 
 ### hfbpath_d1m  (45 entries, key=Nuclide, entry=Entry)
 
@@ -216,7 +230,7 @@ _legacy/absent in this release_
 ### hfbpath_hfb2007
 _legacy/absent in this release_
 
-### nld_fis  (2467 entries, key=Nuclide, entry=Entry)
+### nld_fis  (2467 entries in the sample Max1, key=Nuclide, entry=Entry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -244,8 +258,22 @@ _legacy/absent in this release_
 | `dE` | list | Energy relative to ground state E-EGS [MeV] |
 | `Mu` | list | Collective inertia Mu |
 
-### rmf_triaxial
-_legacy/absent in this release_
+### rmf_triaxial  (45 entries, key=Nuclide, entry=Entry)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `n` | Nuclide | Fissioning nucleus |
+| `Z` | int | Charge number |
+| `A` | int | Mass number |
+| `sym` | str | Element symbol from the header |
+| `nbeta` | int | Number of beta deformation points |
+| `Egs` | float | Ground-state energy [MeV] |
+| `E0` | float | E(0+) band-head energy [MeV] |
+| `beta20` | list | Quadrupole deformation parameter |
+| `beta22` | list | Quadrupole (triaxial) deformation parameter |
+| `beta30` | list | Octupole deformation parameter |
+| `dE` | list | Energy relative to ground state E-EGS [MeV] |
+| `Mu` | list | Collective inertia Mu |
 
 ## gamma
 
@@ -446,7 +474,7 @@ _legacy/absent in this release_
 | `Sr` | float | Total strength Sr1+Sr2 [TRK units] |
 | `In` | int | Source flag (1 = experimental, 0 = systematics) |
 
-### gsf  (1 entries, key=Nuclide, entry=PacketEntry)
+### gsf  (1 entries in the sample Fe-56, key=Nuclide, entry=PacketEntry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -454,7 +482,7 @@ _legacy/absent in this release_
 | `fE1` | list | E1 strength in the unit given by fE1_unit |
 | `fE1_unit` | str | mb/MeV for RIPL-3 gamma-strength-micro files, MeV^-3 for the RIPL-4 D1M+QRPA tables |
 
-### gsf_d1m  (43 entries, key=Nuclide, entry=Entry)
+### gsf_d1m  (43 entries in the sample Z=26, key=Nuclide, entry=Entry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -481,7 +509,7 @@ _no data in this release_
 | `W2` |  | Second peak full width at half maximum [MeV] |
 | `reference` |  | Reference key |
 
-### psf  (0 entries, key=Nuclide, entry=None)
+### psf  (0 entries in the sample the oslo category, key=Nuclide, entry=None)
 
 _no data in this release_
 
@@ -495,7 +523,7 @@ _no data in this release_
 | `source` |  | Experimental technique category (subdirectory name) |
 | `filename` |  | Source data file name |
 
-### smlo_e1  (1 entries, key=Nuclide, entry=Entry)
+### smlo_e1  (1 entries in the sample U-238, key=Nuclide, entry=Entry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -512,7 +540,7 @@ _no data in this release_
 | `S2` | float | Strength of the second SMLO peak, null for a one-peak nucleus [TRK units] |
 | `beta` | float | Quadrupole deformation parameter |
 
-### smlo_m1  (43 entries, key=Nuclide, entry=Entry)
+### smlo_m1  (43 entries in the sample Z=26, key=Nuclide, entry=Entry)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -537,7 +565,7 @@ _no data in this release_
 | `W2` |  | Second GDR peak width [MeV] |
 | `eta` |  | Deformation parameter (symmetry axis / perpendicular diameter) |
 
-### tlo  (0 entries, key=Nuclide, entry=None)
+### tlo  (0 entries in the sample Z=34, key=Nuclide, entry=None)
 
 _no data in this release_
 
@@ -761,7 +789,7 @@ _no data in this release_
 | `ref_num` |  | Reference number in the list published with this index |
 | `first_author` |  | First author name |
 
-### potentials  (584 entries, key=int, entry=CoupledChannelOMP)
+### potentials  (587 entries, key=int, entry=CoupledChannelOMP)
 
 | Field | Type | Description |
 |-------|------|-------------|

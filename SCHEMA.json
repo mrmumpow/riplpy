@@ -532,7 +532,60 @@
       "status": "no data in this release"
     },
     "hfbpath_bskg3": {
-      "status": "legacy/absent in this release"
+      "entry_class": "Entry",
+      "fields": {
+        "A": {
+          "description": "Mass number",
+          "type": "int"
+        },
+        "Egs": {
+          "description": "Ground-state binding energy [MeV]",
+          "type": "float"
+        },
+        "MI": {
+          "description": "Collective inertia MI_ATD [hbar^2/MeV] (wrt line number)",
+          "type": "list"
+        },
+        "Z": {
+          "description": "Charge number",
+          "type": "int"
+        },
+        "beta20": {
+          "description": "Quadrupole deformation parameter",
+          "type": "list"
+        },
+        "beta22": {
+          "description": "Quadrupole (triaxial) deformation parameter",
+          "type": "list"
+        },
+        "beta30": {
+          "description": "Octupole deformation parameter",
+          "type": "list"
+        },
+        "dE": {
+          "description": "Energy above ground state E-Egs [MeV]",
+          "type": "list"
+        },
+        "idx": {
+          "description": "Index flag: -1 ground state, 1 barrier, 2 well",
+          "type": "list"
+        },
+        "n": {
+          "description": "Fissioning nucleus",
+          "type": "Nuclide"
+        },
+        "nbeta": {
+          "description": "Number of beta deformation points",
+          "type": "int"
+        },
+        "sym": {
+          "description": "Element symbol from the title line",
+          "type": "str"
+        }
+      },
+      "key_type": "Nuclide",
+      "n_entries": 2491,
+      "status": "available"
     },
     "hfbpath_d1m": {
       "entry_class": "Entry",
@@ -623,6 +676,7 @@
       },
       "key_type": "Nuclide",
       "n_entries": 2467,
+      "sample": "Max1",
       "status": "available"
     },
     "rmf_axial": {
@@ -682,7 +736,60 @@
       "status": "available"
     },
     "rmf_triaxial": {
-      "status": "legacy/absent in this release"
+      "entry_class": "Entry",
+      "fields": {
+        "A": {
+          "description": "Mass number",
+          "type": "int"
+        },
+        "E0": {
+          "description": "E(0+) band-head energy [MeV]",
+          "type": "float"
+        },
+        "Egs": {
+          "description": "Ground-state energy [MeV]",
+          "type": "float"
+        },
+        "Mu": {
+          "description": "Collective inertia Mu",
+          "type": "list"
+        },
+        "Z": {
+          "description": "Charge number",
+          "type": "int"
+        },
+        "beta20": {
+          "description": "Quadrupole deformation parameter",
+          "type": "list"
+        },
+        "beta22": {
+          "description": "Quadrupole (triaxial) deformation parameter",
+          "type": "list"
+        },
+        "beta30": {
+          "description": "Octupole deformation parameter",
+          "type": "list"
+        },
+        "dE": {
+          "description": "Energy relative to ground state E-EGS [MeV]",
+          "type": "list"
+        },
+        "n": {
+          "description": "Fissioning nucleus",
+          "type": "Nuclide"
+        },
+        "nbeta": {
+          "description": "Number of beta deformation points",
+          "type": "int"
+        },
+        "sym": {
+          "description": "Element symbol from the header",
+          "type": "str"
+        }
+      },
+      "key_type": "Nuclide",
+      "n_entries": 45,
+      "status": "available"
     }
   },
   "gamma": {
@@ -1408,6 +1515,7 @@
       },
       "key_type": "Nuclide",
       "n_entries": 1,
+      "sample": "Fe-56",
       "status": "available"
     },
     "gsf_d1m": {
@@ -1436,6 +1544,7 @@
       },
       "key_type": "Nuclide",
       "n_entries": 43,
+      "sample": "Z=26",
       "status": "available"
     },
     "legacy_experimental_gdr": {
@@ -1520,6 +1629,7 @@
       },
       "key_type": "Nuclide",
       "n_entries": 0,
+      "sample": "the oslo category",
       "status": "no data in this release"
     },
     "smlo_e1": {
@@ -1576,6 +1686,7 @@
       },
       "key_type": "Nuclide",
       "n_entries": 1,
+      "sample": "U-238",
       "status": "available"
     },
     "smlo_m1": {
@@ -1612,6 +1723,7 @@
       },
       "key_type": "Nuclide",
       "n_entries": 43,
+      "sample": "Z=26",
       "status": "available"
     },
     "theory_gdr": {
@@ -1680,6 +1792,7 @@
       },
       "key_type": "Nuclide",
       "n_entries": 0,
+      "sample": "Z=34",
       "status": "no data in this release"
     }
   },
@@ -2327,7 +2440,7 @@
         }
       },
       "key_type": "int",
-      "n_entries": 584,
+      "n_entries": 587,
       "status": "available"
     },
     "references": {

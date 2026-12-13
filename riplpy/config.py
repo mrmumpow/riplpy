@@ -552,16 +552,36 @@ RIPL3_DATA_DIRS = {
     'om_atomki_dir': (os.path.join('optical', 'atomki'),),
 }
 
-# Databases introduced after RIPL-3. Their empty accessors are retained by
-# the API for consistency across releases, but they are not missing files in
-# a complete RIPL-3 installation.
-RIPL3_UNAVAILABLE_DATABASES = {
-    'densities': {'bsk14_comb', 'bskg3_comb', 'qrpabe', 'thfb_comb'},
-    'fission': {'bskg3_barriers', 'd1m_barriers', 'empire_barriers'},
-    'gamma': {'experiment_systematics_slo', 'experiment_systematics_smlo'},
-    'masses': {'ame20', 'bskg3', 'd1m', 'frdm2012', 'hfb27', 'ws4'},
-    'optical': {'rop2013'},
+# Tables that a release does not contain. load() leaves them empty when the user
+# chose that release, even if the folder holds the files of the other one.
+ABSENT_TABLES = {
+    'ripl3': {
+        'densities': {'bsk14_comb', 'bskg3_comb', 'qrpabe', 'thfb_comb'},
+        'fission': {'bskg3_barriers', 'd1m_barriers', 'empire_barriers', 'hfbpath_bskg3',
+                    'hfbpath_d1m', 'rmf_axial', 'rmf_triaxial'},
+        'gamma': {'experiment_systematics_slo', 'experiment_systematics_smlo', 'gsf_d1m',
+                  'smlo_e1', 'smlo_m1'},
+        'masses': {'ame20', 'bskg3', 'd1m', 'deformations', 'density_bskg3', 'density_d1m',
+                   'frdm2012', 'hfb27', 'ws4'},
+        'optical': {'rop2013'},
+    },
+    'ripl4': {
+        'densities': {'bsfg', 'ct', 'hfb', 'shellcorr_mk'},
+        'fission': {'hfb_barriers', 'hfbpath_hfb2007'},
+        'gamma': {'legacy_experimental_gdr', 'theory_gdr'},
+        'masses': {'frdm1995', 'hfb14'},
+    },
 }
+
+
+def in_chosen_release(table: str, directory: str = None) -> bool:
+    """Return whether to load a table such as ``'masses.ame20'``.
+
+    False only if the user chose a release that does not contain it.
+    """
+    section, _, name = table.partition('.')
+    return not (release_is_explicit(directory)
+                and name in ABSENT_TABLES[get_version(directory)].get(section, ()))
 
 
 def missing_in_section(module, directory: str = None) -> list:
@@ -576,7 +596,7 @@ def missing_in_section(module, directory: str = None) -> list:
     section = module.__name__.rpartition('.')[2]
     ignored = set(getattr(module, '_deferred', ()))
     if get_version(directory) == 'ripl3':
-        ignored |= RIPL3_UNAVAILABLE_DATABASES.get(section, set())
+        ignored |= ABSENT_TABLES['ripl3'].get(section, set())
     missing = set(accessor._absent)
     for name in accessor():
         # Truth rather than length: counting could read a whole table.

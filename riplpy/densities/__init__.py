@@ -1,6 +1,7 @@
 
 # RIPLpy
 from riplpy import logger as _logger
+from riplpy.config import in_chosen_release as _in_chosen_release
 from riplpy.config import resolve_directory as _resolve_directory
 from riplpy.config import warns_if_missing as _warns_if_missing
 from riplpy.db import _DbAccessor
@@ -39,15 +40,17 @@ LEVEL_DENSITY_MODELS = {
 
 # ========================
 
-def _safe_load(name: str, loader, *args, **kwargs):
+def _safe_load(name: str, loader, directory: str):
     """Run a database loader, returning None and warning if data is missing.
 
     The github RIPL-4 release does not ship every legacy data file (e.g.
     ``level-densities-bfmeff.dat`` for BSFG). This helper lets the rest of the
     section load without raising when a single backing file is absent.
     """
+    if not _in_chosen_release(f'densities.{name}', directory):
+        return None
     try:
-        return loader(*args, **kwargs)
+        return loader(directory=directory)
     except (FileNotFoundError, RiplFileNotFoundError) as exc:
         _logger.warning(f"Densities: skipping {name} (data file not available): {exc}")
         return None
@@ -85,8 +88,8 @@ def load(directory: str = None) -> None:
     db.egsm_norm = _safe_load('egsm_norm', egsm_norm.load, directory=directory)
 
     # The shell correction energies databases
-    db.shellcorr_ms = _safe_load('shellcor_ms', shell_corr.load_ms, directory=directory)
-    db.shellcorr_mk = _safe_load('shellcor_mk', shell_corr.load_mk, directory=directory)
+    db.shellcorr_ms = _safe_load('shellcorr_ms', shell_corr.load_ms, directory=directory)
+    db.shellcorr_mk = _safe_load('shellcorr_mk', shell_corr.load_mk, directory=directory)
 
     # The HFB level density database (not in github release; legacy only)
     db.hfb = _safe_load('hfb', hfb.load_all, directory=directory)

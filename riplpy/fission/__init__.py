@@ -59,6 +59,8 @@ def _safe_load(loader, model_name: str, directory: str, db_cls):
     than failing hard, we log a warning and proceed with an empty database so
     that other models remain usable.
     """
+    if not _riplpy.config.in_chosen_release(f'fission.{model_name}', directory):
+        return db_cls()
     try:
         return loader(directory=directory)
     except (FileNotFoundError, _RiplFileNotFoundError) as exc:
@@ -101,18 +103,18 @@ def load(directory: str = None, include_paths: bool = False) -> None:
     directory = _riplpy.config.resolve_directory(directory)
 
     # Empirical fission barrier databases (RIPL-4)
-    db.empirical_barriers     = _safe_load(emp.load,     'empirical',     directory, emp.Database)
-    db.empirical_barriers_new = _safe_load(emp_new.load, 'empirical_new', directory, emp_new.Database)
-    db.empire_barriers        = _safe_load(empire.load,  'empire',        directory, empire.Database)
+    db.empirical_barriers     = _safe_load(emp.load,     'empirical_barriers',     directory, emp.Database)
+    db.empirical_barriers_new = _safe_load(emp_new.load, 'empirical_barriers_new', directory, emp_new.Database)
+    db.empire_barriers        = _safe_load(empire.load,  'empire_barriers',        directory, empire.Database)
 
     # Theoretical BSkG3 fission barrier database
-    db.bskg3_barriers = _safe_load(bskg3.load, 'bskg3', directory, bskg3.Database)
+    db.bskg3_barriers = _safe_load(bskg3.load, 'bskg3_barriers', directory, bskg3.Database)
 
     # Theoretical HFB fission barrier database (legacy; file may be absent)
-    db.hfb_barriers = _safe_load(hfb.load, 'hfb', directory, hfb.Database)
+    db.hfb_barriers = _safe_load(hfb.load, 'hfb_barriers', directory, hfb.Database)
 
     # Theoretical D1M HFB fission barrier database (RIPL-4)
-    db.d1m_barriers = _safe_load(d1m.load, 'd1m', directory, d1m.Database)
+    db.d1m_barriers = _safe_load(d1m.load, 'd1m_barriers', directory, d1m.Database)
 
     # Heavy per-isotope fission-path / saddle level-density directories
     # (thousands of nuclei). Default to skipping these — callers opt in via

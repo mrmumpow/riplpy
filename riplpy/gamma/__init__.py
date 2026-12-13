@@ -1,6 +1,7 @@
 
 # RIPLpy
 from riplpy import logger as _logger
+from riplpy.config import in_chosen_release as _in_chosen_release
 from riplpy.config import resolve_directory as _resolve_directory
 from riplpy.config import warns_if_missing as _warns_if_missing
 from riplpy.config import warn_not_loaded as _warn_not_loaded
@@ -44,15 +45,17 @@ _deferred = ()
 
 # ========================
 
-def _safe_load(name: str, loader, *args, **kwargs):
+def _safe_load(name: str, loader, directory: str, **kwargs):
     """Run a sub-loader, returning ``None`` and warning if data is missing.
 
     The github RIPL-4 release reorganizes the gamma section substantially and
     does not ship every legacy file. This helper lets ``load(directory)``
     populate as many databases as are available without raising.
     """
+    if not _in_chosen_release(f'gamma.{name}', directory):
+        return None
     try:
-        return loader(*args, **kwargs)
+        return loader(directory, **kwargs)
     except (FileNotFoundError, _RiplFileNotFoundError) as exc:
         _logger.warning(f"Gamma: skipping {name} (data file not available): {exc}")
         return None

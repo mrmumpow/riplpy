@@ -162,11 +162,11 @@ def test_a_mistyped_environment_path_is_reported(trees, monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize('quick', [False, True])
-@pytest.mark.parametrize('section, name, module, message', [
-    ('masses', 'mass-frdm12.dat', 'frdm12', r'masses is not .*mass-frdm12\.dat'),
-    ('gamma', 'gdr-parameters-theor.dat', 'gdr', r'gamma\.theory_gdr is not completely loaded')])
+@pytest.mark.parametrize('version, section, name, module, message', [
+    ('ripl4', 'masses', 'mass-frdm12.dat', 'frdm12', r'masses is not .*mass-frdm12\.dat'),
+    ('ripl3', 'gamma', 'gdr-parameters-theor.dat', 'gdr', r'gamma\.theory_gdr is not completely loaded')])
 def test_load_names_a_table_that_cannot_be_read(
-        monkeypatch, tmp_path, quick, section, name, module, message):
+        monkeypatch, tmp_path, quick, version, section, name, module, message):
     """Its table is absent, and for masses the ones after it, so say which file it is."""
     def refuse(path):
         raise PermissionError(f'Permission denied: {path}')
@@ -178,7 +178,7 @@ def test_load_names_a_table_that_cannot_be_read(
     (tmp_path / section).mkdir()
     (tmp_path / section / name).write_text('')
     with pytest.warns(MissingDataWarning, match=message):
-        riplpy.load(tmp_path, quick=quick, version='ripl4')
+        riplpy.load(tmp_path, quick=quick, version=version)
 
 
 def test_load_says_when_a_folder_holds_both_releases(trees, recwarn):

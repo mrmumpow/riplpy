@@ -208,6 +208,8 @@ class Database(_db.Database):
                 fpath = _os.path.join(db_loc, fn)
                 self.load(fpath)
             return
+        if not _config.in_chosen_release('gamma.gsf_d1m', directory):
+            return
         # Fall back to the D1M+QRPA tables
         _logger.info(
             f"GSF legacy directory '{local_data_dir}' not present under "

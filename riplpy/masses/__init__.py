@@ -4,6 +4,7 @@ import logging as _logging
 
 # RIPLpy
 from riplpy.config import get_version as _get_version
+from riplpy.config import in_chosen_release as _in_chosen_release
 from riplpy.config import resolve_directory as _resolve_directory
 from riplpy.config import warns_if_missing as _warns_if_missing
 from riplpy.db import _DbAccessor
@@ -104,7 +105,8 @@ def load_only_masses(directory: str) -> None:
     is_ripl3 = _get_version(directory) == 'ripl3'
 
     def load_model(name, loader_callable, legacy_name=None):
-        if is_ripl3 and name not in _RIPL3_MASS_MODELS:
+        if (is_ripl3 and name not in _RIPL3_MASS_MODELS
+                or not _in_chosen_release(f'masses.{name}', directory)):
             return loader_callable.keywords['db_obj']()
         return _safe_load(legacy_name or name, loader_callable, directory)
 
@@ -162,12 +164,12 @@ def load(directory: str = None, include_heavy: bool = False) -> None:
     # Ground-state deformations are a separate optional table. Keep the rest
     # of the mass section usable when a partial tree omits it; an empty
     # accessor lets missing_databases() report the absent dataset explicitly.
-    db.deformations = _safe_load(
-        'ground-state deformations', deformations.load, directory
-    )
+    db.deformations = (
+        _safe_load('ground-state deformations', deformations.load, directory)
+        if _in_chosen_release('masses.deformations', directory) else deformations.Database())
 
     # Heavy per-Z auxiliary density tables (skip by default).
-    if include_heavy:
+    if include_heavy and _in_chosen_release('masses.density_bskg3', directory):
         db.density_bskg3 = density_bskg3.load_all(directory)
         db.density_d1m   = density_d1m.load_all(directory)
     else:

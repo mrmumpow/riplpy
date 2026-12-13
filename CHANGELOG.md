@@ -90,8 +90,10 @@ Regenerate exports that used any of these tables.
 - **Optical references.** With the older optical files of RIPL-4, whose reference numbers
   lead to other papers, the pages of `RiplLibrary`, the command line and the agent tools
   carry `warnings`. `load()` already warned.
-- **Chosen release.** With `version='ripl4'` or `'ripl3'`, `load()` no longer replaces an
-  absent table by the one of the other release. `RiplLibrary` already worked this way.
+- **Chosen release.** With `version='ripl4'` or `'ripl3'`, `load()` reads only the tables
+  of that release from a folder that holds both. It used to fill in absent tables, and
+  added those that the release never had, such as the RIPL-4 level densities to RIPL-3.
+  `RiplLibrary` already worked this way.
 - **Missing level densities.** `get_total_density()` raises an error when the block of a
   parity could not be read. It used to count as zero.
 - **Level schemes.** A scheme that lacks one of the gamma transitions announced in the

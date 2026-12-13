@@ -46,13 +46,13 @@ def read_density_row(line: str, spins: int) -> list[float] | None:
 
 
 def table_lines(fp) -> list[str]:
-    """Return the lines of a fixed-width table without a last row that is cut off.
+    """Return the lines of a fixed-width table without blanks or a cut-off last row.
 
     An interrupted download or copy ends in the middle of a row. That row has no
     final newline and is as long as no other row. Its last number may be
     shortened, so it is left out with a warning.
     """
-    lines = fp.readlines()
+    lines = [line for line in fp if line.strip()]
     if len(lines) > 1 and not lines[-1].endswith('\n'):
         # Comments and column titles say nothing about the length of a row.
         lengths = {len(line.rstrip('\r\n')) for line in lines[:-1]

@@ -878,3 +878,17 @@ def test_fast_record_reader_refuses_text_in_a_number():
     reader = fortranformat.FortranRecordReader('(2i4)')
     with pytest.raises(ValueError):
         _db.read_fortran_record(reader, '  26  Fe')
+
+
+@pytest.mark.parametrize('blank', ['\n', '   \n', '\r\n'])
+@pytest.mark.parametrize('position', ['first', 'last'])
+def test_blank_lines_in_a_mass_table_are_ignored(tmp_path, blank, position):
+    """A blank line used to stop the whole mass section from loading."""
+    from riplpy.masses import frdm12
+    row = '  26  56 Fe 2   -60.607     0.000   -60.530     0.130   0.117   0.000   0.030  -0.007\n'
+    path = tmp_path / 'mass-frdm12.dat'
+    path.write_text(row, newline='')
+    expected = frdm12.read_ascii_file(str(path))
+    assert len(expected) == 1
+    path.write_text(blank + row if position == 'first' else row + blank, newline='')
+    assert frdm12.read_ascii_file(str(path)) == expected

@@ -72,6 +72,8 @@ Regenerate exports that used any of these tables.
   that table no longer fail.
 - **RIPL-3 strength functions.** `Str` is `None` for the 34 nuclides whose s-wave
   strength function is printed as 0.00, as it is for the same nuclides in RIPL-4.
+- **Blank lines.** Blank lines in a mass, density, level-parameter or fission
+  barrier table are skipped. One of them used to stop the whole section.
 - **Constant-temperature fits.** `T`, `dT`, `U0` and `dU0` are `None` for the 317
   nuclides without a fit, and `sigma` is `None` for the 2224 nuclides whose spin
   cutoff was not determined. RIPL prints zeros there. Saving a table writes the

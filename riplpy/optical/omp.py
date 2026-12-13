@@ -5,6 +5,7 @@ This module provides the primary interface for loading and accessing
 optical model potentials from the RIPL library.
 """
 
+import logging as _logging
 import os as _os
 from typing import Dict, List, Optional, Iterator, Union
 
@@ -13,6 +14,8 @@ from . import config
 from .spherical import SphericalOMP, parse_spherical_omp
 from .coupled_channel import CoupledChannelOMP, parse_coupled_channel_omp
 from .reader import OMPFileReader
+
+_logger = _logging.getLogger(__name__)
 
 # Type alias for any OMP type
 OMPType = Union[SphericalOMP, CoupledChannelOMP]
@@ -86,9 +89,10 @@ class OMPDatabase(Database):
                         self._n_coupled_channel += 1
 
                     self.data[omp.iref] = omp
-                except Exception:
-                    # Skip malformed entries
-                    pass
+                except Exception as exc:
+                    _logger.warning(
+                        "Skipping unreadable potential %s in %s: %s",
+                        entry_lines[0].strip(), fpath, exc)
 
     def get(self, iref: int) -> OMPType:
         """Get a potential by its reference number.

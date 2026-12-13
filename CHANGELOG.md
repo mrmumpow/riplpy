@@ -77,6 +77,8 @@ Regenerate exports that used any of these tables.
 - `bundle verify` rebuilds the manifest, CSV, Parquet table and summary and
   compares them with the stored files. An altered Parquet table with an updated
   checksum no longer passes. The report lists files checked only by checksum.
+  A bundle written by another RIPLpy version passes when this version returns the
+  same numbers from the same source files.
 - The column labels of D1M and SMLO strength arrays are described with their
   quantity and unit. D1M E1 columns are excitation energies, not temperatures.
 

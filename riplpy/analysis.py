@@ -160,6 +160,21 @@ def _collect_input(library, spec, Z, saved_pages=None):
     return records, trace
 
 
+def _scientific_trace(trace, saved):
+    """Drop what may differ between RIPLpy versions that return the same numbers.
+
+    These are the version itself and, when ``saved`` predates it, the result
+    checksum. The records, queries, source checksums and citations remain.
+    """
+    result = []
+    for page, reference in zip(trace, saved, strict=True):
+        manifest = {name: value for name, value in page['manifest'].items()
+                    if name != 'reader' and (name != 'result' or name in reference['manifest'])}
+        manifest['source'] = {name: value for name, value in manifest['source'].items() if name != 'riplpy_version'}
+        result.append({**page, 'manifest': manifest})
+    return result
+
+
 def _subtract(left, right):
     return None if left is None or right is None else left - right
 
@@ -353,6 +368,11 @@ class AnalysisBundle:
         and the optional RO-Crate file can only be compared with the checksums
         in ``bundle.json`` and are listed under ``checksum_only``. Reading the
         Parquet table needs ``riplpy[analysis]``.
+
+        A bundle written by another RIPLpy version passes when this version
+        gives the same numbers, units and citations from the same source files.
+        The wording of its README.md may differ between versions, in which case
+        that file is listed under ``checksum_only``.
         """
         index = self._load_json('bundle.json').get('artifacts')
         if not isinstance(index, dict) or set(index) not in (_OUTPUTS, _OUTPUTS | {'ro-crate-metadata.json'}):
@@ -368,11 +388,12 @@ class AnalysisBundle:
             if actual != digest:
                 raise QueryError('artifact_changed', f'Artifact {name} does not match its checksum.')
         manifest = self._load_json('manifest.json')
-        if manifest.get('reader_version') != __version__:
-            raise QueryError('reader_mismatch', f"Use RIPLpy {manifest.get('reader_version')} to verify this bundle.")
         return self._verify_contents(manifest, sources, index)
 
     def _verify_contents(self, manifest, sources, artifacts):
+        version = manifest.get('reader_version')
+        versions = f'It was saved by RIPLpy {version}; this is RIPLpy {__version__}.'
+        reproduced = set(_REPRODUCED)
         try:
             recipe, traces = manifest['recipe'], manifest['inputs']
             specs = recipe['inputs']
@@ -395,23 +416,26 @@ class AnalysisBundle:
                 if spec != _input_spec(library, spec['dataset'], spec['field']):
                     raise QueryError('invalid_bundle', f'Invalid metadata for the {role} input.')
                 records[role], actual = _collect_input(library, spec, Z, traces[role])
-                if actual != traces[role]:
-                    raise QueryError('result_changed', f'The replayed {role} input differs from the saved result.')
+                if _scientific_trace(actual, traces[role]) != _scientific_trace(traces[role], traces[role]):
+                    raise QueryError('result_changed',
+                                     f'The replayed {role} input differs from the saved result. {versions}')
             rows = _combine(records, recipe['element'])
             if (_digest(rows) != manifest['rows_sha256']
                     or sha256(_csv_bytes(rows)).hexdigest() != artifacts['comparison.csv']):
-                raise QueryError('result_changed', 'The reconstructed rows differ from the saved result.')
+                raise QueryError('result_changed', f'The reconstructed rows differ from the saved result. {versions}')
             result = AnalysisResult(recipe, traces, rows)
             if any(manifest.get(name) != value for name, value in result.as_dict().items() if name != 'rows'):
                 raise QueryError('result_changed', 'The manifest summary or units differ from the saved result.')
             _check_parquet(self.path / 'comparison.parquet', rows, artifacts['manifest.json'])
             if (self.path / 'README.md').read_text(encoding='utf-8') != result._readme():
-                raise QueryError('result_changed', 'README.md differs from the summary of the reconstructed rows.')
+                if version == __version__:
+                    raise QueryError('result_changed', 'README.md differs from the summary of the reconstructed rows.')
+                reproduced.remove('README.md')
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             raise QueryError('invalid_bundle', 'The bundle manifest has invalid fields.') from exc
         return {'verified_artifacts': len(artifacts), 'verified_rows': len(rows),
-                'rows_sha256': manifest['rows_sha256'],
-                'reproduced': sorted(_REPRODUCED), 'checksum_only': sorted(set(artifacts) - _REPRODUCED)}
+                'rows_sha256': manifest['rows_sha256'], 'reader_version': version,
+                'reproduced': sorted(reproduced), 'checksum_only': sorted(set(artifacts) - reproduced)}
 
 
 def _ro_crate(artifacts):

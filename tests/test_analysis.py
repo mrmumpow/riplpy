@@ -144,6 +144,46 @@ def test_verification_compares_the_parquet_table_with_the_sources(bundle, edit):
     assert changed.value.code == 'result_changed'
 
 
+def _rewrite_as(path, version, *, result_checksums):
+    """Give a bundle the contents that another RIPLpy version would have written."""
+    manifest = json.loads((path / 'manifest.json').read_text())
+    manifest['reader_version'] = version
+    for pages in manifest['inputs'].values():
+        for page in pages:
+            page['manifest']['reader']['version'] = page['manifest']['source']['riplpy_version'] = version
+            if not result_checksums:
+                del page['manifest']['result']
+    (path / 'manifest.json').write_text(json.dumps(manifest))
+    _record_checksum(path, 'manifest.json')
+    digest = sha256((path / 'manifest.json').read_bytes()).hexdigest()
+    _edit_parquet(path / 'comparison.parquet', lambda table, pa: table.replace_schema_metadata({
+        **table.schema.metadata, b'riplpy.manifest.sha256': digest.encode()}))
+    _record_checksum(path, 'comparison.parquet')
+
+
+@pytest.mark.parametrize('version, result_checksums', [('0.8', False), ('99.0', True)])
+def test_bundles_of_other_versions_are_verified_by_their_numbers(bundle, version, result_checksums):
+    path, sources = bundle
+    _rewrite_as(path, version, result_checksums=result_checksums)
+    (path / 'README.md').write_text('Text of another version')
+    _record_checksum(path, 'README.md')
+    report = AnalysisBundle(path).verify(sources)
+    assert report['reader_version'] == version and report['verified_rows'] == 3
+    assert 'README.md' in report['checksum_only']
+    assert {'comparison.csv', 'comparison.parquet', 'manifest.json'} <= set(report['reproduced'])
+
+
+def test_different_numbers_name_the_version_that_wrote_the_bundle(bundle):
+    path, sources = bundle
+    manifest = json.loads((path / 'manifest.json').read_text())
+    manifest['inputs']['left'][0]['records_sha256'] = '0' * 64
+    (path / 'manifest.json').write_text(json.dumps(manifest))
+    _rewrite_as(path, '99.0', result_checksums=False)
+    with pytest.raises(QueryError, match='99.0') as changed:
+        AnalysisBundle(path).verify(sources)
+    assert changed.value.code == 'result_changed'
+
+
 def test_verification_reports_an_unreadable_parquet_table(bundle):
     path, sources = bundle
     (path / 'comparison.parquet').write_bytes(b'not a parquet file')

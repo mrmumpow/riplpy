@@ -220,3 +220,12 @@ class TestFissionComparison:
         common = set(emp.data.keys()) & set(hfb.data.keys())
         # Fission data is limited to heavy nuclei, so may have fewer common entries
         assert len(common) >= 10
+
+
+@pytest.mark.parametrize('model', list(fission.BARRIER_MODELS))
+def test_missing_nuclide_raises_the_documented_error(ripl_path, model):
+    import riplpy
+    from riplpy.exceptions import NucleusNotFoundError
+    fission.load(directory=ripl_path)
+    with pytest.raises(NucleusNotFoundError):
+        riplpy.get_fission_barrier(8, 16, model=model)

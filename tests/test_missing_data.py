@@ -86,6 +86,16 @@ def test_release_that_contradicts_the_files_is_refused(trees):
     assert riplpy.get_version(current) == 'ripl4'
 
 
+def test_lookup_in_a_table_without_data_says_so(ripl_path):
+    """RIPL-4 has no FRDM1995 table, which is not the same as no Pb-208 in it."""
+    riplpy.masses.load(directory=ripl_path)
+    with pytest.raises(NucleusNotFoundError, match=r'masses\.frdm95 \(empty\).* has no data'):
+        riplpy.get_mass(82, 208, model='frdm95')
+    with pytest.raises(NucleusNotFoundError) as failure:
+        riplpy.get_mass(82, 100)
+    assert 'no data' not in str(failure.value)
+
+
 @pytest.fixture(scope="module")
 def missing(ripl_path):
     """Load RIPL once, capturing the warning, and return (warning, list)."""

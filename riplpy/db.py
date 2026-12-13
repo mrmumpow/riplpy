@@ -21,6 +21,7 @@ from dataclasses import dataclass as _dataclass, fields as _fields, is_dataclass
 from typing import ClassVar as _ClassVar
 
 # RIPLpy
+from riplpy.collections import NucleusBase
 from riplpy.exceptions import NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError
 
 __all__ = ('DatabaseEntry', 'NuclideDatabaseEntry', 'PacketEntry', 'Database', 'NuclideDatabase', 'ElementDatabase', '_DbAccessor', 'load')
@@ -660,19 +661,23 @@ class Database:
             object: The entry from the database.
 
         Raises:
-            NucleusNotFoundError: If the key is not found in a NuclideDatabase.
+            NucleusNotFoundError: If a nuclide is not found.
             ElementNotFoundError: If the key is not found in an ElementDatabase.
             KeyError: If the key is not found in a generic Database.
         """
         try:
             return self.data[key]
         except KeyError:
-            if isinstance(self, NuclideDatabase):
-                raise NucleusNotFoundError(f"Nuclide with key {key} not found in database.")
-            elif isinstance(self, ElementDatabase):
-                raise ElementNotFoundError(f"Element with key {key} not found in database.")
+            if not self.data:
+                reason = f"because {self!r} has no data. Its file may be absent from this RIPL release."
             else:
-                raise KeyError(f"Key {key} not found in database.")
+                reason = "in database."
+            if isinstance(self, NuclideDatabase) or isinstance(key, NucleusBase):
+                raise NucleusNotFoundError(f"Nuclide with key {key} not found {reason}")
+            elif isinstance(self, ElementDatabase):
+                raise ElementNotFoundError(f"Element with key {key} not found {reason}")
+            else:
+                raise KeyError(f"Key {key} not found {reason}")
 
     def set(self, key: object, value: object) -> None:
         """Set the entry in the database given the key and value. """
@@ -706,7 +711,7 @@ class Database:
             # Nuclide / Nucleus / IsomericNucleus -- has the full nuclear-id
             # surface. Other Z/A-bearing objects (e.g. coupled-channel
             # ``RotationalIsotope``) fall through to the dataclass / vars()
-            # path below so all their fields are serialised.
+            # path below so all their fields are serialized.
             return {'Z': value.Z, 'A': value.A, 'symbol': value.element_symbol}
         elif hasattr(value, 'item') and hasattr(value, 'dtype') and getattr(value, 'shape', None) == ():
             # 0-d numpy scalar -> native Python scalar

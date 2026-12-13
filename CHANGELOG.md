@@ -57,6 +57,7 @@ Regenerate exports that used any of these tables.
   5420 and differ in seven others. K of the W-183 ground-state band was 0 instead of 1/2 in
   610, 1481 and 1487. 1486, 2420, 2421 and 4610 hold other values.
   An index is never combined with a reference list from another folder.
+  Citations no longer have spaces inside words where the source wraps a line.
 - **Optical potentials.** Level columns of the rigid-soft and soft-deformed
   coupled-channel potentials are read in the documented order. Earlier versions
   misread 135 of 221 levels. `fermi_energy` is `None` when the source gives it as

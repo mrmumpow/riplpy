@@ -882,3 +882,28 @@ class TestAtomki:
         """filename_for() produces the canonical 3-digit zero-padded name."""
         assert optical.atomki.filename_for(26, 42) == 'z026a042a_talys_alphaomp9real.gnu'
         assert optical.atomki.filename_for(8, 16) == 'z008a016a_talys_alphaomp9real.gnu'
+
+
+class TestCitations:
+    """The reference lists break lines at column 72, also inside words."""
+
+    def test_wrapped_lines_are_joined_as_printed(self, tmp_path):
+        path = tmp_path / 'references'
+        path.write_text(
+            '  1.  P.G.Young and E.D.Arthur, Proc.Int.Conf.Nucl.Data Sci.and Tech.,Ju\n'
+            '      lich (1992) p894\n'
+            '  2.  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n'
+            '      105.\n')
+        db = optical.references.load(file_path=str(path))
+        assert db.get(1).citation.endswith('Sci.and Tech.,Julich (1992) p894')
+        # A line one column short ends in a space. The second line is a page number.
+        assert db.get(2).citation == 'x' * 65 + ' 105.'
+        assert len(db.data) == 2
+
+    def test_source_list(self, ripl_path):
+        db = optical.references.load(directory=ripl_path)
+        assert db.get(99).citation == (
+            'A.J.Koning, J.P.Delaroche, Nucl. Phys. A713, 231 (2003) [Global potential].')
+        assert len(db.search('Julich').data) >= 1
+        assert len(db.data) == 147 and all(entry.citation for entry in db.data.values())
+        assert db.get(146).citation.endswith('105.')

@@ -602,7 +602,7 @@ _no data in this release_
 | `NoX` | int | Number of levels with +X notation |
 | `Xm` | int | First level with +X notation |
 | `Ex` | float | Energy of first +X level [MeV] |
-| `sigma` | float | Spin cutoff parameter |
+| `sigma` | float | Spin cutoff parameter (None if not determined) |
 
 ### discrete_levels  (3557 entries, key=Nuclide, entry=LevelEntry)
 

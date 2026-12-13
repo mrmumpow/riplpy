@@ -1869,7 +1869,7 @@
           "type": "Nuclide"
         },
         "sigma": {
-          "description": "Spin cutoff parameter",
+          "description": "Spin cutoff parameter (None if not determined)",
           "type": "float"
         }
       },

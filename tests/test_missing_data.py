@@ -141,3 +141,13 @@ def test_loaded_databases_not_listed(missing):
     _, names = missing
     assert len(riplpy.masses.db.ame20) > 0
     assert 'masses.ame20' not in names
+
+
+def test_a_mistyped_environment_path_is_reported(trees, monkeypatch, tmp_path):
+    """Data from an auto-detected folder must not stand in for the requested one unnoticed."""
+    current, _ = trees
+    monkeypatch.setattr(riplpy.config, '_ripl_path_override', None)
+    monkeypatch.setattr(riplpy.config, '_read_config_file', lambda: str(current))
+    monkeypatch.setenv('RIPL_LOCATION', str(tmp_path / 'mistyped'))
+    with pytest.warns(UserWarning, match='RIPL_LOCATION.*mistyped.*ripl4'):
+        assert riplpy.get_path() == str(current)

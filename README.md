@@ -256,9 +256,14 @@ pip install -e ".[all]"           # all optional dependencies
 RIPLpy searches for the RIPL database in this order:
 1. Path set via `riplpy.set_path()`
 2. `RIPL_LOCATION` environment variable
-3. `~/.riplpyrc` configuration file
+3. `~/.riplpyrc`, a text file with the line `RIPL_PATH = /path/to/RIPL-4`
+4. Common folders such as `~/RIPL`, if one holds RIPL data
+
+A warning says which folder is used when `RIPL_LOCATION` is not a directory.
 
 ```python
+import riplpy
+
 # Option 1: Set path programmatically
 riplpy.set_path('/path/to/RIPL-4')
 

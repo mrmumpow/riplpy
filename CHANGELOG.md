@@ -113,6 +113,8 @@ Regenerate exports that used any of these tables.
 - `python -m riplpy` runs the command line.
 - `Nuclide()` raises a `ValueError` when its fields contradict each other, such
   as `Z=82, N=126, A=200`.
+- A `RIPL_LOCATION` that is not a directory gives a warning that names the folder
+  used instead.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
   and completeness limits, so each still refers to the same level.
 

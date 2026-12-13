@@ -17,6 +17,7 @@ Attributes:
 
 # OS
 import os
+import warnings
 
 from riplpy.exceptions import RiplFileNotFoundError
 
@@ -96,18 +97,12 @@ def _resolve_ripl_path() -> str:
     if env_path and os.path.isdir(env_path):
         return env_path
 
-    # 3. Check config file
-    config_path = _read_config_file()
-    if config_path:
-        return config_path
-
-    # 4. Try auto-detection
-    auto_path = _auto_detect_ripl_path()
-    if auto_path:
-        return auto_path
-
-    # Nothing found
-    return ''
+    # 3. Check config file, then 4. try auto-detection
+    path = _read_config_file() or _auto_detect_ripl_path() or ''
+    if env_path and path:
+        warnings.warn(f"RIPL_LOCATION is not a directory: {env_path}. Using {path} instead.",
+                      UserWarning, stacklevel=3)
+    return path
 
 
 def _normalize_version(version: str | int | None) -> str | None:

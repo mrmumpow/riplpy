@@ -115,7 +115,9 @@ Save the `manifest` object as JSON and pass it to
 arguments, reader version, citation, and a checksum of the returned values and
 units. Replay repeats the query and stops with `source_changed` when the data
 file differs or `result_changed` when the values differ. Its `verification`
-field reports what was checked. Use the recorded reader version when you need
+field reports what was checked. The optical index and the reference list are
+checked against each other, and the `warnings` of a saved page are kept if the
+other file is missing or has changed. Use the recorded reader version when you need
 to reproduce results with the same parser.
 
 ## Shareable isotope-chain analyses

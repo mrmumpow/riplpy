@@ -519,6 +519,68 @@ def test_older_optical_files_say_that_the_reference_numbers_do_not_match(ripl_pa
     assert 'warnings' not in RiplLibrary.open(ripl_path).query('optical.index', identifier=2405)
 
 
+@pytest.fixture
+def older_optical_files(ripl_path, tmp_path):
+    folder = tmp_path / 'optical' / 'om-data'
+    folder.mkdir(parents=True)
+    for name in ('om-index.txt', 'om-references.txt'):
+        (folder / name).write_bytes((Path(ripl_path) / 'optical' / 'om-data' / name).read_bytes())
+    return folder
+
+
+@pytest.mark.parametrize('dataset, identifier, companion', [
+    ('optical.index', 2405, 'om-references.txt'), ('optical.references', 14, 'om-index.txt')])
+def test_replay_keeps_the_citation_warning_without_the_companion_file(
+        older_optical_files, dataset, identifier, companion):
+    """The warning comes from comparing two files, and the checksum of the source covers only one."""
+    library = RiplLibrary.open(older_optical_files.parents[1], version='ripl4')
+    with pytest.warns(UserWarning, match='reference number'):
+        page = library.query(dataset, identifier=identifier)
+    with pytest.warns(UserWarning, match='reference number'):
+        again = library.replay(json.loads(json.dumps(page['manifest'])))
+    assert again['warnings'] == page['warnings']
+    assert again['verification'] == {**REPLAYED, 'references': 'verified'}
+
+    path = older_optical_files / companion
+    content = path.read_bytes()
+    path.write_bytes(content + b'\n')
+    with pytest.warns(UserWarning, match='reference number'):
+        changed = library.replay(page['manifest'])
+    assert changed['verification'] == {**REPLAYED, 'references': 'changed'}
+    assert page['warnings'][0] in changed['warnings']
+
+    path.unlink()
+    with pytest.warns(UserWarning, match=companion):
+        without = library.replay(page['manifest'])
+    assert without['records'] == page['records']
+    assert without['verification'] == {**REPLAYED, 'references': 'missing'}
+    assert without['warnings'][0] == page['warnings'][0]
+    assert companion in without['warnings'][1]
+
+
+def test_reference_numbers_that_cannot_be_checked_give_a_warning(older_optical_files):
+    (older_optical_files / 'om-references.txt').unlink()
+    library = RiplLibrary.open(older_optical_files.parents[1], version='ripl4')
+    with pytest.warns(UserWarning, match='om-references.txt'):
+        page = library.query('optical.index', identifier=2405)
+    assert 'could not be checked' in page['warnings'][0]
+    assert 'references' not in page['manifest']
+    page['manifest'].pop('warnings')  # as saved by earlier versions
+    with pytest.warns(UserWarning, match='om-references.txt'):
+        assert library.replay(page['manifest'])['verification']['references'] == 'missing'
+
+
+def test_manifest_with_a_damaged_companion_is_refused(older_optical_files):
+    library = RiplLibrary.open(older_optical_files.parents[1], version='ripl4')
+    with pytest.warns(UserWarning):
+        manifest = library.query('optical.index', identifier=2405)['manifest']
+    for key, value in (('references', 'om-references.txt'), ('references', {'file': 1, 'sha256': 'x'}),
+                       ('warnings', 'text'), ('warnings', [1])):
+        with pytest.raises(QueryError) as caught:
+            library.replay({**manifest, key: value})
+        assert caught.value.code == 'invalid_manifest'
+
+
 def test_an_explicit_release_selects_the_same_files_everywhere(tmp_path, monkeypatch):
     """A tree with part of RIPL-4 and all of RIPL-3. Without a release the RIPL-3 files may fill in."""
     monkeypatch.setattr(config, '_ripl_version_override', None)

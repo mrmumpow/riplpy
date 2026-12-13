@@ -91,7 +91,8 @@ Regenerate exports that used any of these tables.
   `filter(Z='82')`, raise an error.
 - **Optical references.** With the older optical files of RIPL-4, whose reference numbers
   lead to other papers, the pages of `RiplLibrary`, the command line and the agent tools
-  carry `warnings`. `load()` already warned.
+  carry `warnings`. `load()` already warned. They also appear if the index or the
+  reference list is missing, so that the numbers cannot be checked, and a replay keeps them.
 - **Chosen release.** With `version='ripl4'` or `'ripl3'`, `load()` reads only the tables
   of that release from a folder that holds both. It used to fill in absent tables, and
   added those that the release never had, such as the RIPL-4 level densities to RIPL-3.

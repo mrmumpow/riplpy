@@ -486,26 +486,32 @@ class RiplLibrary:
         return [self.describe_dataset(name) for name in sorted(_DATASETS)
                 if section is None or name.startswith(section + '.')]
 
-    def _optical_warnings(self, dataset, keys):
+    def _check_references(self, dataset, db, keys):
         """Say if the reference numbers of the optical index lead to other papers.
 
-        This is so for the files of RIPL-4 without optical/om-summary-2026.
+        This is so for the files of RIPL-4 without optical/om-summary-2026. The
+        check needs the index and the reference list. Returns the warnings, and
+        the name and checksum of the file that ``dataset`` was compared with.
         """
-        if dataset not in ('optical.index', 'optical.references'):
-            return []
-        tables = []
-        for name in ('optical.index', 'optical.references'):
-            path = self.path / self._paths(_DATASETS[name])[0]
-            if not path.is_file():
-                return []
-            tables.append(_load_file(_DATASETS[name].parser, path, _signature(path))[0])
-        index, references = tables
+        other = {'optical.index': 'optical.references', 'optical.references': 'optical.index'}.get(dataset)
+        if other is None:
+            return [], None
+        name = self._paths(_DATASETS[other])[0]
+        path = self.path / name
+        try:
+            companion, digest = _load_file(_DATASETS[other].parser, path, _signature(path))
+        except (OSError, ValueError, TypeError, IndexError):
+            return [f"The reference numbers of the optical potentials could not be checked, because {name} is "
+                    "missing or cannot be read. They can lead to another author's paper. Take the citation from "
+                    "header.reference of optical.potentials."], None
+        compared = {'file': Path(name).as_posix(), 'sha256': digest}
+        index, references = (db, companion) if dataset == 'optical.index' else (companion, db)
         unmatched = set(index.unmatched_references(references))
         if not (unmatched if dataset == 'optical.references' else unmatched.intersection(keys)):
-            return []
+            return [], compared
         return [f"{len(unmatched)} of {len(index.data)} optical potentials have a reference number that leads to "
                 "another author's paper, because this RIPL tree lacks optical/om-summary-2026. Take the citation "
-                "from header.reference of optical.potentials."]
+                "from header.reference of optical.potentials."], compared
 
     def describe_dataset(self, dataset):
         """Return fields, release coverage and local availability."""
@@ -666,9 +672,12 @@ class RiplLibrary:
                           'parity': parity, 'spin': spin_label},
             },
         }
-        notes = self._optical_warnings(dataset, [key for key, *_ in rows])
+        notes, compared = self._check_references(dataset, db, [key for key, *_ in rows])
+        if compared:
+            page['manifest']['references'] = compared
         if notes:
             page['warnings'] = notes
+            page['manifest']['warnings'] = list(notes)
             warnings.warn(notes[0], UserWarning, stacklevel=2)
         page['manifest']['result'] = _result_digest(page)
         return page
@@ -682,6 +691,12 @@ class RiplLibrary:
         ``verification`` entry. Its ``result`` is ``not_recorded`` when the
         manifest was saved without a result checksum, so only the source bytes
         were confirmed.
+
+        The optical index and its reference list are checked against each other.
+        For these two datasets, ``references`` says whether the other file is
+        ``verified``, ``changed``, ``missing`` or, in a manifest of an earlier
+        version, ``not_recorded``. The warnings of the saved page are kept when
+        the other file is changed or missing.
         """
         if not isinstance(manifest, dict) or manifest.get('schema_version') != QUERY_SCHEMA_VERSION:
             raise QueryError('invalid_manifest', 'Unsupported or missing manifest schema version.')
@@ -713,6 +728,13 @@ class RiplLibrary:
                 or not isinstance(recorded.get('digest'), str)
                 or re.fullmatch('[0-9a-f]{64}', recorded['digest']) is None):
             raise QueryError('invalid_manifest', 'Manifest has an unusable result checksum.')
+        compared, saved_warnings = manifest.get('references'), manifest.get('warnings', [])
+        if ('references' in manifest and (
+                not isinstance(compared, dict) or compared.keys() != {'file', 'sha256'}
+                or not all(isinstance(value, str) for value in compared.values()))
+                or not isinstance(saved_warnings, list)
+                or not all(isinstance(note, str) for note in saved_warnings)):
+            raise QueryError('invalid_manifest', 'Manifest has unusable warnings or reference metadata.')
         page = self.query(**query, expected_sha256=source['sha256'])
         if _citation_source(page['source']) != _citation_source(source):
             raise QueryError('source_changed', 'Manifest points to a different source file, member or model.')
@@ -724,8 +746,23 @@ class RiplLibrary:
                 'The source file is unchanged but the returned values, units or axes differ from the '
                 f"saved result. It was saved by RIPLpy {source.get('riplpy_version', 'unknown')}; this is "
                 f"RIPLpy {page['source']['riplpy_version']}.")
-        return {**page, 'verification': {
-            'source': 'verified', 'result': 'verified' if recorded is not None else 'not_recorded'}}
+        verification = {'source': 'verified', 'result': 'verified' if recorded is not None else 'not_recorded'}
+        if page['source']['dataset'] in ('optical.index', 'optical.references'):
+            current = page['manifest'].get('references')
+            verification['references'] = (
+                'missing' if current is None else 'not_recorded' if compared is None
+                else 'verified' if current == compared else 'changed')
+            notes = page.get('warnings', [])
+            if verification['references'] == 'changed':
+                notes = notes + [f"{current['file']} is not the file that the saved page was checked with."]
+            if verification['references'] in ('changed', 'missing'):
+                notes = list(dict.fromkeys(saved_warnings + notes))
+            for note in notes:
+                if note not in page.get('warnings', []):
+                    warnings.warn(note, UserWarning, stacklevel=2)
+            if notes:
+                page['warnings'] = notes
+        return {**page, 'verification': verification}
 
     def compare_records(self, dataset, other_dataset, *, Z=None, A=None, nuclide=None, other=None,
                         fields=None, other_fields=None, limit=50):

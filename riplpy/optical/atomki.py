@@ -44,8 +44,8 @@ class AtomkiAlphaPotential:
         Z: Target atomic number.
         A: Target mass number.
         AP: Projectile mass number (typically 4 for alpha).
-        ZP: Projectile atomic number (typically 2 for alpha).
-        magic: True if the target is flagged as a magic nucleus.
+        ZP: Projectile atomic number (2 for alpha), None when the file does not give it.
+        magic: True if the target is flagged as a magic or semi-magic nucleus.
         JR0: Volume integral JR0 in MeV*fm^3.
         r_rms: Root-mean-square matter radius in fm.
         lambda_: Normalization constant (lambda) parsed from line 2.
@@ -61,7 +61,7 @@ class AtomkiAlphaPotential:
     Z: int
     A: int
     AP: int = 0
-    ZP: int = 0
+    ZP: _Optional[int] = None
     magic: bool = False
     JR0: float = 0.0
     r_rms: float = 0.0
@@ -152,7 +152,7 @@ def _parse_header(line1: str, line2: str) -> dict:
 
     meta['AP'] = int(ap) if ap is not None else 0
     meta['AT'] = int(at) if at is not None else 0
-    meta['ZP'] = int(zp) if zp is not None else 0
+    meta['ZP'] = int(zp) if zp is not None else None
     meta['ZT'] = int(zt) if zt is not None else 0
     meta['magic'] = ('non-magic' not in line1) and ('magic' in line1)
 

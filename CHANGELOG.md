@@ -76,6 +76,8 @@ Regenerate exports that used any of these tables.
   the one that agrees with the BSkG3 barrier table, not the other one as before.
 - **Bk-282 level density.** The T-HFB file gives two tables for this nuclide, which differ
   above 17 MeV, and none for Bk-292. RIPLpy returns the first, not the second as before.
+- **ATOMKI alpha potentials.** `ZP` is `None` for the 2404 files that do not give the charge
+  of the projectile. It was 0.
 - **Experimental photon strength.** `f` is read from the column labeled as strength.
   Two photonuclear files (He-4 and Se-78) gave the energy bin width instead.
 - **Home folder.** `~` is expanded in `RIPL_LOCATION` and in `~/.riplpyrc`.

@@ -850,6 +850,16 @@ class TestAtomki:
         assert entry.U_aux1 == ([0.25, 0.2] if aux else [])
         assert entry.U_aux2 == ([-186.192, -186.2] if aux else [])
 
+    def test_heading_without_the_projectile_charge(self, tmp_path):
+        """More than half of the RIPL-4 files do not name it, for example z036a063a."""
+        atomki = optical.atomki
+        (tmp_path / atomki.filename_for(36, 63)).write_text(
+            'Potential for AP =   4 and AT =  63 (semi-magic)\n'
+            'JR0 =  284.346 MeV*fm^3, r_rms =  4.7398 fm, lambda =  1.3047 for JR =  371.0\n'
+            ' 1.0\n 0.025 -1.9e+02\n')
+        entry = atomki.load_nucleus(36, 63, directory=str(tmp_path))
+        assert (entry.AP, entry.ZP, entry.magic) == (4, None, True)
+
     def test_atomki_load_nucleus(self, ripl_path):
         """Loading a single nucleus returns a populated profile."""
         atomki_dir = os.path.join(ripl_path, 'optical', 'atomki')

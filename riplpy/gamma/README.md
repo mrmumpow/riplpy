@@ -355,7 +355,7 @@ distribution that still ships `gamma/gdr-parameters-theor.dat`.
 | `fE1` | Cold-nucleus strength column [MeV^-3] |
 | `T` | Temperature / excitation column labels |
 | `fE1_T` | Full 2-D strength array (rows = energy, cols = `T`) |
-| `Er1`, `Wr1`, `S1`, `beta` | SMLO E1 header Lorentzian parameters (SMLO E1 only) |
+| `Er1`, `Wr1`, `S1`, `Er2`, `Wr2`, `S2`, `beta` | Lorentzian parameters from the SMLO E1 header. The second peak is `None` for single-peak nuclei |
 | `beta`, `gamma`, `mode` | TLO deformation and `EFF`/`INTER` mode flag (TLO only) |
 
 ## Writing & Exporting

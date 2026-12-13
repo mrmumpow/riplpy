@@ -56,6 +56,23 @@ def test_saving_one_file_per_nuclide_creates_the_directory(tmp_path):
     assert (tmp_path / 'new/tables/gsf_Z008A017.dat').is_file()
 
 
+@pytest.mark.parametrize('parameters, second', [
+    # Headers of the 238U and 16O files in RIPL-4 gamma/smlo_E1.zip.
+    ('Er1 = 11.240,  Wr1 =  3.540,  S1 =   0.533,  Er2 = 14.450,  Wr2 =  4.260,  S2 =   0.604,  beta=  0.236',
+     (14.45, 4.26, 0.604)),
+    ('Er1 = 23.780,  Wr1 =  5.670,  S1 =   1.028,  beta=  0.023', (None, None, None)),
+])
+def test_smlo_e1_keeps_both_resonance_peaks(tmp_path, parameters, second):
+    source = tmp_path / 'fe1_the_092_238_photoabs_h_SMLO.dat'
+    source.write_text(f'# Z = 92, A =238\n# Parameters:  {parameters}\n'
+                      '#   E         T=0.0\n    0.100   0.273E-10\n')
+    db = gamma.smlo_e1.Database()
+    db.load(str(source))
+    entry = db.data[Nuclide(Z=92, A=238)]
+    assert (entry['Er2'], entry['Wr2'], entry['S2']) == second
+    assert entry['beta'] == float(parameters.split()[-1])
+
+
 @pytest.mark.parametrize('load', [gamma.exp.load_slo, gamma.exp.load_mlo])
 def test_compact_ripl3_gdr_retains_repeated_fits_and_uncertainties(tmp_path, load):
     source = tmp_path / 'compact.dat'

@@ -80,8 +80,12 @@ def _parse_zheader(line: str) -> tuple[int, int] | None:
     return Z, A
 
 
+# Most deformed and many spherical nuclei have a second resonance peak.
+_PARAMETERS = ('Er1', 'Wr1', 'S1', 'Er2', 'Wr2', 'S2', 'beta')
+
+
 def _parse_parameters(line: str) -> dict:
-    """Parse the ``# Parameters: Er1 = ..., Wr1 = ..., S1 = ..., beta = ...``."""
+    """Parse ``# Parameters: Er1 = ..., Wr1 = ..., S1 = ..., [Er2 = ...,] beta = ...``."""
     out: dict = {}
     chunk = line.replace('#', '').replace(',', ' ')
     tokens = chunk.split()
@@ -95,7 +99,7 @@ def _parse_parameters(line: str) -> dict:
             except ValueError:
                 pass
             i += 2
-        elif tok in ('Er1', 'Wr1', 'S1', 'beta') and i + 2 < len(tokens) and tokens[i + 1] == '=':
+        elif tok in _PARAMETERS and i + 2 < len(tokens) and tokens[i + 1] == '=':
             try:
                 out[tok] = float(tokens[i + 2])
             except ValueError:
@@ -161,7 +165,7 @@ def read_ascii_file(fpath: str) -> dict:
     pkt = {
         'n': n, 'U': U, 'fE1': fE1, 'fE1_T': fE1_T, 'T': labels,
     }
-    pkt.update({k: params[k] for k in ('Er1', 'Wr1', 'S1', 'beta') if k in params})
+    pkt.update({k: params.get(k) for k in _PARAMETERS})
     return {n: pkt}
 
 
@@ -174,9 +178,12 @@ class Entry(_db.PacketEntry):
         'fE1': 'Cold-nucleus (T=0) E1 photon strength function [MeV^-3]',
         'fE1_T': 'Per-temperature E1 strength rows (rows = U, cols = T) [MeV^-3]',
         'T': 'Temperature column labels (T=0.0..2.0 MeV)',
-        'Er1': 'SMLO Lorentzian peak energy [MeV]',
-        'Wr1': 'SMLO Lorentzian width [MeV]',
-        'S1': 'SMLO Lorentzian strength [TRK units]',
+        'Er1': 'Energy of the first SMLO peak [MeV]',
+        'Wr1': 'Width of the first SMLO peak [MeV]',
+        'S1': 'Strength of the first SMLO peak [TRK units]',
+        'Er2': 'Energy of the second SMLO peak, null for a one-peak nucleus [MeV]',
+        'Wr2': 'Width of the second SMLO peak, null for a one-peak nucleus [MeV]',
+        'S2': 'Strength of the second SMLO peak, null for a one-peak nucleus [TRK units]',
         'beta': 'Quadrupole deformation parameter',
     }
 

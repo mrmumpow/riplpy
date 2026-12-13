@@ -403,11 +403,15 @@ def read_index(filepath: str) -> OMPIndex:
         raise FileNotFoundError(f"Index file not found: {filepath}")
 
     data = {}
+    unreadable = 0
     with open(filepath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
+        for line in _db.table_lines(fp):
             entry = _parse_index_line(line)
             if entry is not None:
                 data[entry.iref] = entry
+            elif not line.strip().startswith(('Lib', 'No.')):
+                unreadable += 1
+    _db.warn_unreadable_rows(filepath, unreadable)
 
     return OMPIndex(data)
 

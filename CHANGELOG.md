@@ -170,9 +170,12 @@ Regenerate exports that used any of these tables.
 - **BSkG3 fission barriers.** The energy and deformations of a barrier or isomer
   that the table does not give are `None`. They were 0.0: 847 of 2449 nuclides
   have no outer barrier and 1863 have no second one.
-- **Damaged level-density tables.** A row with an unreadable value is left out
-  whole and reported in a warning. Part of it was kept, which paired the later
-  densities with the wrong energies.
+- **Damaged files.** In every table, a row with an unreadable value is left out
+  whole, and a warning names the file and the number of rows. Most tables skipped
+  such a row, or returned part of it, without telling the user. The rows under a
+  damaged or missing heading no longer join the nuclide before it. The published
+  RIPL-3 and RIPL-4 files give no such warning. A row that is missing altogether
+  can be noticed only in tables that state their number of rows.
 - `get_total_density()` raises a `ValueError` for a parity other than 1, -1 or
   `None`. It returned 0.0.
 - `find_omp()`, `get_deformation()` and `get_deformations()` accept element

@@ -28,10 +28,11 @@ Example:
 
 # Standard library
 import os as _os
+import re as _re
 from dataclasses import dataclass as _dataclass, field as _field
 from typing import Dict as _Dict, List as _List, Optional as _Optional, Tuple as _Tuple
 
-from riplpy.db import Database as _Database
+from riplpy.db import Database as _Database, warn_cut_text as _warn_cut_text, warn_unreadable_rows as _warn_unreadable_rows
 
 
 # =============================================================================
@@ -159,8 +160,10 @@ def read(path: str) -> ROP2013Database:
 
     with open(path, 'r', encoding='utf-8', errors='replace') as fh:
         lines = fh.readlines()
+    _warn_cut_text(path, lines)
 
     db = ROP2013Database()
+    unreadable = 0
 
     # Top-of-file metadata (before the first Target block).
     head_buf: _List[str] = []
@@ -194,6 +197,16 @@ def read(path: str) -> ROP2013Database:
                 continue
             # Otherwise fall through and treat as a normal header.
             in_ripl_format = False
+
+        if target is None and raw.startswith('Target: ') and not raw.startswith('Target:  '):
+            # The rows that follow belong to an unknown nuclide.
+            if current is not None:
+                current.header_text = ''.join(current_header).rstrip()
+                db.data[(current.Z, current.A)] = current
+            current = None
+            in_ripl_format = False
+            unreadable += 1
+            continue
 
         if target is not None:
             # Commit any in-progress entry
@@ -234,6 +247,7 @@ def read(path: str) -> ROP2013Database:
                 current_header.append(raw)
                 continue
             if current is None:
+                unreadable += 1
                 continue
             current.E.append(vals[0])
             current.V_R.append(vals[1])
@@ -247,6 +261,8 @@ def read(path: str) -> ROP2013Database:
             current.a_WD.append(vals[9])
             current.r_C.append(vals[10])
             current.sigma_R.append(vals[11])
+        elif not in_ripl_format and _re.match(r'\s*[\d*]', raw):
+            unreadable += 1
         else:
             current_header.append(raw)
 
@@ -255,6 +271,7 @@ def read(path: str) -> ROP2013Database:
         current.header_text = ''.join(current_header).rstrip()
         db.data[(current.Z, current.A)] = current
 
+    _warn_unreadable_rows(path, unreadable)
     return db
 
 

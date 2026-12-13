@@ -31,6 +31,8 @@ import os as _os
 from dataclasses import dataclass as _dataclass, field as _field
 from typing import List as _List, Optional as _Optional
 
+from riplpy.db import table_lines as _table_lines, warn_unreadable_rows as _warn_unreadable_rows
+
 
 # =============================================================================
 # Dataclasses
@@ -191,28 +193,27 @@ def load_nucleus(Z: int, A: int, directory: _Optional[str] = None) -> AtomkiAlph
                 Z=Z, A=A, p=path))
 
     with open(path, 'r', encoding='utf-8', errors='replace') as fh:
-        lines = fh.readlines()
+        lines = _table_lines(fh)
 
     if len(lines) < 4:
         raise ValueError("ATOMKI file too short: {p}".format(p=path))
 
     meta = _parse_header(lines[0], lines[1])
-    try:
-        norm = float(lines[2].strip())
-    except ValueError:
-        norm = 0.0
+    norm = float(lines[2])
 
     r: _List[float] = []
     U_real: _List[float] = []
     U_aux1: _List[float] = []
     U_aux2: _List[float] = []
+    unreadable = 0
     for raw in lines[3:]:
-        toks = raw.split()
-        if len(toks) not in (2, 4):
-            continue
         try:
-            radius, real, *aux = map(float, toks)
+            radius, real, *aux = map(float, raw.split())
         except ValueError:
+            unreadable += 1
+            continue
+        if len(aux) not in (0, 2):
+            unreadable += 1
             continue
         if r and bool(aux) != bool(U_aux1):
             raise ValueError(f'ATOMKI file mixes radial column layouts: {path}')
@@ -222,6 +223,7 @@ def load_nucleus(Z: int, A: int, directory: _Optional[str] = None) -> AtomkiAlph
             U_aux1.append(aux[0])
             U_aux2.append(aux[1])
 
+    _warn_unreadable_rows(path, unreadable)
     if not r:
         raise ValueError(f'ATOMKI file has no radial data: {path}')
 

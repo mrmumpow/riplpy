@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from riplpy import Nuclide, densities, fission, gamma, library, masses, resonances
+from riplpy import Nuclide, densities, fission, gamma, library, masses, optical, resonances
 
 
 def _file(parser):
@@ -116,6 +116,17 @@ SAMPLES = {
         ' Z= 26 A= 5x bet = 0.1 gam = 10 EFF\n E a b\n 0.1 0.0 1.0E-9\n', 1),
     'RIPL-3 strength': (
         gamma.gsf.Database, ' Z=  26 A=  56 Fe\n  U[MeV]  fE1[mb/MeV]\n    0.100   1.000E-05\n    0.2x0   1.000E-05\n', 1),
+    'optical index': (
+        optical.index.read_index,
+        '   1   n    CC rig.   no   no   93-93  237-237    .0- 30.0     1  P.G.Young\n'
+        '   2   n    CC vib.   no   no   8x-82  208-208    .0-200.0     2  H.Vonach\n', 1),
+    'optical deformations': (
+        optical.deformations.read_deformations,
+        '   3   7 Li   0.477612  0.5 -1 2   0.763388  ENSDF(BE2)  \n'
+        '   4  10 Be   3.368x30  2.0  1 2   1.140000  Raman2      \n', 1),
+    'alpha potential of 2013': (
+        optical.rop2013.read,
+        'Target: Z = 21  A =  45\n' + '  2.0' * 12 + '\nTarget: Z = 2x  A =  46\n' + '  2.0' * 12 + '\n', 1),
 }
 
 
@@ -126,6 +137,18 @@ def test_damaged_record_is_left_out_with_a_warning(tmp_path, name):
     path.write_text(text)
     with pytest.warns(UserWarning, match=r'row.*table\.dat could not be read'):
         assert len(_file(parser)(path)) == expected
+
+
+def test_rows_under_a_damaged_heading_do_not_join_the_record_before(tmp_path):
+    path = tmp_path / 'table.dat'
+    for name, rows in (('saddle-point density', lambda entry: entry['positive_parity']['U']),
+                       ('D1M strength', lambda entry: entry.U), ('TLO strength', lambda entry: entry.U),
+                       ('alpha potential of 2013', lambda entry: entry.E)):
+        parser, text, _ = SAMPLES[name]
+        path.write_text(text)
+        with pytest.warns(UserWarning):
+            entry, = _file(parser)(path).values()
+        assert len(rows(entry)) == 1, name
 
 
 def test_damaged_spin_label_is_not_read_as_another_spin(tmp_path):
@@ -159,6 +182,26 @@ def test_damaged_number_in_a_heading_is_not_shortened(tmp_path, read, heading, n
     path.write_text(heading.replace(number, number[:-1] + 'x' if number.strip() != '1' else '  1x') + _PATH)
     with pytest.warns(UserWarning, match=r'row.*table\.dat could not be read'):
         assert len(read(str(path))) == 0
+
+
+@pytest.mark.parametrize('read, text', [
+    (optical.references.read_references, '  1.  P.G.Young, Report LA-UR (1997)\n  2.  H.Vonach, Rep'),
+    (optical.rop2013.read, 'Target: Z = 21  A =  45\n' + '  2.0' * 12 + '\n r_R(fm) =  1.18'),
+])
+def test_text_that_ends_inside_a_line_is_reported(tmp_path, read, text):
+    path = tmp_path / 'table.dat'
+    path.write_text(text)
+    with pytest.warns(UserWarning, match=r'table\.dat ends inside a line'):
+        read(str(path))
+
+
+def test_damaged_potential_profile_is_reported(tmp_path):
+    path = tmp_path / optical.atomki.filename_for(26, 56)
+    path.write_text('Potential for AP =   4 and AT =  56 (non-magic)\n'
+                    'JR0 =  279.874 MeV*fm^3, r_rms =  4.5033 fm, lambda =  1.3256 for JR =  371.0\n'
+                    ' 1.17707\n   0.025 -1.98e+02\n   0.050 -1.9x+02\n')
+    with pytest.warns(UserWarning, match='1 row of'):
+        assert optical.atomki.load_nucleus(26, 56, directory=str(tmp_path)).r == [0.025]
 
 
 def test_stars_are_a_value_that_is_not_given(tmp_path):

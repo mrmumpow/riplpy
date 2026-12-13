@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass as _dataclass
 from typing import Dict, Optional, ClassVar as _ClassVar
 
-from riplpy.db import Database
+from riplpy.db import Database, warn_cut_text as _warn_cut_text
 from . import config
 
 
@@ -211,7 +211,9 @@ def read_references(filepath: str) -> ReferenceDatabase:
     current_citation = []
 
     with open(filepath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
+        lines = fp.readlines()
+        _warn_cut_text(filepath, lines)
+        for line in lines:
             line = line.replace('\r', '').rstrip().ljust(_LINE_WIDTH)
 
             # Skip header lines

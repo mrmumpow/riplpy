@@ -280,6 +280,9 @@ not contain those legacy-only fields.
 | `outer1` | First outer barrier `{E[MeV], B20, B22, B30}` |
 | `outer2` | Second outer barrier `{E[MeV], B20, B22, B30}` |
 | `isomer` | First shape isomer `{E[MeV], B20, B22, B30}` |
+| `isomer2` | Second shape isomer `{E[MeV], B20, B22, B30}` |
+
+The four values are `None` for a barrier or isomer that the table does not give.
 
 ### Saddle Point Symmetries
 | Code | Meaning |

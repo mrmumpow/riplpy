@@ -65,13 +65,20 @@ writer = _ff.FortranRecordWriter(FORTRAN_FORMAT)
 # ========================
 
 
+_SECTION_FIELDS = ('E[MeV]', 'B20', 'B22', 'B30')
+
+
 def _parse_section(tokens: list[str], offset: int) -> dict:
-    return {
-        'E[MeV]': float(tokens[offset]),
-        'B20':    float(tokens[offset + 1]),
-        'B22':    float(tokens[offset + 2]),
-        'B30':    float(tokens[offset + 3]),
-    }
+    """Read one barrier or isomer. Four zeros mean that it does not exist."""
+    values = [float(token) for token in tokens[offset:offset + 4]]
+    if not any(values):
+        values = [None] * 4
+    return dict(zip(_SECTION_FIELDS, values, strict=True))
+
+
+def _section_values(section: dict | None) -> tuple:
+    """Return the four numbers of a section as printed in the file."""
+    return tuple((section or {}).get(name) or 0.0 for name in _SECTION_FIELDS)
 
 
 def read_ascii_file(fpath: str) -> dict:
@@ -141,18 +148,16 @@ def write_ascii_file(fpath: str, data: dict) -> None:
     """Write the BSkG3 database to a whitespace-delimited ASCII file.
 
     Always emits the GitHub-release layout (Z, N, A plus five sections).
-    The ``isomer2`` section falls back to all-zeros if the source entry
-    came from the four-section legacy layout.
+    A barrier or isomer that does not exist is written as four zeros.
     """
-    zero_section = {'E[MeV]': 0.0, 'B20': 0.0, 'B22': 0.0, 'B30': 0.0}
     with open(fpath, 'w', encoding='utf-8') as fp:
         fp.write(FILE_HEADER)
         for n in data.keys():
             e = data[n]
-            isomer2 = e.isomer2 if getattr(e, 'isomer2', None) is not None else zero_section
             parts = [f"{e.n.Z:3d}{e.n.N:4d}{e.n.A:5d}"]
-            for sec in (e.inner, e.outer1, e.outer2, e.isomer, isomer2):
-                parts.append(f"{sec['E[MeV]']:10.3f}{sec['B20']:6.2f}{sec['B22']:6.2f}{sec['B30']:6.2f}")
+            for section in (e.inner, e.outer1, e.outer2, e.isomer, e.isomer2):
+                energy, b20, b22, b30 = _section_values(section)
+                parts.append(f"{energy:10.3f}{b20:6.2f}{b22:6.2f}{b30:6.2f}")
             fp.write(''.join(parts) + "\n")
 
 
@@ -161,7 +166,8 @@ class Entry(_db.NuclideDatabaseEntry):
     """An entry in the BSkG3 fission barrier database.
 
     Contains microscopic HFB-based fission barrier parameters from BSkG3,
-    including inner, outer, and isomer saddle points with deformation.
+    including inner, outer, and isomer saddle points with deformation. The four
+    values of a barrier or isomer that does not exist are None.
 
     Attributes:
         n: Fissioning nucleus (Nuclide object with Z, A, N properties)
@@ -193,14 +199,9 @@ class Entry(_db.NuclideDatabaseEntry):
     @property
     def as_tuple(self) -> tuple:
         """Return a tuple representation matching the ASCII file format."""
-        zero = {'E[MeV]': 0.0, 'B20': 0.0, 'B22': 0.0, 'B30': 0.0}
-        iso2 = self.isomer2 if self.isomer2 is not None else zero
-        return (self.n.Z, self.n.N, self.n.A,
-                self.inner['E[MeV]'], self.inner['B20'], self.inner['B22'], self.inner['B30'],
-                self.outer1['E[MeV]'], self.outer1['B20'], self.outer1['B22'], self.outer1['B30'],
-                self.outer2['E[MeV]'], self.outer2['B20'], self.outer2['B22'], self.outer2['B30'],
-                self.isomer['E[MeV]'], self.isomer['B20'], self.isomer['B22'], self.isomer['B30'],
-                iso2['E[MeV]'], iso2['B20'], iso2['B22'], iso2['B30'])
+        return (self.n.Z, self.n.N, self.n.A, *(
+            value for section in (self.inner, self.outer1, self.outer2, self.isomer, self.isomer2)
+            for value in _section_values(section)))
 
 
 class Database(_db.Database):

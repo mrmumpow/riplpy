@@ -122,7 +122,7 @@ def parse_header(line: str) -> tuple | None:
     """Parse a fission-path title line.
 
     Returns ``(Z, A, sym, nbeta, Egs)`` or ``None`` if the line is not a
-    recognisable header (e.g. a banner or column-header comment).
+    recognizable header (e.g. a banner or column-header comment).
     """
     m = _HEADER_RE.search(line)
     if not m:

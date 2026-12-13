@@ -149,6 +149,23 @@ class TestBSkG3Barriers:
             # BSkG3 should have deformation info for barriers
             assert hasattr(entry, 'inner') or hasattr(entry, 'outer1')
 
+    def test_absent_barriers_are_not_zero(self, ripl_path, tmp_path):
+        """The file fills the columns of a barrier that does not exist with zeros."""
+        absent = {'E[MeV]': None, 'B20': None, 'B22': None, 'B30': None}
+        db = fission.bskg3.load(directory=ripl_path)
+        counts = {name: sum(getattr(entry, name) == absent for entry in db.data.values())
+                  for name in ('inner', 'outer1', 'outer2', 'isomer', 'isomer2')}
+        assert counts == {'inner': 0, 'outer1': 847, 'outer2': 1863, 'isomer': 845, 'isomer2': 1863}
+        # Eight isomers lie at 0 MeV with a deformation. They are real entries.
+        assert sum(entry.isomer['E[MeV]'] == 0 for entry in db.data.values()) == 8
+
+        db.save(str(tmp_path / 'saved.dat'))
+        source = os.path.join(ripl_path, 'fission', 'barriers-bskg3.dat')
+        saved, original = ([[float(x) for x in line.split()] for line in open(path, encoding='utf-8')
+                            if line.strip() and not line.startswith('#')]
+                           for path in (tmp_path / 'saved.dat', source))
+        assert saved == original
+
 
 class TestD1MBarriers:
     """Tests for the D1M HFB fission barrier database (RIPL-4)."""

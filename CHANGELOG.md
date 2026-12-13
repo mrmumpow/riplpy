@@ -96,6 +96,9 @@ Regenerate exports that used any of these tables.
   leaves the selected release unchanged.
 - Functions that take a list of nuclides, such as `get_masses()`, raise a
   `ValueError` for a single nuclide such as `(82, 208)`.
+- **BSkG3 fission barriers.** The energy and deformations of a barrier or isomer
+  that the table does not give are `None`. They were 0.0: 847 of 2449 nuclides
+  have no outer barrier and 1863 have no second one.
 - `insert_level()` inserts in energy order and renumbers the gamma transitions
   and completeness limits, so each still refers to the same level.
 

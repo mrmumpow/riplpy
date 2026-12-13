@@ -740,6 +740,24 @@ class TestLevelDensityWriters:
         assert written == raw
 
 
+class TestDensityLookup:
+
+    @pytest.fixture
+    def entry(self, tmp_path):
+        path = tmp_path / 'z066.tab'
+        path.write_text(_tab_block(66, 160, 'DY', 'Positive', _TAB_LABELS, _TAB_ROWS))
+        return densities.qrpabe.load(file_path=str(path)).get(Nuclide(Z=66, A=160))
+
+    def test_nearest_grid_point_is_used_inside_the_table(self, entry):
+        assert entry.positive_parity.get_density_at_energy(0.45)['U'] == 0.5
+        assert entry.get_total_density(0.25) == 1.46
+
+    @pytest.mark.parametrize('energy', [0.1, 8.0, -1.0, float('nan'), float('inf')])
+    def test_energy_outside_the_table_is_refused(self, entry, energy):
+        with pytest.raises(ValueError, match='0.25 to 0.5 MeV'):
+            entry.get_total_density(energy)
+
+
 # ---------------------------------------------------------------------------
 # Inserting a discrete level
 # ---------------------------------------------------------------------------

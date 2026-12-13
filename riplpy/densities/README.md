@@ -156,7 +156,7 @@ print(f"{'U (MeV)':>10} {'rho_tot':>12} {'T (MeV)':>10}")
 for i in range(min(10, len(pp.U))):
     print(f"{pp.U[i]:10.2f} {pp.rho_tot[i]:12.2e} {pp.T[i]:10.3f}")
 
-# Total level density (both parities) at a given excitation energy
+# Level density (both parities) at the grid point nearest to 5 MeV
 rho_5 = entry.get_total_density(5.0)
 print(f"\nTotal level density at U = 5 MeV: {rho_5:.3e} MeV^-1")
 ```
@@ -296,13 +296,15 @@ same `positive_parity` / `negative_parity` API shown above.
 | `n` | Nuclide object |
 | `positive_parity` | `ParityData` for positive-parity states (or `None`) |
 | `negative_parity` | `ParityData` for negative-parity states (or `None`) |
-| `get_total_density(U, parity=None)` | Total level density at energy `U` [MeV^-1] |
+| `get_total_density(U, parity=None)` | Level density summed over spins, at the grid point nearest to `U` [MeV^-1] |
 
 Each `ParityData` exposes the parallel lists `U`, `T`, `Ncumul`,
 `rho_obs`, `rho_tot`, `rho_J` and the helper
 `get_density_at_energy(U)`. For each parity, `rho_obs` is the total level
 density and `rho_tot` is the total state density (weighted by spin
 degeneracy). Both are in MeV⁻¹. `get_total_density()` uses `rho_obs`.
+Both helpers return the nearest grid point without interpolating, and raise
+`ValueError` for an energy outside the table.
 
 ### Shell Correction Entry (RIPL-4: Myers-Swiatecki)
 | Field | Description |

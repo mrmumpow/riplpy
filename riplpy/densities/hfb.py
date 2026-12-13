@@ -228,9 +228,19 @@ class ParityData:
         )
 
     def get_density_at_energy(self, energy: float) -> dict:
-        """Get level density data at a specific excitation energy."""
+        """Get the tabulated row nearest to an excitation energy [MeV].
+
+        No interpolation is done. The returned ``U`` is the grid point used.
+
+        Raises:
+            ValueError: If the energy lies outside the tabulated range.
+        """
         if not self.U:
             return None
+        if not min(self.U) <= energy <= max(self.U):
+            raise ValueError(
+                f"Excitation energy {energy} MeV is outside the tabulated range, "
+                f"{min(self.U):g} to {max(self.U):g} MeV.")
 
         # Find the closest energy point
         closest_idx = min(range(len(self.U)), key=lambda i: abs(self.U[i] - energy))
@@ -270,14 +280,20 @@ class Entry(_db.NuclideDatabaseEntry):
     }
 
     def get_total_density(self, energy: float, parity: int = None) -> float:
-        """Get total level density at a given excitation energy.
+        """Get the observable level density at the grid point nearest to an energy.
+
+        This sums the ``rho_obs`` column, the density of levels. The ``rho_tot``
+        column counts each level 2J+1 times (state density).
 
         Args:
             energy: Excitation energy in MeV
             parity: +1 for positive, -1 for negative, None for sum of both
 
         Returns:
-            Total level density in MeV^-1
+            Level density summed over spins, in MeV^-1
+
+        Raises:
+            ValueError: If the energy lies outside the tabulated range.
         """
         result = 0.0
 

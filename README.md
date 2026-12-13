@@ -13,7 +13,7 @@ RIPLpy provides access to the RIPL nuclear physics database, containing evaluate
 - **gamma** - Giant dipole resonance and gamma strength functions
 - **levels** - Discrete nuclear level schemes
 - **resonances** - Neutron resonance parameters (s-wave and p-wave)
-- **optical** - Optical model potentials (~584 parameterizations)
+- **optical** - Optical model potentials (587 parameterizations)
 
 > **RIPL-3 legacy support.** Some databases (mass models FRDM1995 / HFB14;
 > level densities BSFG / CT / HFB; Mengoni-Nakajima shell corrections;
@@ -564,7 +564,7 @@ high.to_csv('bskg3_high_inner.csv')
 ```
 
 The gamma-strength `gsf` database can also write per-element or per-nucleus
-files (useful when staging a customised RIPL tree on disk):
+files (useful when staging a customized RIPL tree on disk):
 
 ```python
 import riplpy.gamma as gamma

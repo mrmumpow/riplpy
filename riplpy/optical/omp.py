@@ -28,12 +28,12 @@ class OMPDatabase(Database):
     supporting lookup by reference number and filtering by various criteria.
 
     Supports all model types:
-        - Spherical potentials (imodel=0): ~461 potentials
-        - Rigid rotor (imodel=1): ~99 potentials
-        - Vibrational (imodel=2): ~10 potentials
-        - Soft rotor (imodel=3): ~7 potentials
-        - Rigid-soft (imodel=4): ~5 potentials
-        - Soft deformed (imodel=5): ~2 potentials
+        - Spherical potentials (imodel=0): 461 potentials
+        - Rigid rotor (imodel=1): 99 potentials
+        - Vibrational (imodel=2): 10 potentials
+        - Soft rotor (imodel=3): 7 potentials
+        - Rigid-soft (imodel=4): 7 potentials
+        - Soft deformed (imodel=5): 3 potentials
 
     Example:
         >>> db = OMPDatabase()

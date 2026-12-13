@@ -1051,7 +1051,7 @@ class TestOpticalConvenienceFunctions:
         irefs = riplpy.list_omps()
 
         assert isinstance(irefs, list)
-        assert len(irefs) == 584  # Total potentials in database
+        assert len(irefs) == 587  # Total potentials in database
         assert all(isinstance(i, int) for i in irefs)
 
     def test_list_omps_by_projectile(self, ripl_path):

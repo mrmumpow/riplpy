@@ -2,7 +2,7 @@
 """Optical Model Potential (OMP) section of RIPL.
 
 This module provides access to the RIPL optical model parameter library,
-containing ~584 optical model potentials for various projectiles and targets.
+containing 587 optical model potentials for various projectiles and targets.
 
 Submodules:
     config: Configuration and file paths
@@ -107,6 +107,13 @@ def load(directory: str = None) -> None:
                 "optical/om-summary-2026. Take citations from the potentials themselves "
                 "(header.reference), not from the reference list.",
                 UserWarning, stacklevel=2)
+    if hasattr(db, 'index') and hasattr(db, 'potentials'):
+        absent = sorted(set(db.index.data) - set(db.potentials.data))
+        if absent:
+            listed = ', '.join(map(str, absent[:10])) + (', ...' if len(absent) > 10 else '')
+            _warnings.warn(
+                f"{len(absent)} potentials of the optical index are not in the parameter file "
+                f"that was read: {listed}", UserWarning, stacklevel=2)
 
 
 def load_modified_potentials(directory: str = None):

@@ -51,9 +51,12 @@ Regenerate exports that used any of these tables.
   kept. Earlier versions returned 1423 of the 1643 rows in the RIPL-4 table.
   `get_deformations()` and `deformations.get_all()` return every row.
   `get_deformation()` still returns the first row in the file.
-- **Optical references.** The index and the reference list are read from
-  `optical/om-summary-2026/`. The pair used before gave a wrong author for 467 of
-  581 index entries. `optical.load()` warns if a tree has only the older pair.
+- **Optical library files.** The potentials, the index and the reference list are
+  read from `optical/om-summary-2026/`. The index and list used before gave a wrong
+  author for 467 of 581 entries. The potentials used before lacked 2417, 5417 and
+  5420 and differ in seven others. K of the W-183 ground-state band was 0 instead of 1/2 in
+  610, 1481 and 1487. 1486, 2420, 2421 and 4610 hold other values.
+  An index is never combined with a reference list from another folder.
 - **Optical potentials.** Level columns of the rigid-soft and soft-deformed
   coupled-channel potentials are read in the documented order. Earlier versions
   misread 135 of 221 levels. `fermi_energy` is `None` when the source gives it as

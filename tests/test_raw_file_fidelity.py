@@ -474,7 +474,7 @@ class TestCoupledChannelLevelColumns:
                      '92 238 1 8 6 .0 0.2 0.1 0.0', [], '1.0603 2.0 1 4 0 4')
 
     def test_every_level_of_the_source_file(self, ripl_path):
-        path = os.path.join(ripl_path, 'optical', 'om-data', 'om-parameter-u.dat')
+        path = os.path.join(ripl_path, 'optical', 'om-summary-2026', 'om-parameter-u.dat')
         with open(path, encoding='utf-8', errors='replace') as fp:
             blocks = re.split(r'^\+{20,}.*$', fp.read().replace('\r', ''), flags=re.M)
         raw = {}
@@ -497,7 +497,7 @@ class TestCoupledChannelLevelColumns:
                    for isotope in omp.isotopes for e in isotope.levels]
             for iref, omp in db.data.items() if omp.flags.imodel in (4, 5)
         }
-        assert sum(map(len, raw.values())) == 221
+        assert sum(map(len, raw.values())) == 512
         assert read == raw
 
 
@@ -589,12 +589,45 @@ class TestPotentialCitations:
             optical.load(directory=str(tmp_path))
         assert optical.db.index.unmatched_references(optical.db.references) == [2405]
 
-    def test_every_potential_has_its_own_citation(self, ripl_path):
+    @pytest.mark.parametrize('names', [('om-summary-2026/omp-index.txt', 'om-data/om-references.txt'),
+                                       ('om-data/om-index.txt', 'om-summary-2026/references')])
+    def test_halves_of_different_pairs_are_not_combined(self, tmp_path, names):
+        """A reference number means nothing in the other bibliography."""
+        from riplpy import QueryError, RiplLibrary
+        _write_pair(tmp_path, 'om-data', ('om-index.txt', 'om-references.txt'), 14)
+        _write_pair(tmp_path, 'om-summary-2026', ('omp-index.txt', 'references'), 99)
+        for path in (tmp_path / 'optical').rglob('om*/*'):
+            if f'{path.parent.name}/{path.name}' not in names:
+                path.unlink()
+        optical.load(directory=str(tmp_path))
+        assert 2405 in optical.db.index.data and not hasattr(optical.db, 'references')
+        library = RiplLibrary.open(tmp_path, version='ripl4')
+        assert library.query('optical.index', identifier=2405)['source']['file'].endswith(names[0])
+        assert library.describe_dataset('optical.references')['status'] == 'missing_file'
+        with pytest.raises(QueryError, match='No source file'):
+            library.query('optical.references')
+
+    def test_index_entries_without_a_potential_are_reported(self, ripl_path, tmp_path):
+        """om-data/om-parameter-u.dat lacks three potentials of the 2026 index."""
+        for folder, name in (('om-summary-2026', 'omp-index.txt'), ('om-summary-2026', 'references'),
+                             ('om-data', 'om-parameter-u.dat')):
+            (tmp_path / 'optical' / folder).mkdir(parents=True, exist_ok=True)
+            os.symlink(os.path.join(ripl_path, 'optical', folder, name), tmp_path / 'optical' / folder / name)
+        with pytest.warns(UserWarning, match='2417, 5417, 5420'):
+            optical.load(directory=str(tmp_path))
+
+    def test_potentials_index_and_citations_agree(self, ripl_path):
+        from riplpy import RiplLibrary
         index = optical.index.load(directory=ripl_path)
         references = optical.references.load(directory=ripl_path)
         potentials = optical.omp.load(directory=ripl_path)
         assert index.unmatched_references(references) == []
-        assert set(potentials.data) <= set(index.data)
+        assert set(potentials.data) == set(index.data)
+        # K = 1/2 of the W-183 ground-state band; om-data still prints 0.
+        assert [isotope.bandk for isotope in potentials.get(610).isotopes if isotope.A == 183] == [0.5]
+        files = {RiplLibrary.open(ripl_path).query(f'optical.{name}', limit=1)['source']['file'].rsplit('/', 1)[0]
+                 for name in ('index', 'references', 'potentials')}
+        assert files == {'optical/om-summary-2026'}
         assert 'Delaroche' in references.get(index.get(2405).ref_num).citation
 
     def test_loading_another_tree_does_not_keep_the_previous_index(self, tmp_path):

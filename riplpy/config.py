@@ -341,7 +341,7 @@ DATA_FILES = {
     # Gamma section
     # =============
     #
-    # The RIPL-4 github release reorganises the gamma layout substantially.
+    # The RIPL-4 github release reorganizes the gamma layout substantially.
     # Legacy single-file products (e.g. ``gamma/gamma-strength-micro``,
     # ``gamma/gdr-parameters-theor.dat``, and ``gamma/data/...``) are no longer
     # shipped. The keys below point at the new locations; absent legacy keys are
@@ -421,9 +421,8 @@ DATA_FILES = {
 
     # Optical Model Parameters
     'om_deformations': os.path.join('optical', 'om-data', 'om-deformations.dat'),
-    'om_parameter_u': os.path.join('optical', 'om-data', 'om-parameter-u.dat'),
-    # The reference numbers in om-data/om-index.txt do not refer to
-    # om-data/om-references.txt. These two files belong together.
+    # RIPL-4 ships two versions of these three files; see OPTICAL_FILE_SETS.
+    'om_parameter_u': os.path.join('optical', 'om-summary-2026', 'om-parameter-u.dat'),
     'om_index': os.path.join('optical', 'om-summary-2026', 'omp-index.txt'),
     'om_index_by_z': os.path.join('optical', 'om-data', 'om-index-by-Z.txt'),
     'om_references': os.path.join('optical', 'om-summary-2026', 'references'),
@@ -477,11 +476,50 @@ RIPL3_DATA_FILES = {
     'om_references': os.path.join('optical', 'references-RIPL-ID.txt'),
 }
 
-# RIPL-4 files to use when a tree lacks the preferred file in DATA_FILES.
-RIPL4_FALLBACK_FILES = {
-    'om_index': os.path.join('optical', 'om-data', 'om-index.txt'),
-    'om_references': os.path.join('optical', 'om-data', 'om-references.txt'),
+# Files of the optical potential library that were published together, in order
+# of preference. An index identifies papers by their number in its own reference
+# list, so the two are never taken from different sets. The om-data potentials
+# are older: they lack 2417, 5417 and 5420 and differ in seven others.
+OPTICAL_FILE_SETS = {
+    'ripl4': (
+        {key: DATA_FILES[key] for key in ('om_index', 'om_references', 'om_parameter_u')},
+        {'om_index': os.path.join('optical', 'om-data', 'om-index.txt'),
+         'om_references': os.path.join('optical', 'om-data', 'om-references.txt'),
+         'om_parameter_u': os.path.join('optical', 'om-data', 'om-parameter-u.dat')},
+    ),
+    'ripl3': (
+        {key: RIPL3_DATA_FILES[key] for key in ('om_index', 'om_references', 'om_parameter_u')},
+    ),
 }
+
+
+def select_optical_files(root: str, releases: tuple) -> dict:
+    """Choose the index, reference list and parameter file of one published set.
+
+    A set with both an index and a reference list is preferred. A file missing
+    from the chosen set is not replaced from another one, so a lookup can fail
+    but cannot return another paper. The parameter file is the exception: each
+    potential in it carries its own citation.
+
+    Args:
+        root: RIPL database directory.
+        releases: Keys of OPTICAL_FILE_SETS in order of preference.
+
+    Returns:
+        Path relative to ``root`` for each key, whether or not the file exists.
+    """
+    sets = [files for release in releases for files in OPTICAL_FILE_SETS[release]]
+    present = [{key for key, path in files.items() if os.path.isfile(os.path.join(root, path))}
+               for files in sets]
+    chosen = max(range(len(sets)), key=lambda i: (
+        {'om_index', 'om_references'} <= present[i], 'om_index' in present[i], len(present[i]), -i))
+    result = dict(sets[chosen])
+    if 'om_parameter_u' not in present[chosen]:
+        result['om_parameter_u'] = next(
+            (files['om_parameter_u'] for files, found in zip(sets, present) if 'om_parameter_u' in found),
+            result['om_parameter_u'])
+    return result
+
 
 # Directories that moved between the legacy and current trees. The values are
 # relative to the RIPL root and are checked in version-preference order.
@@ -539,12 +577,13 @@ def resolve_data_file_path(key: str, directory: str = None, **kwargs) -> str:
     if root is None:
         root = _resolve_ripl_path()
     version = get_version(root)
+    if root and key in OPTICAL_FILE_SETS['ripl4'][0]:
+        releases = ('ripl3', 'ripl4') if version == 'ripl3' else ('ripl4', 'ripl3')
+        return os.path.join(root, select_optical_files(root, releases)[key])
     candidates = []
     if version == 'ripl3' and key in RIPL3_DATA_FILES:
         candidates.append(RIPL3_DATA_FILES[key])
     candidates.append(DATA_FILES[key])
-    if key in RIPL4_FALLBACK_FILES:
-        candidates.append(RIPL4_FALLBACK_FILES[key])
     if key in RIPL3_DATA_FILES and RIPL3_DATA_FILES[key] not in candidates:
         candidates.append(RIPL3_DATA_FILES[key])
     candidates = [p.format(**kwargs) if '{' in p else p for p in candidates]

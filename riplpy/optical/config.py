@@ -14,7 +14,7 @@ from riplpy import config as _riplpy_config
 # =============================================================================
 
 # Main data directory
-DATA_DIR = _riplpy_config.DATA_FILES['om_parameter_u'].rsplit(_os.sep, 1)[0]
+DATA_DIR = _riplpy_config.DATA_FILES['om_deformations'].rsplit(_os.sep, 1)[0]
 
 # Data files
 FILE_PATHS = {

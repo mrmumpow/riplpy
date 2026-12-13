@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Parser for spherical optical model potentials (imodel=0).
 
-Spherical potentials are the most common type in the RIPL library (~461 of 581).
+Spherical potentials are the most common type in the RIPL library (461 of 587).
 This module handles parsing of the full potential specification including
 header, validity ranges, 6 potential components, and Coulomb parameters.
 """

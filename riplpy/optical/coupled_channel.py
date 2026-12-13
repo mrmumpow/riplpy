@@ -135,7 +135,7 @@ class RigidSoftLevel:
         spin: Level spin
         parity: Level parity (+1 or -1)
         ko: K of the band (multiplied by 2)
-        nca: Flag for isobar-analogue states
+        nca: Flag for isobar-analog states
         numb: Ordinal number of the band
         defv: Effective deformation, None when the source omits the column
         defr: Single-particle states overlapping, None when the source omits
@@ -162,7 +162,7 @@ class RigidSoftLevel:
         'spin': 'Level spin',
         'parity': 'Level parity (+1 or -1)',
         'ko': 'K of the band (multiplied by 2)',
-        'nca': 'Flag for isobar-analogue states',
+        'nca': 'Flag for isobar-analog states',
         'numb': 'Ordinal number of the band',
         'defv': 'Effective deformation',
         'defr': 'Single-particle states overlapping',

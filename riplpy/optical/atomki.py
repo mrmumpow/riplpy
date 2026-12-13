@@ -7,7 +7,7 @@ for a wide range of target nuclei. Each file is named::
 
     z{Z:03d}a{A:03d}a_talys_alphaomp9real.gnu
 
-and contains a two-line text header summarising the potential parameters
+and contains a two-line text header summarizing the potential parameters
 (``AP``, ``AT``, ``ZP``, ``ZT``, ``JR0``, ``r_rms``, ``lambda``, ``JR``),
 followed by a single floating-point value (the energy-independent
 normalization), and a multi-column tabular section listing the radial
@@ -48,7 +48,7 @@ class AtomkiAlphaPotential:
         magic: True if the target is flagged as a magic nucleus.
         JR0: Volume integral JR0 in MeV*fm^3.
         r_rms: Root-mean-square matter radius in fm.
-        lambda_: Normalisation constant (lambda) parsed from line 2.
+        lambda_: Normalization constant (lambda) parsed from line 2.
         JR: Reference volume integral JR in MeV*fm^3.
         norm: The single floating-point normalization on line 3.
         r: Radial mesh in fm.

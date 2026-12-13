@@ -7,7 +7,7 @@ including metadata about projectile type, model type, validity ranges, and refer
 RIPL-4 ships two index files that number their references differently. The default
 is ``optical/om-summary-2026/omp-index.txt``, whose numbers refer to the
 ``references`` file beside it. ``optical/om-data/om-index.txt`` is read only when
-that file is absent, and its numbers do not refer to ``om-references.txt``.
+that pair is absent, and its numbers do not refer to ``om-references.txt``.
 """
 
 import os as _os

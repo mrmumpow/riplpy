@@ -4,18 +4,20 @@ Optical model potentials for nuclear reaction calculations.
 
 ## Overview
 
-The optical section provides access to the RIPL optical model potential (OMP) library, containing ~584 parameterizations for various projectile-target combinations. Optical potentials are essential for calculating elastic scattering, absorption cross sections, and transmission coefficients.
+The optical section provides access to the RIPL optical model potential (OMP) library, containing 587 parameterizations for various projectile-target combinations. Optical potentials are essential for calculating elastic scattering, absorption cross sections, and transmission coefficients.
 
 **Available Databases:**
 - **index** - Metadata for the potentials (587 entries)
-- **potentials** - Full OMP parameters (584 potentials)
+- **potentials** - Full OMP parameters (587 potentials)
 - **deformations** - Excited-level deformation parameters (1643 rows for 1423 levels)
 - **references** - Bibliographic references (147 references)
 
-The index and the reference list are read from `optical/om-summary-2026/`,
-because the index identifies papers by their number in that list. The older
-pair in `optical/om-data/` does not match: its reference list was renumbered
-and its index was not. `optical.load()` warns when a tree has only that pair.
+All three come from `optical/om-summary-2026/`. The index identifies papers by
+their number in the reference list published with it, so the two are never taken
+from different folders. The older files in `optical/om-data/` are read only when
+the 2026 files are absent. There the index does not match the reference list,
+three potentials (2417, 5417 and 5420) are missing, and seven others differ.
+`optical.load()` warns when the files it reads do not match.
 
 **Supported Projectiles:**
 - Neutrons (n)
@@ -26,12 +28,12 @@ and its index was not. `optical.load()` warns when a tree has only that pair.
 - Alphas (α)
 
 **Model Types:**
-- Spherical (imodel=0): ~461 potentials
-- Rigid Rotor (imodel=1): ~99 potentials
-- Vibrational (imodel=2): ~10 potentials
-- Soft Rotor (imodel=3): ~7 potentials
-- Rigid-Soft (imodel=4): ~5 potentials
-- Soft Deformed (imodel=5): ~2 potentials
+- Spherical (imodel=0): 461 potentials
+- Rigid Rotor (imodel=1): 99 potentials
+- Vibrational (imodel=2): 10 potentials
+- Soft Rotor (imodel=3): 7 potentials
+- Rigid-Soft (imodel=4): 7 potentials
+- Soft Deformed (imodel=5): 3 potentials
 
 ## Quick Start
 
@@ -252,7 +254,7 @@ target mass number. The real-volume depth for neutrons on Pb-208 at 14 MeV
 evaluates to about 43.35 MeV.
 
 See the [RIPL optical format](https://github.com/IAEA-NDS/RIPL-4/blob/main/optical/om-data/om-parameter-u.readme)
-for the formulas. To read the 2026 summary file, pass its full path
+for the formulas. To read the later file that adds potentials 1490 and 4490, pass its full path
 (`optical/om-summary-2026/om-parameter-u-latest.dat` relative to the data root)
 to `optical.omp.load(file_path=...)`.
 

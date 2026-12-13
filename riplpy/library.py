@@ -94,6 +94,7 @@ class _Dataset:
     model4: str | None = None
     archive4: str | None = None
     member4: str | None = None
+    optical_key: str | None = None
 
     def paths(self, release: str) -> tuple[str, ...]:
         return self.paths3 if release == 'ripl3' else self.paths4
@@ -103,9 +104,12 @@ def _table(parser, key, *, ripl3=True, ripl4=True, flat=False, record_key='nucli
     modern = config.DATA_FILES[key]
     legacy = config.RIPL3_DATA_FILES.get(key, modern)
     modern_paths = (str(Path(modern).parent.parent / Path(modern).name), modern) if flat else (modern,)
-    if key in config.RIPL4_FALLBACK_FILES:
-        modern_paths += (config.RIPL4_FALLBACK_FILES[key],)
     return _Dataset(parser, (legacy,) if ripl3 else (), modern_paths if ripl4 else (), record_key)
+
+
+def _optical_library(parser, key, record_key='integer'):
+    return _Dataset(parser, *(tuple(files[key] for files in config.OPTICAL_FILE_SETS[release])
+                              for release in ('ripl3', 'ripl4')), record_key, optical_key=key)
 
 
 def _gamma_archive(parser, directory, filename):
@@ -178,10 +182,10 @@ _DATASETS = {
     ),
     'gamma.smlo_m1': _gamma_archive(gamma.smlo_m1.Database, 'smlo_M1', 'z{Z:03d}_m1'),
     'gamma.tlo': _Dataset(gamma.tlo.Database, (), ('gamma/tlo/FE1_z{Z:03d}.dat',)),
-    'optical.index': _table(optical.index.read_index, 'om_index', record_key='integer'),
+    'optical.index': _optical_library(optical.index.read_index, 'om_index'),
     'optical.deformations': _table(optical.deformations.read_deformations, 'om_deformations', record_key='compound'),
-    'optical.references': _table(optical.references.read_references, 'om_references', record_key='integer'),
-    'optical.potentials': _table(optical.omp.OMPDatabase, 'om_parameter_u', record_key='integer'),
+    'optical.references': _optical_library(optical.references.read_references, 'om_references'),
+    'optical.potentials': _optical_library(optical.omp.OMPDatabase, 'om_parameter_u'),
 }
 
 _ALIASES = {
@@ -453,6 +457,12 @@ class RiplLibrary:
     def _spec(self, dataset):
         return _DATASETS[self._dataset_id(dataset)]
 
+    def _paths(self, spec):
+        """Return the candidate source files of a dataset in this installation."""
+        if spec.optical_key:
+            return (config.select_optical_files(self.path, (self.release,))[spec.optical_key],)
+        return spec.paths(self.release)
+
     def dataset(self, dataset):
         """Bind a dataset ID to this installation without loading source files."""
         return RiplDataset(self, self._dataset_id(dataset))
@@ -470,7 +480,7 @@ class RiplLibrary:
         """Return fields, release coverage and local availability."""
         dataset = self._dataset_id(dataset)
         spec = _DATASETS[dataset]
-        patterns = spec.paths(self.release)
+        patterns = self._paths(spec)
         required = _partition_selectors(patterns)
         matches = any(
             any(f.is_file() for f in self.path.glob(re.sub(r'\{[ZA]:03d\}', '[0-9][0-9][0-9]', p)))
@@ -492,7 +502,7 @@ class RiplLibrary:
 
         dataset = self._dataset_id(dataset)
         spec = _DATASETS[dataset]
-        patterns = spec.paths(self.release)
+        patterns = self._paths(spec)
         if not patterns:
             raise QueryError('not_in_release', f'{dataset} is unavailable in {self.release}.')
         if (type(offset) is not int or offset < 0 or

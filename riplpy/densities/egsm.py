@@ -121,14 +121,17 @@ def read_ascii_file(fpath: str) -> dict:
     """Read Enhanced Generalized Superfluid Model (EGSM) data from an ASCII formatted file. """
 
     d = {}
+    unreadable = 0
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
-        for line in fp:
-            if not line.strip():
-                continue
+        for line in _db.table_lines(fp):
             if line.lstrip().startswith('#'):
                 continue
-            fields = _parse_line(line)
-            n = _c.Nuclide(Z=fields['Z'], A=fields['A'])
+            try:
+                fields = _parse_line(line)
+                n = _c.Nuclide(Z=fields['Z'], A=fields['A'])
+            except ValueError:
+                unreadable += 1
+                continue
             package = {
                 'n': n,
                 'Io': fields['Io'],
@@ -145,6 +148,7 @@ def read_ascii_file(fpath: str) -> dict:
                 'a_ratio': fields['a_ratio'],
             }
             d[n] = package
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 

@@ -104,78 +104,14 @@ Regenerate exports that used any of these tables.
 - **Edited tables.** `set()`, `insert()`, `remove()` and `clear()` also change the
   stored fits of the experimental GDR and RIPL-3 resonance tables, so that exports and
   `save()` use the new values. Loading a GDR file again replaces the fits.
-- **Damaged files.** `riplpy.load()` names a table or section that it cannot read
-  and gives the reason. Before, the tables of that section were absent without a word.
-- **Blank lines.** Blank lines in a mass, density, level-parameter or fission
-  barrier table are skipped. One of them used to stop the whole section.
-- **Constant-temperature fits.** `T`, `dT`, `U0` and `dU0` are `None` for the 317
-  nuclides without a fit, and `sigma` is `None` for the 2224 nuclides whose spin
-  cutoff was not determined. RIPL prints zeros there. Saving a table writes the
-  zeros back.
-- **Mass-table placeholders.** `Rch` is `None` in the 2217 D1M rows that print
-  9.999. The deformations and radius are `None` in 196 HFB-27 rows that print
-  -99.999 and 0.000. `Esh` is `None` in the RIPL-4 WS4 table, whose column
-  repeats the binding energy with opposite sign. `Esh_column` holds the number
-  as printed. Saving a table writes the original numbers back.
-- **Optical deformations.** Rows for the same nuclide, level and multipole are
-  kept. Earlier versions returned 1423 of the 1643 rows in the RIPL-4 table.
-  `get_deformations()` and `deformations.get_all()` return every row.
-  `get_deformation()` still returns the first row in the file.
-- **Optical library files.** The potentials, the index and the reference list are
-  read from `optical/om-summary-2026/`. The index and list used before gave a wrong
-  author for 467 of 581 entries. The potentials used before lacked 2417, 5417 and
-  5420 and differ in seven others. K of the W-183 ground-state band was 0 instead of 1/2 in
-  610, 1481 and 1487. 1486, 2420, 2421 and 4610 hold other values.
-  An index is never combined with a reference list from another folder.
-  Citations no longer have spaces inside words where the source wraps a line.
-- **Optical potentials.** Level columns of the rigid-soft and soft-deformed
-  coupled-channel potentials are read in the documented order. Earlier versions
-  misread 135 of 221 levels. `fermi_energy` is `None` when the source gives it as
-  a function of mass; use `fermi_energy_at(A)`. A potential that cannot be read
-  is reported in a warning.
-- **SMLO E1 strength.** The second resonance in the file header is available as
-  `Er2`, `Wr2` and `S2`.
-- **Density lookups.** `get_density_at_energy()` and `get_total_density()` raise
-  `ValueError` for an energy outside the table. They returned the value at the
-  nearest end.
-
-### Queries and analysis bundles
-
-- A query manifest records a checksum of the returned values and units. Replay
-  stops with `result_changed` when they differ, and reports its checks in
-  `verification`. Manifests without this checksum still replay, with
-  `verification.result` set to `not_recorded`.
-- `bundle verify` rebuilds the manifest, CSV, Parquet table and summary and
-  compares them with the stored files. An altered Parquet table with an updated
-  checksum no longer passes. The report lists files checked only by checksum.
-  A bundle written by another RIPLpy version passes when this version returns the
-  same numbers from the same source files.
-- The column labels of D1M and SMLO strength arrays are described with their
-  quantity and unit. D1M E1 columns are excitation energies, not temperatures.
-
-### Interface
-
-- `get_level_density()` and `get_level_densities()` accept
-  `model='egsm_norm'`, which has one factor for each element.
-- `get_gdrs()` takes `model` and `skip_missing` as keywords only. The order of
-  the positional arguments differed from the other batch functions.
-- Loading a directory that does not exist raises `RiplFileNotFoundError`, a
-  `FileNotFoundError`. Tables missing from an existing directory are still
-  skipped with a warning.
-- Selecting a release that the directory does not hold, such as `ripl3` for
-  RIPL-4 files, raises an error. It returned empty tables. A load that fails
-  leaves the selected release unchanged.
-- Functions that take a list of nuclides, such as `get_masses()`, raise a
-  `ValueError` for a single nuclide such as `(82, 208)`.
-- **BSkG3 fission barriers.** The energy and deformations of a barrier or isomer
-  that the table does not give are `None`. They were 0.0: 847 of 2449 nuclides
-  have no outer barrier and 1863 have no second one.
 - **Damaged files.** In every table, a row with an unreadable value is left out
-  whole, and a warning names the file and the number of rows. Most tables skipped
-  such a row, or returned part of it, without telling the user. The rows under a
-  damaged or missing heading no longer join the nuclide before it. The published
-  RIPL-3 and RIPL-4 files give no such warning. A row that is missing altogether
-  can be noticed only in tables that state their number of rows.
+  whole, and a warning names the file and the number of rows. Some tables skipped
+  such a row, or returned part of it, without telling the user. In others one row
+  stopped the whole table from loading. A discrete level scheme with an unreadable
+  line is left out and named. The rows under a damaged or missing heading no longer
+  join the nuclide before it. The published RIPL-3 and RIPL-4 files give no such
+  warning. A row that is missing altogether can be noticed only in tables that
+  state their number of rows.
 - `get_total_density()` raises a `ValueError` for a parity other than 1, -1 or
   `None`. It returned 0.0.
 - `find_omp()`, `get_deformation()` and `get_deformations()` accept element

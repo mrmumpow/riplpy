@@ -162,16 +162,20 @@ def test_a_mistyped_environment_path_is_reported(trees, monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize('quick', [False, True])
-@pytest.mark.parametrize('section, name, message', [
-    ('masses', 'mass-frdm12.dat', r'masses is not .*mass-frdm12\.dat'),
-    ('gamma', 'gdr-parameters-theor.dat', r'gamma\.theory_gdr is not completely loaded')])
+@pytest.mark.parametrize('section, name, module, message', [
+    ('masses', 'mass-frdm12.dat', 'frdm12', r'masses is not .*mass-frdm12\.dat'),
+    ('gamma', 'gdr-parameters-theor.dat', 'gdr', r'gamma\.theory_gdr is not completely loaded')])
 def test_load_names_a_table_that_cannot_be_read(
-        monkeypatch, tmp_path, quick, section, name, message):
+        monkeypatch, tmp_path, quick, section, name, module, message):
     """Its table is absent, and for masses the ones after it, so say which file it is."""
+    def refuse(path):
+        raise PermissionError(f'Permission denied: {path}')
+
     monkeypatch.setattr(riplpy, 'sections', (section,))
     monkeypatch.setattr(riplpy.config, '_ripl_version_override', None)
     monkeypatch.setattr(getattr(riplpy, section), 'db', _DbAccessor())
+    monkeypatch.setattr(getattr(getattr(riplpy, section), module).Database, 'reader', staticmethod(refuse))
     (tmp_path / section).mkdir()
-    (tmp_path / section / name).write_text(2 * ' xx yy not a table row\n')
+    (tmp_path / section / name).write_text('')
     with pytest.warns(MissingDataWarning, match=message):
         riplpy.load(tmp_path, quick=quick, version='ripl4')

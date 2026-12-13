@@ -42,6 +42,7 @@ def read_ascii_file(fpath: str) -> dict:
     """Read data from an ASCII file and return a dictionary. """
     # Placeholder dictionary
     d = {}
+    unreadable = 0
 
     # Read data from file
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
@@ -49,10 +50,12 @@ def read_ascii_file(fpath: str) -> dict:
             # Skip the header line(s)
             if "#" in line[0]:
                 continue
-            data  = _db.read_fortran_record(reader, line)
-            Z     = data[0]
-            A     = data[1]
-            n       = _c.Nuclide(Z=Z, A=A)
+            try:
+                data = _db.read_fortran_record(reader, line)
+                n = _c.Nuclide(Z=data[0], A=data[1])
+            except (ValueError, TypeError):
+                unreadable += 1
+                continue
             # Zeros stand for values that were not determined: all four fit
             # columns where there is no temperature, and the spin cutoff
             # (the smallest one determined is 1.053).
@@ -79,7 +82,7 @@ def read_ascii_file(fpath: str) -> dict:
                        'sigma': data[19]  # Spin cut-off values extracted from the discrete level library
                       }
             d[n] = package
-
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 

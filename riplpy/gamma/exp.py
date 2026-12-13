@@ -264,20 +264,18 @@ def read_errors_records(fpath: str) -> list:
     legacy = any('7F8.3' in ln.replace(' ', '') for ln in all_lines if ln.lstrip().startswith('#'))
     compact = any(_is_compact_ripl3_header(ln) for ln in all_lines)
     lines = [ln.rstrip('\n') for ln in all_lines if not ln.lstrip().startswith('#')]
-    if compact:
-        return [_parse_compact_ripl3_fit(values, errors)
-                for values, errors in zip(lines[::2], lines[1::2], strict=True)]
     first_line, second_line = ((_parse_ripl3_errors_first_line, _parse_ripl3_errors_second_line) if legacy
                                else (_parse_errors_first_line, _parse_errors_second_line))
     unreadable = 0
     i = 0
     while i < len(lines):
         # A line of uncertainties names no nuclide. Without it, the next line is another fit.
-        size = 2 if i + 1 < len(lines) and not lines[i + 1][:14].strip() else 1
+        size = 2 if i + 1 < len(lines) and not lines[i + 1][:8].strip() else 1
         try:
             if size == 1:
                 raise ValueError('The line of uncertainties is missing')
-            records.append({**first_line(lines[i]), **second_line(lines[i + 1])})
+            records.append(_parse_compact_ripl3_fit(*lines[i:i + 2]) if compact
+                           else {**first_line(lines[i]), **second_line(lines[i + 1])})
         except ValueError:
             unreadable += size
         i += size
@@ -298,13 +296,16 @@ def _is_compact_ripl3_header(line: str) -> bool:
 def _parse_compact_ripl3_fit(values: str, errors: str) -> dict:
     z, a, _, reaction, *columns = values.split()
     *peaks, emin, _, emax, reference = columns
+    errors = errors.split()
+    if len(peaks) not in (3, 6) or len(errors) != len(peaks):
+        raise ValueError('A peak has an energy, a cross section and a width, each with an uncertainty')
     return {
         'n': _c.Nuclide(Z=int(z), A=int(a)),
         'Id': reaction, 'reac': int(reaction), 'reference': reference,
         'Emin': float(emin), 'Emax': float(emax),
         **dict(zip(_COMPACT_RIPL3_FIELDS, map(float, peaks))),
         **{f'd{key}': float(value)
-           for key, value in zip(_COMPACT_RIPL3_FIELDS, errors.split())},
+           for key, value in zip(_COMPACT_RIPL3_FIELDS, errors)},
     }
 
 

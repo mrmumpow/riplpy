@@ -70,6 +70,7 @@ def read_mk_ascii_file(fpath: str) -> dict:
 
     # Placeholder dictionary
     d = {}
+    unreadable = 0
 
     # Read data from file
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
@@ -77,18 +78,23 @@ def read_mk_ascii_file(fpath: str) -> dict:
             # Skip the header line(s)
             if "#" in line[0]:
                 continue
-            # The table gives proton and neutron numbers, both in I3 fields.
-            Z = int(line[9:12])
-            N = int(line[21:24])
-            n = _c.Nuclide(Z=Z, N=N)
-            # The published value extends past F8.3. Keep the fixed-width
-            # interpretation for older integer fields with implied decimals.
-            value = line[25:].strip().upper()
-            shell = (float(value.replace('D', 'E'))
-                     if any(marker in value for marker in '.ED')
-                     else float(_db.read_fortran_record(reader_mk, line)[2]))
+            try:
+                # The table gives proton and neutron numbers, both in I3 fields.
+                Z = int(line[9:12])
+                N = int(line[21:24])
+                n = _c.Nuclide(Z=Z, N=N)
+                # The published value extends past F8.3. Keep the fixed-width
+                # interpretation for older integer fields with implied decimals.
+                value = line[25:].strip().upper()
+                shell = (float(value.replace('D', 'E'))
+                         if any(marker in value for marker in '.ED')
+                         else float(_db.read_fortran_record(reader_mk, line)[2]))
+            except (ValueError, TypeError):
+                unreadable += 1
+                continue
             package = {'n': n, 'shell': shell}
             d[n] = package
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 
@@ -97,6 +103,7 @@ def read_ms_ascii_file(fpath: str) -> dict:
 
     # Placeholder dictionary
     d = {}
+    unreadable = 0
 
     # Read data from file
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
@@ -104,12 +111,15 @@ def read_ms_ascii_file(fpath: str) -> dict:
             # Skip the header line(s)
             if "#" in line[0]:
                 continue
-            data  = _db.read_fortran_record(reader_ms, line)
-            Z       = data[0]
-            A       = data[1]
-            n       = _c.Nuclide(Z=Z, A=A)
+            try:
+                data = _db.read_fortran_record(reader_ms, line)
+                n = _c.Nuclide(Z=data[0], A=data[1])
+            except (ValueError, TypeError):
+                unreadable += 1
+                continue
             package = {'n': n, 'shell': data[3], 'corr': data[4], 'beta2': data[5], 'beta4': data[6]}
             d[n] = package
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 

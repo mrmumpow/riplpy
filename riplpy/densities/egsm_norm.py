@@ -57,6 +57,7 @@ def read_ascii_file(fpath: str) -> dict:
 
     # Placeholder dictionary
     d = {}
+    unreadable = 0
 
     # Read data from file
     with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
@@ -67,13 +68,13 @@ def read_ascii_file(fpath: str) -> dict:
                 continue
             # Whitespace tokenization is more robust than the historical
             # fixed-width fortran format (the github release has CRLF endings).
-            tokens = stripped.split()
-            if len(tokens) < 2:
-                continue
-            Z = int(tokens[0])
-            factor = float(tokens[1])
-            ele = _c.Element(Z=Z)
-            d[ele] = {'element': ele, 'factor': factor}
+            try:
+                Z, factor = stripped.split()
+                ele = _c.Element(Z=int(Z))
+                d[ele] = {'element': ele, 'factor': float(factor)}
+            except ValueError:
+                unreadable += 1
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 

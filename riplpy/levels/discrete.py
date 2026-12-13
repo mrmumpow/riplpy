@@ -100,38 +100,43 @@ def read_ascii_file(fpath: str) -> dict:
     """Read data into the database object from a single ASCII file. """
     # Placeholder for data
     d = {}
-    nucleus = None
+    nucleus = header = level = None
+    levels, gammas = [], _defaultdict(list)
     incomplete = []
 
     def finish():
         """Keep the scheme read last if it has every level and gamma that the file announces."""
-        if nucleus is None:
-            return
-        if (len(levels) == int(header[3]) and sum(map(len, gammas.values())) == int(header[4])
+        if (header and len(levels) == int(header[3]) and sum(map(len, gammas.values())) == int(header[4])
                 and all(len(gammas.get(int(level[0]), ())) == int(level[5]) for level in levels)):
             d[nucleus] = (header, levels, gammas, header[5:9])
-        else:
+        elif nucleus:
             incomplete.append(nucleus.strip())
 
     # RIPL discrete level files have no headers
-    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:    
-        # Begin reading data directly from the first line
+    with open(fpath, 'r', encoding='utf-8', errors='replace') as fp:
+        # A row that cannot be read is missing from the scheme, so finish() leaves the nuclide out.
         for line in _db.table_lines(fp):
-            if not line.strip():
+            try:
+                if line[:39].isspace():
+                    # A gamma transition of the last level read
+                    gammas[int(level[0])].append(_db.read_fortran_record(gamma_reader, line))
+                elif '.' in line[5:10]:
+                    # The energy of a level, where a header has the mass number
+                    nucleus = nucleus or 'The first nuclide'
+                    level = read_level_record(line)
+                    if None in (*level[:4], level[5], level[9]):
+                        raise ValueError('Only the half-life of a level may be blank')
+                    levels.append(level)
+                else:
+                    finish()
+                    nucleus, header, level = line[:5], None, None
+                    levels, gammas = [], _defaultdict(list)
+                    record = _db.read_fortran_record(ident_reader, line)
+                    n = _c.Nuclide.from_string(record[0])
+                    if (n.A, n.Z) == (record[1], record[2]) and None not in record[3:5]:
+                        header = record
+            except (ValueError, TypeError):
                 continue
-            if line[:39].isspace():
-                # A gamma transition of the last level read
-                gammas[int(level[0])].append(_db.read_fortran_record(gamma_reader, line))
-            elif '.' in line[5:10]:
-                # The energy of a level, where a header has the mass number
-                level = read_level_record(line)
-                levels.append(level)
-            else:
-                finish()
-                header     = _db.read_fortran_record(ident_reader, line)
-                nucleus    = header[0]
-                levels     = []
-                gammas     = _defaultdict(list)
     finish()
 
     if incomplete:

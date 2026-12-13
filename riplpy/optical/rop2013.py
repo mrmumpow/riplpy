@@ -246,7 +246,9 @@ def read(path: str) -> ROP2013Database:
             except ValueError:
                 current_header.append(raw)
                 continue
-            if current is None:
+            # The table of a nuclide precedes its RIPL-format block. A table that
+            # follows the block belongs to a nuclide without a heading.
+            if current is None or in_ripl_format:
                 unreadable += 1
                 continue
             current.E.append(vals[0])

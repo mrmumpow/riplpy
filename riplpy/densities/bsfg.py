@@ -72,6 +72,7 @@ def read_ascii_file(fpath: str) -> dict:
 
     # Placeholder dictionary
     d = {}
+    unreadable = 0
 
     # Skip this many header lines
     skiprows = 1
@@ -82,15 +83,18 @@ def read_ascii_file(fpath: str) -> dict:
             # Skip the header line(s)
             if i < skiprows:
                 continue
-            data  = _db.read_fortran_record(reader, line)
-            Z       = data[0]
-            A       = data[1]
-            n       = _c.Nuclide(Z=Z, A=A)
+            try:
+                data = _db.read_fortran_record(reader, line)
+                n = _c.Nuclide(Z=data[0], A=data[1])
+            except (ValueError, TypeError):
+                unreadable += 1
+                continue
             package = {'n': n, 'Io': data[3], 'Bn': data[4], 'Do': data[5], 'Derr': data[6], 'Nlow': data[7], 'Ulow': data[8],
                        'Ntop': data[9], 'Utop': data[10], 'dW': data[11], 'gamma': data[12], 'ainf': data[13], 'aerr': data[14],
                        'pairing': data[15],
                       }
             d[n] = package
+    _db.warn_unreadable_rows(fpath, unreadable)
     return d
 
 

@@ -92,12 +92,27 @@ def test_a_table_read_on_demand_can_be_copied_and_pickled(tree):
         assert other.data == db.data
 
 
-def test_a_file_that_cannot_be_read_is_named(tree):
-    path = tree / 'densities' / 'total' / 'bsk14-comb' / 'z026.tab'
-    path.write_text(path.read_text().replace('Z= 26', 'Z= xx'))
+def test_a_file_that_cannot_be_read_is_named(tree, monkeypatch):
+    read = bsk14_comb.Database.reader
+
+    def refuse(path):
+        if path.endswith('z026.tab'):
+            raise PermissionError('Permission denied')
+        return read(path)
+
+    monkeypatch.setattr(bsk14_comb.Database, 'reader', staticmethod(refuse))
     db = bsk14_comb.load_all(str(tree))
     with pytest.raises(FileFormatError, match='z026.tab'):
         db.get(Nuclide(Z=26, A=56))
+    assert db.get(Nuclide(Z=27, A=56)).n == Nuclide(Z=27, A=56)
+
+
+def test_a_file_with_damaged_headings_gives_a_warning(tree):
+    path = tree / 'densities' / 'total' / 'bsk14-comb' / 'z026.tab'
+    path.write_text(path.read_text().replace('Z= 26', 'Z= xx'))
+    db = bsk14_comb.load_all(str(tree))
+    with pytest.warns(UserWarning, match='z026.tab could not be read'):
+        assert Nuclide(Z=26, A=56) not in db
     assert db.get(Nuclide(Z=27, A=56)).n == Nuclide(Z=27, A=56)
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from riplpy import Nuclide, densities, fission, gamma, library, masses, optical, resonances
+from riplpy import Nuclide, densities, fission, gamma, levels, library, masses, optical, resonances
 
 
 def _file(parser):
@@ -26,9 +26,16 @@ def _file(parser):
 _MASS = '   1   1 H  2     7.289     0.000{}\n   1   2 H  2    1x.136     0.000{}\n'
 _PEAKS = '  23.69    5.26   0.341    3.71                                   0.341  21.5 - 27.0  1986Var\n'
 _ERRORS = '                   0.16    0.79   0.031    0.65                                   0.031\n'
+_COMPACT = ('   6  12 C   2 22.64   19.9   3.39                       20.1 - 25.0  03Var\n'
+            '                0.10    0.8   0.27\n')
 _BLOCK = ('   ***\n   *  Z= 92 A={}: Positive-Parity Spin-dependent Level Density [MeV-1] b2 = 0.3 b2 = 0.3 '
           'b30= 0.0 b40= 0.1 Icr=  18.5  *\n   ***\n U[MeV]  T[MeV]  NCUMUL   RHOOBS   RHOTOT     J=00\n{}')
 _LEVELS = '   0.25  0.116  7.00E+00 5.00E+01 4.75E+02 2.31E+00\n'
+_FERMI = ('   Z  A  El   I0    Bn       D0\n'
+          '  11  24 Na  1.5   6.875  9.500E+04  3.000E+04   8   1.886   16   3.589  -0.67667   0.14224   3.55522'
+          '   0.215  -0.55591{}\n'
+          '  12  25 Mg  0.0   7.3x1  4.700E+05  1.400E+05   7   2.801   16   4.722  -1.35233   0.14032   3.25537'
+          '   0.195  -1.03557{}\n')
 _PATH = '      0.188      0.046      0.000      0.000      0.000      -1\n'
 _STRENGTH = ' Z=   8 A=  {} E1 PSF in MeV-3\n   E[MeV]   U=000MeV    U=002MeV\n{}'
 
@@ -39,6 +46,13 @@ SAMPLES = {
     'd1m': (masses.d1m.Database, _MASS.format('', ''), 1),
     'hfb27': (masses.hfb27.Database, _MASS.format('', ''), 1),
     'ws4': (masses.ws4.Database, _MASS.format('', ''), 1),
+    'frdm12': (masses.frdm12.Database, _MASS.format('', ''), 1),
+    'frdm95': (masses.frdm95.Database, _MASS.format('', ''), 1),
+    'hfb14': (masses.hfb14.Database, _MASS.format('', ''), 1),
+    'abundances': (
+        masses.ab.Database, '   3   6 Li   4.850000  1.710000\n   3   7 Li  95.x50000  1.710000\n', 1),
+    'deformations': (
+        masses.deformations.Database, '   8  16 O    0.3640  0.0170\n   8  1x O    0.3550  0.0080\n', 1),
     'matter density': (
         masses.density_bskg3.Database,
         '   1   1    1  0.100\n  0.000' + '  0.00000E+00' * 10 + '\n'
@@ -47,6 +61,10 @@ SAMPLES = {
         masses.density_d1m.Database,
         '   1   1    1  0.100\n  0.000' + '  0.00000E+00' * 10 + '\n'
         '   1   2    2  0.100\n  0.000' + '  0.00000E+00' * 10 + '\n', 1),
+    'constant temperature': (
+        levels.ct.Database,
+        '  36  94 Kr   0.74183   0.04753   0.00000   1.00000   4   1   1   2  0.00000  0.66550                  0\n'
+        '  36  95 Kr   0.6x413   0.04488   0.00000   1.00000   3   1   1   1  0.00000  0.00000                  0\n', 1),
     'resonances': (
         resonances.swave.Database,
         '  11  12  23  Na   0  1.5 +     6.959   1.000E+05   2.000E+04\n'
@@ -83,17 +101,41 @@ SAMPLES = {
         fission.rmf.read_ascii_file,
         '# Z = 94  A = 240 Pu  nbeta=   2  Egs= 0.000 MeV  E(0+)= 0.0000 MeV\n'
         '       0.000       0.000      -0.000       8.126     127.010\n', 1),
+    'HFB barriers': (
+        fission.hfb.Database,
+        '  90 141 231 Th' + '    5.80    0.60    0.00    0.00' * 3 + '\n'
+        '  90 142 2x2 Th' + '    5.86    0.60    0.47    0.00' * 3 + '\n', 1),
     'saddle-point density': (
         lambda path: fission.nld_fis.read_ascii_file(path, 'Max1'),
         _BLOCK.format(206, _LEVELS) + _BLOCK.format('2x7', _LEVELS), 1),
     'combinatorial density': (
         densities.hfb.Database, _BLOCK.format(206, _LEVELS) + _BLOCK.format('2x7', _LEVELS), 1),
+    'back-shifted Fermi gas': (densities.bsfg.Database, _FERMI.format('', ''), 1),
+    'constant-temperature density': (
+        densities.ct.Database, _FERMI.format(*['   7.64831  -1.72497   2.01313'] * 2), 1),
+    'superfluid model': (
+        densities.egsm.Database,
+        '  20  44 Ca  3.5 11.131    .18000E+01    .30000E+00    .31340E+01     .1342  4.5982   .1124\n'
+        '  20  45 Ca   .0  7.4x5    .24100E+02    .32000E+01    .29300E+01     .1039  4.4394   .0903\n', 1),
+    'shell corrections, Myers-Swiatecki': (
+        densities.shell_corr.MS_Database,
+        '   8  20 O     3.330     .000  .003 -.108\n   8  21 O     1.x29     .000  .003  .112\n', 1),
+    'shell corrections, Mengoni-Nakajima': (
+        densities.shell_corr.MK_Database,
+        '           8           8  -5.25318000000000     \n           8           x  -2.14145000000000     \n', 1),
+    'normalization': (densities.egsm_norm.Database, '   51  0.9789\n   52\n', 1),
+    'normalization, damaged number': (densities.egsm_norm.Database, '   51  0.9789\n   52  1.0x10\n', 1),
     'recommended dipole resonances': (
         gamma.exp.SLO_Database, '   3   6 Li   ' + _PEAKS + '   3   7 Li   ' + _PEAKS.replace('5.26', '5.x6'), 1),
     'dipole resonances with uncertainties': (
         gamma.exp.SLO_Database,
         '# FORMAT(2I4,1X,A2,A3,1X,9F8.3,A22,/,15X,9F8.3)\n'
         '   3   6 Li 2   ' + _PEAKS + '   3   7 Li 0   ' + _PEAKS + _ERRORS, 1),
+    'dipole resonances with uncertainties, RIPL-3': (
+        gamma.exp.SLO_Database, gamma.exp._COMPACT_RIPL3_HEADER + '\n' + _COMPACT + _COMPACT.replace('0.8', '0.x'), 1),
+    'theoretical dipole resonances': (
+        gamma.gdr.Database,
+        '  14  39 Si  1.301  17.32   4.68  22.08   8.87\n  14  40 Si  1.364  16.x1   4.33  22.12   8.52\n', 1),
     'dipole resonance systematics': (
         gamma.systematics.Database,
         '   8  16   23.700    5.360    0.981                               0.981   27.964             1\n'
@@ -124,6 +166,9 @@ SAMPLES = {
         optical.deformations.read_deformations,
         '   3   7 Li   0.477612  0.5 -1 2   0.763388  ENSDF(BE2)  \n'
         '   4  10 Be   3.368x30  2.0  1 2   1.140000  Raman2      \n', 1),
+    'alpha potential of 2013, heading missing': (
+        optical.rop2013.read,
+        'Target: Z = 21  A =  45\n' + '  2.0' * 12 + '\n----- RIPL Library Format -----\n' + '  1.0' * 12 + '\n', 1),
     'alpha potential of 2013': (
         optical.rop2013.read,
         'Target: Z = 21  A =  45\n' + '  2.0' * 12 + '\nTarget: Z = 2x  A =  46\n' + '  2.0' * 12 + '\n', 1),
@@ -202,6 +247,22 @@ def test_damaged_potential_profile_is_reported(tmp_path):
                     ' 1.17707\n   0.025 -1.98e+02\n   0.050 -1.9x+02\n')
     with pytest.warns(UserWarning, match='1 row of'):
         assert optical.atomki.load_nucleus(26, 56, directory=str(tmp_path)).r == [0.025]
+
+
+@pytest.mark.parametrize('damage', [
+    (' 57Fe   57   26    2', ' 57Fe   57   26    x'), ('0.969500', '0.96x500'), ('1     0.9695', 'x     0.9695'),
+    ('  2   0.9', '  x   0.9'), (' 57Fe   57', ' 5xFe   5x')])
+def test_damaged_level_scheme_is_left_out_with_a_warning(tmp_path, damage):
+    scheme = (' 5{0}Fe   5{0}   26    2    1    1    1   18.950000    2.731170\n'
+              '  1   0.000000   0.0  1  4.530E-02  0                        0+  0\n'
+              '  2   0.969500   2.0  1             1                      (2+)  0\n'
+              '                                          1     0.9695  9.998E-01  1.000E+00  2.108E-04\n')
+    path = tmp_path / 'z026.dat'
+    path.write_text(scheme.format(6) + scheme.format(7).replace(*damage) + scheme.format(8))
+    with pytest.warns(UserWarning, match=r'5[7x]Fe left out'):
+        data = _file(levels.discrete.Database)(path)
+    assert [n.A for n in data] == [56, 58]
+    assert [len(entry.levels) for entry in data.values()] == [2, 2]
 
 
 def test_stars_are_a_value_that_is_not_given(tmp_path):

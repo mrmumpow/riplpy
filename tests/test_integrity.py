@@ -231,6 +231,11 @@ def test_verify_lists_changed_missing_and_unknown_files(published, capsys):
     assert result['ok'] is False and result['intact'] == 0
     assert main(['--path', str(root), '--release', 'ripl4', 'verify']) == 1
     assert json.loads(capsys.readouterr().out) == result
+    assert main(['verify', '--path', str(root), '--release', 'ripl4']) == 1
+    assert json.loads(capsys.readouterr().out) == result
+    with pytest.raises(SystemExit):
+        main(['bundle', 'verify', '--help'])
+    assert '--path' not in capsys.readouterr().out
 
 
 def test_published_installation_is_intact(ripl_path):

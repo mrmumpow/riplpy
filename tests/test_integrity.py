@@ -284,7 +284,7 @@ def test_published_installation_is_intact(ripl_path):
 def test_no_reader_opens_a_file_without_the_check():
     """All readers go through db.open_input, or a damaged file could pass."""
     package = Path(riplpy.__file__).parent
-    allowed = {'config.py', 'db.py', 'integrity.py', 'analysis.py', 'library.py', 'cli.py', '_layout.py', 'test.py'}
+    allowed = {'config.py', 'db.py', 'integrity.py', '_faithful.py', 'analysis.py', 'library.py', 'cli.py', '_layout.py', 'test.py'}
     for path in package.rglob('*.py'):
         if path.name not in allowed:
             code = path.read_text(encoding='utf-8')

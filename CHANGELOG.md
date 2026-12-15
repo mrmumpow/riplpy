@@ -156,6 +156,12 @@ Regenerate exports that used any of these tables.
   `warnings.simplefilter('error', DamagedFileWarning)` stops at the first one.
 - **`riplpy verify`** and `RiplLibrary.verify()` compare a whole RIPL installation with
   the published files in about two seconds.
+- **A save no longer rewrites the file.** `save()` keeps the layout of the file
+  that the table was read from. An unchanged table is saved byte for byte as it
+  was read, and an edit changes only the rows of the edited entries. Before, every
+  save rewrote comments, spacing, number notation, element symbols and line ends:
+  884 of 895 RIPL files came back different, although with the same values.
+  Saving takes two to three times as long.
 - An experimental GDR table with uncertainties saves an entry that was deleted
   from, or put into, `data` directly as `data` shows it. Before, a deleted fit
   was written again.

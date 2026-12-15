@@ -585,6 +585,15 @@ fit for each key. Native resonance saves preserve the loaded release
 layout, even under a new filename. Pass `format='ripl3'` or
 `format='ripl4'` to request a conversion.
 
+`save()` keeps the layout of the file that a table was read from. A table that
+is saved unchanged gives the same bytes as that file. After an edit only the
+rows of the changed entries differ: comments, column titles, spacing, number
+notation and line ends stay as they were, and new or changed rows are written
+in RIPLpy's layout. A table that was put together from several files, such as
+the discrete levels of all elements, or that was not read from a file, is
+written in RIPLpy's layout. CSV, JSON and the other exports cannot be read back
+into a table.
+
 For ML/AI feature engineering, `to_dataframe` and `to_numpy` are the two
 primary forms — a labeled table or a raw array:
 

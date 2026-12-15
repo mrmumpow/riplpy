@@ -35,7 +35,7 @@ from dataclasses import dataclass as _dataclass, fields as _fields, is_dataclass
 from typing import ClassVar as _ClassVar
 
 # RIPLpy
-from riplpy import integrity as _integrity
+from riplpy import _faithful, integrity as _integrity
 from riplpy.collections import Element, NucleusBase, Nuclide as _Nuclide
 from riplpy.exceptions import (
     DamagedFileWarning, NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError, RIPLPyError)
@@ -794,6 +794,15 @@ class Database:
         """Initialize the object. """
         self.data = data if data is not None else {}
 
+    def __init_subclass__(cls, **kwargs):
+        """Make load() remember its file, and save() keep that file's layout (see riplpy._faithful)."""
+        super().__init_subclass__(**kwargs)
+        for name, wrap, mark in (('load', _faithful.remember_source, '_remembers_source'),
+                                 ('save', _faithful.keep_layout, '_keeps_layout')):
+            method = cls.__dict__.get(name)
+            if callable(method) and not getattr(method, mark, False):
+                setattr(cls, name, wrap(method))
+
     def capabilities(self) -> dict:
         """Describe read/write support exposed by this database class."""
         cls = type(self)
@@ -1069,6 +1078,7 @@ class Database:
         if len(self.data) > n:
             print(f"... ({len(self.data) - n} more entries)")
 
+    @_faithful.remember_source
     def load(self, fpath: str) -> None:
         """A generic function for Loading the database from an ASCII file into the data dictionary. 
            This method may need to be extended; it may not work in every case. 
@@ -1081,6 +1091,7 @@ class Database:
             # Properly format each entry for the specified db
             self.data[key] = self.entry(**data[key])
 
+    @_faithful.keep_layout
     def save(self, fpath: str) -> None:
         """Save the database to an ASCII file when a writer is available.
 

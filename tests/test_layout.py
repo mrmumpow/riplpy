@@ -497,7 +497,8 @@ def test_ripl3_gdr_errors_records_keep_all_legacy_fields(tmp_path):
         assert db.errors_layout and db.legacy_errors_layout
         output = tmp_path / f'{db_type.__name__}-roundtrip.dat'
         db.save(str(output))
-        assert 'RIPL-3' in output.read_text(encoding='utf-8').splitlines()[0]
+        # The file's own header line is kept.
+        assert output.read_text(encoding='utf-8').splitlines()[0] == '# FORMAT(2I4,1X,A2,A3,2X,7F8.3,A22,/,16X,7F8.3)'
 
         restored = db_type()
         restored.load(str(output))

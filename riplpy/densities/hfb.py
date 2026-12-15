@@ -26,6 +26,7 @@ Examples:
 # ========================
 
 # OS
+import functools as _functools
 import os as _os
 import re as _re
 
@@ -331,6 +332,12 @@ def write_ascii_file(fpath: str, data: dict) -> None:
                 _write_parity_block(fp, Z, A, symbol, entry.negative_parity, parity=-1)
 
 
+@_functools.lru_cache(maxsize=None)
+def _row_format(count: int) -> str:
+    """Return the printf format of a row of ``count`` values: (f7.2,f7.3,1x,1p,(count-2)e9.2)."""
+    return '%7.2f%7.3f ' + '%9.2E' * (count - 2) + '\n'
+
+
 def _write_parity_block(fp, Z: int, A: int, symbol: str, parity_data: "ParityData", parity: int) -> None:
     """Write a single parity block to file."""
     parity_str = "Positive" if parity == 1 else "Negative"
@@ -351,13 +358,12 @@ def _write_parity_block(fp, Z: int, A: int, symbol: str, parity_data: "ParityDat
     header_cols += ''.join(f"{f'J={label}':>9s}" for label in labels)
     fp.write(header_cols + "\n")
 
-    # Write data lines
+    # Write data lines, with one format for the whole row, which is fast.
     for i in range(len(parity_data.U)):
         spins = parity_data.rho_J[i] if parity_data.rho_J and i < len(parity_data.rho_J) else []
-        values = [parity_data.Ncumul[i], parity_data.rho_obs[i], parity_data.rho_tot[i],
-                  *spins, *[0.0] * (len(labels) - len(spins))]
-        fp.write(f"{parity_data.U[i]:7.2f}{parity_data.T[i]:7.3f} "
-                 + ''.join(f"{value:9.2E}" for value in values) + "\n")
+        values = (parity_data.U[i], parity_data.T[i], parity_data.Ncumul[i], parity_data.rho_obs[i],
+                  parity_data.rho_tot[i], *spins, *[0.0] * (len(labels) - len(spins)))
+        fp.write(_row_format(len(values)) % values)
     fp.write("\n")
 
 

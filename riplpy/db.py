@@ -14,6 +14,7 @@ from hashlib import sha256 as _sha256
 
 # CSV
 import csv as _csv
+import operator as _operator
 import re as _re
 
 # JSON
@@ -294,6 +295,251 @@ def table_symbol(nucleus) -> str:
     return f'{symbol:<2}' if len(symbol) <= 2 else f'{nucleus.Z % 100:02d}'
 
 
+class _NotFast(Exception):
+    """A value or format that the fast formatter leaves to ``fortranformat``."""
+
+
+def _fast_steps(writer):
+    """Return the fields of a Fortran format as simple steps, or None if one is not simple.
+
+    The steps are cached on the writer. Simple are X, I, A, F without a scale factor
+    and E with a scale factor of 0 or 1, as RIPL formats use them.
+    """
+    steps = getattr(writer, '_riplpy_steps', 0)
+    if steps != 0:
+        return steps
+    try:
+        from importlib.metadata import version
+        from fortranformat._misc import expand_edit_descriptors
+        # The fast formatter writes what version 2 writes. Version 1 writes some
+        # numbers otherwise, such as a small negative number rounded to zero.
+        descriptors = expand_edit_descriptors(writer._eds) if version('fortranformat').split('.')[0] == '2' else None
+    except Exception:  # noqa: BLE001 - fortranformat then writes every record itself, as before.
+        descriptors = None
+    steps, scale = ([], 0) if descriptors else (None, 0)
+    for ed in descriptors or ():
+        name = type(ed).__name__  # Version 1 has no ``name`` attribute.
+        if name in ('X', 'TR'):
+            steps.append(('X', ed.num_chars))
+        elif name == 'P':
+            scale = ed.scale
+        elif name == 'I' and ed.min_digits is None and ed.width:
+            steps.append(('I', ed.width))
+        elif name == 'A':
+            steps.append(('A', ed.width))
+        elif name == 'F' and scale == 0 and ed.width and ed.decimal_places:
+            steps.append(('F', ed.width, ed.decimal_places))
+        elif name == 'E' and scale in (0, 1) and ed.exponent is None and ed.width and ed.decimal_places:
+            steps.append(('E', ed.width, ed.decimal_places, scale))
+        else:
+            steps = None
+            break
+    writer._riplpy_steps = steps
+    return steps
+
+
+# A record the template below cannot be trusted with: a value that is not a
+# number, a power of ten with three digits, or a negative zero, which
+# fortranformat writes without its sign.
+_SUSPECT = _re.compile(r'nan|inf|NAN|INF|E[+-][0-9]{3}|-0\.0+(?![0-9])')
+_TIE = _re.compile(r'500[|e]')
+_PLAIN = frozenset((int, float, str))
+
+
+def _template(writer):
+    """Return a printf template that writes a whole record of a Fortran format, or None.
+
+    Returns (template, length of a record, template of the digits after the
+    last place of each real field, the getter of those fields, number of
+    values). It is cached on the writer.
+    """
+    compiled = getattr(writer, '_riplpy_template', 0)
+    if compiled != 0:
+        return compiled
+    steps, compiled = _fast_steps(writer), None
+    if steps:
+        parts, extra, reals, length, spaces, count = [], [], [], 0, 0, 0
+        for step in steps:
+            kind = step[0]
+            if kind == 'X':
+                spaces += step[1]
+                continue
+            width = step[1]
+            if kind == 'A' and width is None or kind == 'F' and width > 16 or kind == 'E' and step[3] != 1:
+                break
+            parts.append(' ' * spaces)
+            length += spaces + width
+            spaces = 0
+            if kind == 'I':
+                parts.append(f'%{width}d')
+            elif kind == 'A':
+                parts.append(f'%{width}.{width}s')
+            else:
+                places = step[2]
+                parts.append(f'%{width}.{places}' + ('f' if kind == 'F' else 'E'))
+                extra.append(f'%.{places + 3}' + ('f|' if kind == 'F' else 'e|'))
+                reals.append(count)
+            count += 1
+        else:
+            if len(reals) == 1:
+                index = reals[0]
+                getter = lambda values: (values[index],)  # noqa: E731
+            else:
+                getter = _operator.itemgetter(*reals) if reals else None
+            compiled = (''.join(parts), length, ''.join(extra), getter, count)
+    writer._riplpy_template = compiled
+    return compiled
+
+
+def _from_template(writer, values: tuple) -> str | None:
+    """Return the record written in one step from its template, or None if that cannot be trusted."""
+    compiled = _template(writer)
+    if compiled is None:
+        return None
+    template, length, extra, getter, count = compiled
+    if len(values) != count or not _PLAIN.issuperset(map(type, values)):
+        return None
+    try:
+        text = template % values
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if len(text) != length or _SUSPECT.search(text):
+        return None  # A field too narrow for its value, or a value to look at closely
+    if getter is not None and _TIE.search(extra % getter(values)):
+        return None  # A value near a half of its last place, where the two roundings can differ
+    return text
+
+
+def _real(value):
+    """Return the sign and the absolute value of a finite real number, as fortranformat sees them."""
+    kind = type(value)
+    if (kind is not float and kind is not int) and (isinstance(value, bool) or not isinstance(value, _Real)):
+        raise _NotFast
+    if not _isfinite(value):
+        raise _NotFast
+    return ('-' if value < 0 else ''), abs(value)
+
+
+def _digits(size):
+    """Return the 38 significant digits fortranformat starts from, as an integer, and the power of ten of the first."""
+    text = f'{size:.37e}'
+    return int(text[0] + text[2:39]), int(text[40:])
+
+
+def _half_up(number: int, places: int) -> int:
+    """Divide by 10**places, rounding a half up, as fortranformat rounds its digits."""
+    if places <= 0:
+        return number * 10 ** -places
+    quotient, remainder = divmod(number, 10 ** places)
+    return quotient + (2 * remainder >= 10 ** places)
+
+
+def _near_half(size, places: int, kind: str) -> bool:
+    """Tell whether a number is so near a half of its last place that rounding it twice can differ.
+
+    fortranformat rounds the number to 38 digits first, and then a half up.
+    Python rounds it once, exactly. The two agree unless the three digits after
+    the last place are 500, or the number is too large for 38 digits to hold.
+    """
+    extra = f'%.{places + 3}{kind}' % size
+    at = places + 2 if kind == 'e' else len(extra) - 3
+    return extra[at:at + 3] == '500' or size >= 1e15
+
+
+def _fast_f(width, places, value) -> str:
+    """Format Fw.d as fortranformat does: 38 digits, then rounding half up."""
+    sign, size = _real(value)
+    if size == 0:
+        sign, text = '', f'%.{places}f' % 0.0
+    elif not _near_half(size, places, 'f'):
+        text = f'%.{places}f' % size
+    else:
+        digits, power = _digits(size)
+        whole, part = divmod(_half_up(digits, 37 - power - places), 10 ** places)
+        text = f'{whole}.{part:0{places}d}'
+    if text[0] == '0' and len(sign) + len(text) > width:
+        text = text[1:]  # The zero before the point is left out if the field has no room for it.
+    text = sign + text
+    return '*' * width if len(text) > width else text.rjust(width)
+
+
+def _exponent(power: int) -> str | None:
+    if abs(power) > 999:
+        return None
+    return f'{power:+04d}' if abs(power) > 99 else f'E{power:+03d}'
+
+
+def _fast_e(width, places, scale, value) -> str:
+    """Format Ew.d, or 1PEw.d, as fortranformat does."""
+    sign, size = _real(value)
+    if size == 0:
+        sign, power = '', 0
+        mantissa = ('0.' if scale else '.') + '0' * places
+    elif scale == 0:
+        digits, power = f'{size:.{places - 1}e}'.split('e')
+        mantissa, power = '.' + digits.replace('.', ''), int(power) + 1
+    elif not _near_half(size, places, 'e'):
+        text = f'%.{places}E' % size  # As d.dddE+xx, which is 1PE when the power has two digits
+        if len(text) == places + 6:
+            text = sign + text
+            return '*' * width if len(text) > width else text.rjust(width)
+        mantissa, power = text[:places + 2], int(text[places + 3:])
+    else:
+        digits, power = _digits(size)
+        number = _half_up(digits, 37 - places)
+        if number >= 10 ** (places + 1):
+            number, power = number // 10, power + 1  # Rounded up to the next power of ten
+        whole, part = divmod(number, 10 ** places)
+        mantissa = f'{whole}.{part:0{places}d}'
+    exponent = _exponent(power)
+    if exponent is None:
+        return '*' * width
+    if scale == 0 and len(sign) + 1 + len(mantissa) + len(exponent) <= width:
+        mantissa = '0' + mantissa
+    text = sign + mantissa + exponent
+    return '*' * width if len(text) > width else text.rjust(width)
+
+
+def _fast_record(steps, values, blank_none: bool) -> str:
+    out, length, position, index = [], 0, 0, 0
+    for step in steps:
+        kind = step[0]
+        if kind == 'X':
+            position += step[1]
+            continue
+        if index >= len(values):
+            break
+        value = values[index]
+        index += 1
+        width = step[1]
+        if value is None and (blank_none or kind == 'A'):
+            field = ' ' * (width or 0)
+        elif kind == 'I':
+            if value is None:
+                value = 0
+            elif type(value) is not int and (isinstance(value, bool) or not isinstance(value, _Real)
+                                             or not _isfinite(value)):
+                raise _NotFast
+            number = int(value)
+            field = str(number)
+            field = '*' * width if len(field) > width else field.rjust(width)
+        elif kind == 'A':
+            field = str(value)
+            if width is not None:
+                field = field.rjust(width) if width >= len(field) else field[:width]
+        elif kind == 'F':
+            field = _fast_f(width, step[2], 0.0 if value is None else value)
+        else:
+            field = _fast_e(width, step[2], step[3], 0.0 if value is None else value)
+        if position > length:
+            out.append(' ' * (position - length))
+        out.append(field)
+        position = length = position + len(field)
+    if index < len(values):
+        raise _NotFast  # The format would be used again for the remaining values.
+    return ''.join(out)
+
+
 def write_fortran_record(writer, values) -> str:
     """Format a record without converting missing numeric values to zero.
 
@@ -302,6 +548,20 @@ def write_fortran_record(writer, values) -> str:
     the corresponding formatted field while retaining the record layout.
     """
     values = tuple(values)
+    text = _from_template(writer, values)
+    if text is not None:
+        return text
+    steps = _fast_steps(writer)
+    if steps:
+        try:
+            return _fast_record(steps, values, blank_none=True)
+        except _NotFast:
+            pass
+    return _blank_missing(writer, values)
+
+
+def _blank_missing(writer, values: tuple) -> str:
+    """Format a record with fortranformat, and blank the fields of missing values."""
     line = writer.write(values)
     descriptors = getattr(writer, '_eds', None)
     if not descriptors or not any(value is None for value in values):

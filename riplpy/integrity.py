@@ -25,6 +25,8 @@ import sys as _sys
 from typing import NamedTuple as _NamedTuple
 import warnings as _warnings
 
+from riplpy.exceptions import DamagedFileWarning as _DamagedFileWarning
+
 __all__ = ('SECTIONS', 'FOLDER_LIST', 'SUFFIX', 'check', 'checked_by_caller', 'is_checksum_file',
            'missing_files', 'published_files', 'verify', 'warn', 'warn_if_damaged')
 
@@ -209,7 +211,7 @@ def warn(message: str) -> None:
     level, frame = 2, _sys._getframe(1)
     while frame.f_back is not None and _os.path.abspath(frame.f_code.co_filename).startswith(package):
         level, frame = level + 1, frame.f_back
-    _warnings.warn(message, UserWarning, stacklevel=level)
+    _warnings.warn(message, _DamagedFileWarning, stacklevel=level)
 
 
 def missing_files(folder: str, present) -> list:

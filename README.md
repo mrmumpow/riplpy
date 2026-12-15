@@ -310,6 +310,10 @@ It lists files that are `changed`, `missing`, `older` (an earlier published vers
 `RiplLibrary.verify()` gives the same result, and the pages of `RiplLibrary` carry the
 warning in `warnings`.
 
+- These warnings, and those about rows that could not be read or files that are
+  missing, are a `riplpy.exceptions.DamagedFileWarning`. To stop instead of going on
+  with data that may be incomplete, add
+  `warnings.simplefilter('error', riplpy.exceptions.DamagedFileWarning)`.
 - `save()` writes the checksum of the table to `<name>.sha256` beside it. Keep the two
   files together. If you edit a saved table by hand, delete its checksum file.
 - A file that fails the check is never overwritten. Save under another name, or move the

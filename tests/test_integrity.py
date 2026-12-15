@@ -15,7 +15,8 @@ import pytest
 
 import riplpy
 from riplpy import Nuclide, RiplLibrary, integrity, levels, masses
-from riplpy.exceptions import RIPLPyError
+from riplpy import db as riplpy_db
+from riplpy.exceptions import DamagedFileWarning, MissingDataWarning, RIPLPyError
 
 ROWS = ''.join(f'  26  {A} Fe 2   -60.607     0.000\n' for A in range(45, 75))
 DAMAGE = {
@@ -215,8 +216,28 @@ def test_missing_file_of_an_element_is_reported(ripl_path, tmp_path):
     for source in (Path(ripl_path) / 'levels').glob('z*.dat'):
         if source.name != 'z026.dat':
             (folder / source.name).symlink_to(source)
-    with pytest.warns(UserWarning, match=r'1 file of RIPL is missing in .*levels: z026\.dat'):
+    with pytest.warns(DamagedFileWarning, match=r'1 file of RIPL is missing in .*levels: z026\.dat'):
         levels.discrete.load_all(str(tmp_path))
+
+
+def test_damage_can_be_made_an_error(published):
+    """A pipeline that must not go on with damaged data turns the warning into an error."""
+    assert issubclass(DamagedFileWarning, MissingDataWarning)
+    published.write_text(DAMAGE['cut after a row'](published.read_text()))
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', DamagedFileWarning)
+        with pytest.raises(DamagedFileWarning, match='differs from the published'):
+            _load(published)
+
+
+@pytest.mark.parametrize('report', [
+    lambda: riplpy_db.warn_unreadable_rows('table.dat', 2),
+    lambda: riplpy_db.warn_unreadable_file('table.dat', ValueError('bad')),
+    lambda: riplpy_db.warn_cut_text('table.dat', ['no line end']),
+])
+def test_rows_left_out_are_reported_as_damage(report):
+    with pytest.warns(DamagedFileWarning, match='table.dat'):
+        report()
 
 
 def test_verify_lists_changed_missing_and_unknown_files(published, capsys):

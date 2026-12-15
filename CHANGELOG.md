@@ -150,6 +150,9 @@ Regenerate exports that used any of these tables.
   gives a warning with the number of lines. `save()` writes a checksum file,
   `<name>.sha256`, which protects saved tables in the same way. A file that fails the
   check is not overwritten. Missing files of a folder of tables are named.
+- All warnings about damaged, missing or partly read files are a
+  `riplpy.exceptions.DamagedFileWarning`, a kind of `MissingDataWarning`.
+  `warnings.simplefilter('error', DamagedFileWarning)` stops at the first one.
 - **`riplpy verify`** and `RiplLibrary.verify()` compare a whole RIPL installation with
   the published files in about two seconds.
 - **Rows that were left out are not deleted.** A table with damaged rows can no longer

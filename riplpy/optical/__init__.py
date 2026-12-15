@@ -37,6 +37,7 @@ Example:
 import warnings as _warnings
 
 # RIPLpy
+from riplpy.exceptions import DamagedFileWarning
 from riplpy.config import warns_if_missing as _warns_if_missing
 from riplpy.db import _DbAccessor
 
@@ -117,7 +118,7 @@ def load(directory: str = None) -> None:
             listed = ', '.join(map(str, absent[:10])) + (', ...' if len(absent) > 10 else '')
             _warnings.warn(
                 f"{len(absent)} potentials of the optical index are not in the parameter file "
-                f"that was read: {listed}", UserWarning, stacklevel=3)
+                f"that was read: {listed}", DamagedFileWarning, stacklevel=3)
 
 
 def load_modified_potentials(directory: str = None):

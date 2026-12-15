@@ -46,3 +46,13 @@ class MissingDataWarning(UserWarning):
     turned into an error with the standard ``warnings`` machinery.
     """
     pass
+
+
+class DamagedFileWarning(MissingDataWarning):
+    """Issued when a data file differs from its checksum, is missing, or has rows that are left out.
+
+    The data that were read may be incomplete. To stop instead of going on with them::
+
+        warnings.simplefilter('error', riplpy.exceptions.DamagedFileWarning)
+    """
+    pass

@@ -38,7 +38,7 @@ from typing import ClassVar as _ClassVar
 from riplpy import integrity as _integrity
 from riplpy.collections import Element, NucleusBase, Nuclide as _Nuclide
 from riplpy.exceptions import (
-    NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError, RIPLPyError)
+    DamagedFileWarning, NucleusNotFoundError, ElementNotFoundError, FileFormatError, RiplFileNotFoundError, RIPLPyError)
 
 __all__ = ('DatabaseEntry', 'NuclideDatabaseEntry', 'PacketEntry', 'Database', 'NuclideDatabase', 'ElementDatabase', '_DbAccessor', 'load')
 
@@ -248,20 +248,20 @@ def warn_unreadable_rows(fpath: str, count: int) -> None:
     if count:
         note_left_out(fpath)
         _warnings.warn(f"{count} row{'s' if count > 1 else ''} of {fpath} could not be read and "
-                       "are left out. Compare the file with the RIPL original.", UserWarning, stacklevel=2)
+                       "are left out. Compare the file with the RIPL original.", DamagedFileWarning, stacklevel=2)
 
 
 def warn_unreadable_file(fpath: str, error: Exception) -> None:
     """Warn that a data file was left out."""
     note_left_out(fpath)
-    _warnings.warn(f"{fpath} could not be read and is left out: {error}", UserWarning, stacklevel=2)
+    _warnings.warn(f"{fpath} could not be read and is left out: {error}", DamagedFileWarning, stacklevel=2)
 
 
 def warn_cut_text(fpath: str, lines: list[str]) -> None:
     """Warn that a file with free text, where no row length is known, was cut off."""
     if lines and not lines[-1].endswith('\n'):
         note_left_out(fpath)
-        _warnings.warn(f"{fpath} ends inside a line, so it may be incomplete", UserWarning, stacklevel=3)
+        _warnings.warn(f"{fpath} ends inside a line, so it may be incomplete", DamagedFileWarning, stacklevel=3)
 
 
 def table_symbol(nucleus) -> str:
@@ -711,7 +711,7 @@ class ElementFiles(_MutableMapping):
         if len(own) < len(nuclides):
             note_left_out(path)
             _warnings.warn(f"{path} has nuclides of other elements than Z = {Z}. They are left out. Compare the "
-                           "file with the RIPL original, or load it by itself to get them.", UserWarning, stacklevel=2)
+                           "file with the RIPL original, or load it by itself to get them.", DamagedFileWarning, stacklevel=2)
         return own
 
     def items_of(self, wanted):

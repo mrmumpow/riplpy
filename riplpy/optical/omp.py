@@ -11,6 +11,7 @@ import warnings as _warnings
 from typing import Dict, List, Optional, Iterator, Union
 
 from riplpy.db import Database, open_input as _open_input
+from riplpy.exceptions import DamagedFileWarning
 from . import config
 from .spherical import SphericalOMP, parse_spherical_omp
 from .coupled_channel import CoupledChannelOMP, parse_coupled_channel_omp
@@ -93,7 +94,7 @@ class OMPDatabase(Database):
         if unreadable:
             _warnings.warn(
                 f"{len(unreadable)} potential{'s' if len(unreadable) > 1 else ''} in {fpath} could not be read: "
-                f"{', '.join(unreadable[:10])}{', ...' if len(unreadable) > 10 else ''}", UserWarning, stacklevel=2)
+                f"{', '.join(unreadable[:10])}{', ...' if len(unreadable) > 10 else ''}", DamagedFileWarning, stacklevel=2)
 
     def get(self, iref: int) -> OMPType:
         """Get a potential by its reference number.
@@ -442,7 +443,7 @@ def load_modified_potentials(directory: str = None, mod_dir: str = None) -> OMPD
             filepath = _os.path.join(path, filename)
             omp = _parse_single_omp_file(filepath)
             if omp is None:
-                _warnings.warn(f"The potential in {filepath} could not be read.", UserWarning, stacklevel=2)
+                _warnings.warn(f"The potential in {filepath} could not be read.", DamagedFileWarning, stacklevel=2)
             else:
                 db.data[omp.iref] = omp
 

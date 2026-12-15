@@ -21,6 +21,7 @@ import fortranformat as _ff
 import riplpy.collections as _c
 import riplpy.config as _config
 import riplpy.db as _db
+from riplpy.exceptions import DamagedFileWarning
 from . import core as _core
 
 # ========================
@@ -142,7 +143,7 @@ def read_ascii_file(fpath: str) -> dict:
     if incomplete:
         _db.note_left_out(fpath)
         _warnings.warn(f"{', '.join(incomplete)} left out: {fpath} lacks some of the announced levels or "
-                       "gamma transitions. Compare the file with the RIPL original.", UserWarning, stacklevel=2)
+                       "gamma transitions. Compare the file with the RIPL original.", DamagedFileWarning, stacklevel=2)
     return d
 
 

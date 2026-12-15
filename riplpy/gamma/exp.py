@@ -537,14 +537,29 @@ class SLO_Database(_db.NuclideDatabase):
         fit and its uncertainties; otherwise the one-line recommended layout.
         """
         if self.compact_ripl3_layout:
-            _write_compact_ripl3_errors(fpath, self.fits)
+            _write_compact_ripl3_errors(fpath, self._fits_of_data())
         elif self.errors_layout:
             writer = (type(self).legacy_errors_writer
                       if self.legacy_errors_layout
                       else type(self).errors_writer)
-            writer(fpath, self.fits)
+            writer(fpath, self._fits_of_data())
         else:
             super().save(fpath)
+
+    def _fits_of_data(self) -> dict:
+        """Return the fits of the nuclides in ``data``, with the recommended fit that ``data`` holds.
+
+        An entry that was deleted from ``data``, or put there, directly is then
+        saved as it is shown, not as it was read.
+        """
+        result = {}
+        for n, entry in self.data.items():
+            fits = self.fits.get(n, [])
+            if any(fit is entry for fit in fits):
+                result[n] = fits
+            else:
+                result[n] = [entry, *fits[1:]]
+        return result
 
     def get_fits(self, n) -> list:
         """Return every fit for nuclide ``n``, recommended first.

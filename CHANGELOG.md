@@ -156,6 +156,9 @@ Regenerate exports that used any of these tables.
   `warnings.simplefilter('error', DamagedFileWarning)` stops at the first one.
 - **`riplpy verify`** and `RiplLibrary.verify()` compare a whole RIPL installation with
   the published files in about two seconds.
+- An experimental GDR table with uncertainties saves an entry that was deleted
+  from, or put into, `data` directly as `data` shows it. Before, a deleted fit
+  was written again.
 - **Rows that were left out are not deleted.** A table with damaged rows can no longer
   be saved over its own file, which would remove those rows. Save it under another name.
 - Unpacked gamma archives are cached under the checksum of the archive. Two RIPL

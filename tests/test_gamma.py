@@ -569,3 +569,21 @@ def test_psf_limits_and_relative_strengths_are_not_strengths(tmp_path, label, fi
     assert set(values.values()) == {None}
     row = next(iter(db.iter_records()))
     assert row[field] == [2.12e-8, 2.04e-8]
+
+
+@pytest.mark.parametrize('name', ['gdr_parameters&errors_exp_slo.dat', 'gdr_parameters&errors_exp_smlo.dat'])
+def test_errors_table_saves_what_data_shows(ripl_path, tmp_path, name):
+    """An entry deleted from data, or put there, directly is saved as data shows it."""
+    from riplpy.gamma import exp
+    cls = exp.SMLO_Database if 'smlo' in name else exp.SLO_Database
+    db = cls()
+    db.load(str(Path(ripl_path) / 'gamma' / name))
+    gone, changed = list(db.data)[10], list(db.data)[20]
+    del db.data[gone]
+    db.data[changed] = exp.Entry(**{**vars(db.data[changed]), 'Er1': 99.5})
+    db.save(str(tmp_path / name))
+    back = cls()
+    back.load(str(tmp_path / name))
+    assert gone not in back.data
+    assert back.data[changed].Er1 == 99.5
+    assert len(back.fits[changed]) == len(db.fits[changed])

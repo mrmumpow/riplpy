@@ -30,7 +30,7 @@ env:
   # RIPL tree: BSFG/CT/HFB density files, gdr-parameters-theor.dat, legacy HFB
   # barriers, frdm95/hfb14 masses, shellmengoninakajima.dat, and the TLO and
   # PSFDatabase tables, which RIPL-4 does not publish at all.
-  # Verified 2026-12 against a pristine RIPL-4 checkout: 1022 passed,
+  # Verified 2026-12 against a pristine RIPL-4 checkout: 1067 passed,
   # 24 skipped, 0 failed. A reorganized tree with TLO/PSF data present skips
   # 22 instead, which the gate reports as a notice rather than a failure.
   SKIP_BASELINE: "24"

@@ -161,7 +161,10 @@ Regenerate exports that used any of these tables.
   was read, and an edit changes only the rows of the edited entries. Before, every
   save rewrote comments, spacing, number notation, element symbols and line ends:
   884 of 895 RIPL files came back different, although with the same values.
-  Saving takes two to three times as long.
+- Saving is up to six times faster. A Fortran record is formatted in one
+  step, with the same text as the `fortranformat` package (version 2) gives, and
+  the layouts a save compares are kept in memory. The largest RIPL-4 tables save
+  in 0.06 to 0.25 s, or 0.1 to 0.45 s after an edit, instead of 0.3 to 2.2 s.
 - An experimental GDR table with uncertainties saves an entry that was deleted
   from, or put into, `data` directly as `data` shows it. Before, a deleted fit
   was written again.

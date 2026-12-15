@@ -6,6 +6,7 @@ values, negative zero and numbers of other types.
 """
 import importlib
 import math
+import os
 import random
 
 import fortranformat as ff
@@ -102,3 +103,14 @@ def test_fast_formatter_leaves_unusual_values_to_fortranformat():
     for values in ([math.nan, 1, 1.0], [math.inf, 1, 1.0], [1.0, True, 1.0], [1.0, 1, -math.inf], [1.0, 2, 3.0, 4.0]):
         assert db.write_fortran_record(writer, values) == writer.write(values)
 
+
+def test_text_kept_in_memory_is_not_written(tmp_path):
+    # When a save compares two layouts of a table, the texts it compares stay in memory.
+    path, other = tmp_path / 'table.dat', tmp_path / 'other.dat'
+    with db._written_to_memory(str(path)) as kept:
+        with db.open_output(str(path)) as fp:
+            fp.write('one\n')
+        with db.open_output(str(other)) as fp:
+            fp.write('two\n')
+    assert kept[os.path.realpath(path)] == b'one\n'
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['other.dat', 'other.dat.sha256']

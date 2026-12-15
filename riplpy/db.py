@@ -25,6 +25,7 @@ from math import isfinite as _isfinite
 # Mapping and lock for tables read one element at a time
 from collections.abc import MutableMapping as _MutableMapping
 from contextlib import contextmanager as _contextmanager, suppress as _suppress
+import contextvars as _contextvars
 from numbers import Integral as _Integral, Real as _Real
 from threading import RLock as _RLock
 from uuid import uuid4 as _uuid4
@@ -187,6 +188,23 @@ def _sha256_of(fpath: str) -> str:
     return checksum.hexdigest()
 
 
+# Paths whose text is kept in memory instead of written, while RIPLpy compares
+# two layouts of a table. Each holds the bytes written to it, or None.
+_in_memory = _contextvars.ContextVar('riplpy_in_memory', default=None)
+
+
+@_contextmanager
+def _written_to_memory(fpath: str):
+    """Keep what is written to ``fpath`` through open_output in memory, and return it as a dict entry."""
+    target = _os.path.realpath(fpath)
+    kept = {target: None}
+    token = _in_memory.set(kept)
+    try:
+        yield kept
+    finally:
+        _in_memory.reset(token)
+
+
 @_contextmanager
 def open_output(fpath: str, newline: str | None = None, checksum: bool = True):
     """Open a text file for writing without putting an existing file at risk.
@@ -205,6 +223,14 @@ def open_output(fpath: str, newline: str | None = None, checksum: bool = True):
     such a file already.
     """
     target = _os.path.realpath(fpath)
+    kept = _in_memory.get()
+    if kept is not None and target in kept:
+        buffer = _io.BytesIO()
+        fp = _io.TextIOWrapper(buffer, encoding='utf-8', newline=newline)
+        yield fp
+        fp.flush()
+        kept[target] = buffer.getvalue()
+        return
     existing = _os.path.exists(target)
     if existing and not _os.path.isfile(target):
         # A device such as /dev/stdout holds no data. A folder raises an error here.

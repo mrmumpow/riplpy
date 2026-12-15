@@ -83,8 +83,14 @@ def _source(db):
 
 
 def _in_riplpy_layout(db, save, folder, name) -> bytes:
+    from riplpy import db as _db
     path = _os.path.join(folder, name)
-    save(db, path)
+    # The text is kept in memory, unless the writer does not write it through open_output.
+    with _db._written_to_memory(path) as kept:
+        save(db, path)
+    content = kept[_os.path.realpath(path)]
+    if content is not None:
+        return content
     with open(path, 'rb') as fp:
         content = fp.read()
     _os.unlink(path)
@@ -145,6 +151,13 @@ def _in_original_layout(db, save, fpath) -> bytes | None:
 @_functools.lru_cache(maxsize=65536)
 def _key(line: str) -> tuple:
     """Return what a line says, without its layout: its numbers and its words."""
+    try:
+        numbers = tuple(map(float, line.split()))  # A line of plain numbers, the common case, is quick.
+    except ValueError:
+        pass
+    else:
+        if sum(numbers) == sum(numbers):  # No number is NaN, and no infinities cancel.
+            return numbers
     key = []
     for token in line.split():
         if not token.strip('-'):
@@ -175,6 +188,35 @@ def _opcodes(a: list, b: list) -> list:
     return result
 
 
+def _align(texts: list, base_lines: list) -> dict | None:
+    """Return which line of the file shows each line of the table in RIPLpy's layout.
+
+    Return None if too few lines can be matched: the file is then not in the
+    format of this table.
+    """
+    if len(texts) == len(base_lines):
+        # Most RIPL files have a line for each line RIPLpy writes. Lines in the
+        # same place that say the same in other words, such as a title with
+        # more details, are then taken to be the same line, without a search.
+        differ = sum(1 for a, b in zip(texts, base_lines) if a != b and _key(a) != _key(b))
+        if differ * 5 <= len(texts):
+            return {j: j for j in range(len(texts))}
+    keys = [_key(line) for line in texts]
+    base_keys = [_key(line) for line in base_lines]
+    # Small numbers compare faster than tuples.
+    number = {}
+    codes = [number.setdefault(k, len(number)) for k in keys]
+    base_codes = [number.setdefault(k, len(number)) for k in base_keys]
+    in_file = {}
+    for tag, i1, i2, j1, j2 in _opcodes(codes, base_codes):
+        if tag == 'equal' or (tag == 'replace' and i2 - i1 == j2 - j1):
+            in_file.update((j1 + k, i1 + k) for k in range(i2 - i1))
+    rows = [j for j, k in enumerate(base_keys) if k]
+    if not rows or sum(j in in_file for j in rows) * 2 < len(rows):
+        return None
+    return in_file
+
+
 def merge(original: bytes, base: bytes, current: bytes) -> bytes | None:
     """Apply the changes from ``base`` to ``current`` to ``original``.
 
@@ -182,24 +224,11 @@ def merge(original: bytes, base: bytes, current: bytes) -> bytes | None:
     source file, which shows the same table as ``base``.
     """
     lines = original.splitlines(keepends=True)
+    texts = [line.rstrip(b'\r\n').decode('utf-8', 'replace') for line in lines]
     base_lines = base.decode('utf-8').splitlines()
     current_lines = current.decode('utf-8').splitlines()
-    keys = [_key(line.decode('utf-8', 'replace')) for line in lines]
-    base_keys = [_key(line) for line in base_lines]
-    # Small numbers compare faster than tuples.
-    number = {}
-    codes = [number.setdefault(k, len(number)) for k in keys]
-    base_codes = [number.setdefault(k, len(number)) for k in base_keys]
-
-    # Which line of the file shows each line of the table in RIPLpy's layout
-    in_file = {}
-    for tag, i1, i2, j1, j2 in _opcodes(codes, base_codes):
-        # Lines in the same place that say the same in other words, such as a
-        # title with more details, are taken to be the same line.
-        if tag == 'equal' or (tag == 'replace' and i2 - i1 == j2 - j1):
-            in_file.update((j1 + k, i1 + k) for k in range(i2 - i1))
-    rows = [j for j, k in enumerate(base_keys) if k]
-    if not rows or sum(j in in_file for j in rows) * 2 < len(rows):
+    in_file = _align(texts, base_lines)
+    if in_file is None:
         return None  # The file is not in the format of this table.
 
     dropped, added = set(), _defaultdict(list)
@@ -209,7 +238,7 @@ def merge(original: bytes, base: bytes, current: bytes) -> bytes | None:
             # New lines go before the next line that the file has.
             at = next((in_file[j] for j in range(j1, len(base_lines)) if j in in_file), len(lines))
             added[at].extend(current_lines[k1:k2])
-    if any(j not in in_file for j in dropped if base_keys[j]):
+    if any(j not in in_file for j in dropped if _key(base_lines[j])):
         return None
     removed = {in_file[j] for j in dropped if j in in_file}
 
@@ -218,7 +247,7 @@ def merge(original: bytes, base: bytes, current: bytes) -> bytes | None:
     # A row that only moved keeps its own bytes.
     moved = _defaultdict(list)
     for i in sorted(removed):
-        moved[keys[i]].append(lines[i] if lines[i].endswith(b'\n') else lines[i] + end)
+        moved[_key(texts[i])].append(lines[i] if lines[i].endswith(b'\n') else lines[i] + end)
 
     def row(line):
         same = moved.get(_key(line))

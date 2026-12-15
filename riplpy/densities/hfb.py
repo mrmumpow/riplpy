@@ -402,7 +402,7 @@ class Database(_db.NuclideDatabase):
         )
         if _os.path.exists(fpath):
             self.load(fpath)
-        else:
+        elif not _db.warn_if_published_missing(fpath):
             _logger.warning(f"HFB level density file not found: {fpath}")
 
     def save_element(self, Z: int, directory: str) -> None:

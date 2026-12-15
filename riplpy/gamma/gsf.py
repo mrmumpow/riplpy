@@ -312,6 +312,8 @@ def load_nucleus(n: _c.Nuclide, directory: str = None) -> Database:
     d1m_file = (_os.path.join(d1m_dir, f"z{n.Z:03d}_e1")
                 if d1m_dir else None)
     if not d1m_file or not _os.path.exists(d1m_file):
+        if d1m_file and _db.warn_if_published_missing(d1m_file):
+            return d
         _logger.warning(
             f"GSF data for {n} not available (no legacy file and no D1M "
             f"fallback at {d1m_file})."

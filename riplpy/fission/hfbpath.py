@@ -372,7 +372,7 @@ def load_element(Z: int, model: str, directory: str = None) -> "Database":
     db = Database()
     if _os.path.exists(fpath):
         db.load(fpath)
-    else:
+    elif not _db.warn_if_published_missing(fpath):
         _logger.warning(f"HFB fission-path file not found: {fpath}")
     return db
 

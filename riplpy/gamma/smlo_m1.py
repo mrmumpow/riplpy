@@ -106,6 +106,6 @@ def load_element(Z: int, directory: str = None) -> Database:
     fpath = _os.path.join(db_loc, f"z{Z:03d}_m1") if db_loc else None
     if fpath and _os.path.exists(fpath):
         db.load(fpath)
-    else:
+    elif not fpath or not _db.warn_if_published_missing(fpath):
         _logger.warning(f"SMLO M1 file not found: {fpath}")
     return db

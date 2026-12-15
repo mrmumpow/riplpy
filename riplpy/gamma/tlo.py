@@ -198,6 +198,6 @@ def load_element(Z: int, directory: str = None) -> Database:
     fpath = _os.path.join(directory, local_data_dir, f"FE1_z{Z:03d}.dat")
     if _os.path.exists(fpath):
         db.load(fpath)
-    else:
+    elif not _db.warn_if_published_missing(fpath):
         _logger.warning(f"TLO file not found: {fpath}")
     return db

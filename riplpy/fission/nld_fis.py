@@ -373,7 +373,7 @@ def load_element(Z: int, saddle: str, directory: str = None) -> "Database":
     db = Database()
     if _os.path.exists(fpath):
         db.load_file(fpath, saddle)
-    else:
+    elif not _db.warn_if_published_missing(fpath):
         _logger.warning(f"Fission NLD file not found: {fpath}")
     return db
 

@@ -240,6 +240,21 @@ def test_rows_left_out_are_reported_as_damage(report):
         report()
 
 
+def test_missing_file_of_one_requested_element_is_reported(ripl_path, tmp_path):
+    """Loading one element must not give an empty table without a word."""
+    from riplpy.densities import qrpabe
+    folder = tmp_path / 'densities' / 'total' / 'qrpabe'
+    folder.mkdir(parents=True)
+    for source in (Path(ripl_path) / 'densities' / 'total' / 'qrpabe').glob('z*.tab'):
+        if source.name != 'z026.tab':
+            (folder / source.name).symlink_to(source)
+    with pytest.warns(DamagedFileWarning, match=r'z026\.tab .*RIPL publishes it'):
+        assert not qrpabe.load(directory=str(tmp_path), Z=26).data
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert not qrpabe.load(directory=str(tmp_path), Z=150).data
+
+
 def test_verify_lists_changed_missing_and_unknown_files(published, capsys):
     from riplpy.cli import main
     root = published.parents[1]

@@ -234,6 +234,6 @@ def load_nucleus(n: _c.Nuclide, directory: str = None) -> Database:
     fpath = _os.path.join(db_loc, fname) if db_loc else None
     if fpath and _os.path.exists(fpath):
         db.load(fpath)
-    else:
+    elif not fpath or not _db.warn_if_published_missing(fpath):
         _logger.warning(f"SMLO E1 file not found: {fpath}")
     return db

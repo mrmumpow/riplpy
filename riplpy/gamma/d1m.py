@@ -241,6 +241,6 @@ def load_element(Z: int, directory: str = None,
              if db_loc else None)
     if fpath and _os.path.exists(fpath):
         db.load(fpath)
-    else:
+    elif not fpath or not _db.warn_if_published_missing(fpath):
         _logger.warning(f"D1M file not found: {fpath}")
     return db

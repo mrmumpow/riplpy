@@ -60,7 +60,7 @@ class Database(_hfb.Database):
         fpath = _os.path.join(self._data_dir(directory), f"z{Z:03d}.tab")
         if _os.path.exists(fpath):
             self.load(fpath)
-        else:
+        elif not _db.warn_if_published_missing(fpath):
             _logger.warning(f"Combinatorial level density file not found: {fpath}")
 
 

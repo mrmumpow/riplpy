@@ -127,6 +127,23 @@ def warn_missing_files(folder: str) -> None:
                         f"{'are' if len(missing) > 1 else 'is'} missing in {folder}: {listed}")
 
 
+def warn_if_published_missing(fpath: str) -> bool:
+    """Warn if ``fpath`` is a file that RIPL publishes in its folder, and say whether it is.
+
+    A reader that is asked for one element finds no file. Without the warning that
+    would look like an element that RIPL has no data for.
+    """
+    folder, name = _os.path.split(fpath)
+    try:
+        missing = _integrity.missing_files(folder, _os.listdir(folder))
+    except OSError:
+        return False
+    if name in missing:
+        _integrity.warn(f"{fpath} is missing. RIPL publishes it, so its data are missing. Copy it again from "
+                        "the RIPL original.")
+    return name in missing
+
+
 class _ChecksumWriter(_io.RawIOBase):
     """Pass bytes on to a file and keep the checksum of all of them."""
 

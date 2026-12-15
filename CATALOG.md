@@ -24,6 +24,11 @@ _legacy/absent in this release_
 | `n` | Nuclide | Nucleus whose level density is tabulated |
 | `positive_parity` | riplpy.densities.hfb.ParityData | Level density data for positive parity states |
 | `negative_parity` | riplpy.densities.hfb.ParityData | Level density data for negative parity states |
+| `beta20` | float | Axial quadrupole deformation parameter of the ground state |
+| `beta22` | float | Triaxial quadrupole deformation parameter of the ground state |
+| `beta30` | float | Axial octupole deformation parameter of the ground state |
+| `beta32` | float | Triaxial octupole deformation parameter of the ground state |
+| `Icr` | float | Cranking moment of inertia (no unit given in the RIPL-4 readme) |
 
 ### ct
 _legacy/absent in this release_

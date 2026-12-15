@@ -26,6 +26,26 @@
     "bskg3_comb": {
       "entry_class": "Entry",
       "fields": {
+        "Icr": {
+          "description": "Cranking moment of inertia (no unit given in the RIPL-4 readme)",
+          "type": "float"
+        },
+        "beta20": {
+          "description": "Axial quadrupole deformation parameter of the ground state",
+          "type": "float"
+        },
+        "beta22": {
+          "description": "Triaxial quadrupole deformation parameter of the ground state",
+          "type": "float"
+        },
+        "beta30": {
+          "description": "Axial octupole deformation parameter of the ground state",
+          "type": "float"
+        },
+        "beta32": {
+          "description": "Triaxial octupole deformation parameter of the ground state",
+          "type": "float"
+        },
         "n": {
           "description": "Nucleus whose level density is tabulated",
           "type": "Nuclide"

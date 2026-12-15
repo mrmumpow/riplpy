@@ -21,6 +21,11 @@
   `to_records()` return every source fit of a nuclide, not only the first. The
   RIPL-4 table of SLO fits with uncertainties gives 478 rows instead of 163. Pass
   `all_fits=False` for one row per nuclide.
+- The BSkG3 combinatorial level densities give the cranking moment of inertia
+  `Icr` and the ground-state deformations `beta20`, `beta22`, `beta30` and
+  `beta32` from their block titles, and a save writes them back. The deformations
+  repeat those of the BSkG3 mass table, rounded to two decimals; `Icr` is given
+  nowhere else in RIPL-4. The RIPL-4 readme states no unit for it.
 
 - `riplpy.load()` takes about a second and 0.1 GB of memory instead of a minute and
   8 GB. The discrete levels and the spin-dependent level densities of an element

@@ -360,3 +360,70 @@ def test_repeated_combinatorial_table_keeps_the_first(tmp_path):
     path.write_text(''.join(part.read_text() for part in paths))
     entry = thfb_comb.load(file_path=str(path)).get(n)
     assert entry.positive_parity.rho_obs == entry.negative_parity.rho_obs == [2.0]
+
+
+# Two nuclei of the BSk-G3 combinatorial table in the published layout, with
+# the title values of RIPL-4 densities/total/bskg3-comb/z094.tab and short rows.
+_BSKG3_TITLE_VALUES = {212: ' b20= 0.14 b22= 0.05 b30= 0.00 b32= 0.00 Icr=  12.39',
+                       213: ' b20=-0.12 b22= 0.00 b30= 0.10 b32= 0.00 Icr=   9.87'}
+
+
+def _bskg3_block(A, parity, values):
+    title = (f'*  Z= 94 A={A:3d}: {parity}-Parity Spin-dependent Level Density [MeV-1] for PU{A:3d}'
+             f'{values}  *')
+    border = '*' * len(title)
+    rows = ''.join('%7.2f%7.3f ' % (u, t) + '%9.2E' * 5 % (n, 2.0 * n, 3.0 * n, n / 2, n / 4) + '\n'
+                   for u, t, n in ((0.25, 0.383, 1.5), (0.5, 0.412, 3.25)))
+    return (f'                    {border}\n                    {title}\n                    {border}\n'
+            ' U[MeV]  T[MeV]  NCUMUL   RHOOBS   RHOTOT     J=00     J=01\n' + rows + '\n')
+
+
+def _bskg3_file(tmp_path, values=_BSKG3_TITLE_VALUES):
+    path = tmp_path / 'z094.tab'
+    path.write_text(''.join(_bskg3_block(A, parity, values[A])
+                            for A in sorted(values) for parity in ('Positive', 'Negative')))
+    return path
+
+
+def test_bskg3_titles_give_deformations_and_moment_of_inertia(tmp_path):
+    db = densities.bskg3_comb.load(file_path=str(_bskg3_file(tmp_path)))
+    pu212, pu213 = db.get(Nuclide(Z=94, A=212)), db.get(Nuclide(Z=94, A=213))
+    assert (pu212.beta20, pu212.beta22, pu212.beta30, pu212.beta32, pu212.Icr) == (0.14, 0.05, 0.0, 0.0, 12.39)
+    assert (pu213.beta20, pu213.beta30, pu213.Icr) == (-0.12, 0.10, 9.87)
+
+
+def test_bskg3_writer_writes_the_published_titles(tmp_path):
+    source = _bskg3_file(tmp_path)
+    db = densities.bskg3_comb.load(file_path=str(source))
+    written = tmp_path / 'written.tab'
+    densities.bskg3_comb.Database.writer(str(written), db.data)
+    assert written.read_bytes() == source.read_bytes()
+
+
+def test_bskg3_edited_moment_of_inertia_changes_only_its_titles(tmp_path):
+    source = _bskg3_file(tmp_path)
+    db = densities.bskg3_comb.load(file_path=str(source))
+    db.get(Nuclide(Z=94, A=213)).Icr = 10.5
+    saved = tmp_path / 'saved.tab'
+    db.save(str(saved))
+    before, after = source.read_text().splitlines(), saved.read_text().splitlines()
+    changed = [(a, b) for a, b in zip(before, after) if a != b]
+    assert len(before) == len(after) and len(changed) == 2
+    assert all('A=213' in b and 'b20=-0.12' in b and 'Icr=  10.50' in b for _, b in changed)
+    assert densities.bskg3_comb.load(file_path=str(saved)).get(Nuclide(Z=94, A=213)).Icr == 10.5
+
+
+def test_bskg3_unreadable_title_value_is_reported(tmp_path):
+    from riplpy.exceptions import DamagedFileWarning
+    values = {**_BSKG3_TITLE_VALUES, 213: _BSKG3_TITLE_VALUES[213].replace('   9.87', '*******')}
+    with pytest.warns(DamagedFileWarning):
+        db = densities.bskg3_comb.load(file_path=str(_bskg3_file(tmp_path, values)))
+    assert db.get(Nuclide(Z=94, A=213)).Icr is None
+    assert db.get(Nuclide(Z=94, A=213)).beta20 == -0.12
+
+
+def test_only_bskg3_level_densities_have_title_values():
+    from dataclasses import fields
+    assert {'beta20', 'beta22', 'beta30', 'beta32', 'Icr'} <= {f.name for f in fields(densities.bskg3_comb.Database.entry)}
+    for model in ('bsk14_comb', 'qrpabe', 'thfb_comb', 'hfb'):
+        assert 'Icr' not in {f.name for f in fields(getattr(densities, model).Database.entry)}

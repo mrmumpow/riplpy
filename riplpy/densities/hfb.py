@@ -33,12 +33,16 @@ import re as _re
 # Dataclasses
 from dataclasses import dataclass as _dataclass
 from dataclasses import field as _field
+from dataclasses import fields as _fields
 
 # Typing
 from typing import ClassVar as _ClassVar
 
 # Logging
 import logging as _logging
+
+# Fortran formats
+import fortranformat as _ff
 
 # RIPLpy
 import riplpy.collections as _c
@@ -50,7 +54,7 @@ _logger = _logging.getLogger(__name__)
 
 # ========================
 
-__all__ = ('local_data_dir', 'MAX_SPIN', 'parse_header', 'read_ascii_file', 'ParityData', 'Entry', 'Database', 'load', 'load_all', 'load_element')
+__all__ = ('local_data_dir', 'MAX_SPIN', 'parse_header', 'parse_title_values', 'read_ascii_file', 'ParityData', 'Entry', 'Database', 'load', 'load_all', 'load_element')
 
 # ========================
 
@@ -82,6 +86,50 @@ def parse_header(line: str) -> tuple:
     parity = 1 if 'Positive' in line else -1
 
     return Z, A, parity
+
+
+# Values that the titles of the BSkG3 combinatorial table carry after the nuclide:
+# (field, label, width). The published format is (25x,i3,3x,i3,64x,4(5x,f5.2),5x,f7.2).
+TITLE_VALUES = (('beta20', 'b20', 5), ('beta22', 'b22', 5), ('beta30', 'b30', 5), ('beta32', 'b32', 5),
+                ('Icr', 'Icr', 7))
+_title_writer = _ff.FortranRecordWriter('(4(a5,f5.2),a5,f7.2)')
+
+
+def _title_values(line: str) -> tuple:
+    """Return the values in a block title, with None for a blank one or one that is not a number,
+    and the number of values that are not numbers."""
+    values, unreadable = {}, 0
+    for name, label, width in TITLE_VALUES:
+        at = line.find(f' {label}=')
+        if at >= 0:
+            start = at + len(label) + 2
+            text = line[start:start + width].strip()
+            try:
+                values[name] = float(text) if text else None
+            except ValueError:
+                values[name] = None
+                unreadable += 1
+    return values, unreadable
+
+
+def parse_title_values(line: str) -> dict:
+    """Return the deformations and the moment of inertia in a block title, or {} if it has none.
+
+    A blank value is None. A value that is not a number raises ValueError.
+    """
+    values, unreadable = _title_values(line)
+    if unreadable:
+        raise ValueError(f'A value in this title is not a number: {line.strip()!r}')
+    return values
+
+
+def _title_suffix(entry) -> str:
+    """Return the title values of an entry as published, or '' if it has none."""
+    values = [getattr(entry, name, None) for name, _, _ in TITLE_VALUES]
+    if all(value is None for value in values):
+        return ''
+    labels = [f' {label}=' for _, label, _ in TITLE_VALUES]
+    return _db.write_fortran_record(_title_writer, [item for pair in zip(labels, values) for item in pair])
 
 
 def read_ascii_file(fpath: str) -> dict:
@@ -118,14 +166,20 @@ def read_ascii_file(fpath: str) -> dict:
                     continue
                 current_nuclide = _c.Nuclide(Z=Z, A=A)
                 current_parity = parity
+                values, bad = _title_values(line_stripped)
+                unreadable += bad  # A value that is not a number is left out.
 
                 # Initialize nuclide entry if not exists
                 if current_nuclide not in d:
                     d[current_nuclide] = {
                         'n': current_nuclide,
                         'positive_parity': None,
-                        'negative_parity': None
+                        'negative_parity': None,
+                        'title_values': values,
                     }
+                elif values != d[current_nuclide]['title_values']:
+                    # Both titles of a nuclide give the same values; the first are kept.
+                    unreadable += 1
 
                 # Initialize parity data structure
                 current_data = {
@@ -323,13 +377,15 @@ def write_ascii_file(fpath: str, data: dict) -> None:
             Z, A = entry.n.Z, entry.n.A
             symbol = entry.n.element_symbol
 
+            suffix = _title_suffix(entry)
+
             # Write positive parity block if present
             if entry.positive_parity is not None:
-                _write_parity_block(fp, Z, A, symbol, entry.positive_parity, parity=1)
+                _write_parity_block(fp, Z, A, symbol, entry.positive_parity, parity=1, suffix=suffix)
 
             # Write negative parity block if present
             if entry.negative_parity is not None:
-                _write_parity_block(fp, Z, A, symbol, entry.negative_parity, parity=-1)
+                _write_parity_block(fp, Z, A, symbol, entry.negative_parity, parity=-1, suffix=suffix)
 
 
 @_functools.lru_cache(maxsize=None)
@@ -338,13 +394,14 @@ def _row_format(count: int) -> str:
     return '%7.2f%7.3f ' + '%9.2E' * (count - 2) + '\n'
 
 
-def _write_parity_block(fp, Z: int, A: int, symbol: str, parity_data: "ParityData", parity: int) -> None:
-    """Write a single parity block to file."""
+def _write_parity_block(fp, Z: int, A: int, symbol: str, parity_data: "ParityData", parity: int,
+                        suffix: str = '') -> None:
+    """Write a single parity block to file. ``suffix`` holds the title values of BSkG3."""
     parity_str = "Positive" if parity == 1 else "Negative"
 
     # Published layout: title (25x,i3,3x,i3), rows (f7.2,f7.3,1x,1p,53e9.2).
     header = (f"*  Z={Z:3d} A={A:3d}: {parity_str}-Parity Spin-dependent Level Density [MeV-1] "
-              f"for {symbol.upper():2s}{A:3d}  *")
+              f"for {symbol.upper():2s}{A:3d}{suffix}  *")
     border = "*" * (len(header))
     fp.write(f"                    {border}\n")
     fp.write(f"                    {header}\n")
@@ -385,10 +442,13 @@ class Database(_db.NuclideDatabase):
     def load(self, fpath: str) -> None:
         """Load HFB level density data from an ASCII file."""
         _data = type(self).reader(fpath)
+        entry = type(self).entry
+        names = {field.name for field in _fields(entry)}
         for n, data in _data.items():
             positive = ParityData.from_dict(data.get('positive_parity'))
             negative = ParityData.from_dict(data.get('negative_parity'))
-            self.data[n] = Entry(n=n, positive_parity=positive, negative_parity=negative)
+            values = {name: value for name, value in data.get('title_values', {}).items() if name in names}
+            self.data[n] = entry(n=n, positive_parity=positive, negative_parity=negative, **values)
 
     def load_all(self, directory: str) -> None:
         """Make every element available. The file of an element is read when it is first used."""

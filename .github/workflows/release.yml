@@ -75,6 +75,14 @@ jobs:
           /tmp/smoke/bin/riplpy tool-schemas --format contract > /tmp/riplpy-tools.json
           /tmp/smoke/bin/riplpy skill > /tmp/riplpy-research-skill.md
 
+      - name: Collect tests from the source archive
+        run: |
+          /tmp/smoke/bin/pip install pytest
+          source_dir=$(mktemp -d)
+          tar -xzf dist/*.tar.gz -C "$source_dir"
+          cd "$source_dir"/*
+          /tmp/smoke/bin/python -m pytest --collect-only -q
+
       - uses: actions/upload-artifact@v4
         with:
           name: dist

@@ -118,7 +118,7 @@ def _recorded(path: str):
     return None, None
 
 
-def check(path: str, data: bytes = None, digest: str = None, label: str = None) -> tuple:
+def check(path: str, data: bytes = None, digest: str = None, label: str = None, *, release: str = None) -> tuple:
     """Compare a file with the published and the recorded checksums.
 
     Args:
@@ -126,14 +126,16 @@ def check(path: str, data: bytes = None, digest: str = None, label: str = None) 
         data: Its content, if it is already in memory.
         digest: Its SHA-256 checksum, if it is already known.
         label: How to name the file in a message. The path by default.
+        release: Limit published checksums to this RIPL release, if specified.
 
     Returns:
         One of ``'published'``, ``'older'`` (an earlier published version),
         ``'recorded'`` (as in the checksum file beside it), ``'changed'`` and
         ``'unknown'``, and a message for ``'changed'``.
     """
-    name = _in_tree(path, _published()) or _in_tree(_os.path.realpath(path), _published())
-    versions = _published()[name] if name else []
+    published = _published()
+    name = _in_tree(path, published) or _in_tree(_os.path.realpath(path), published)
+    versions = [v for v in published.get(name, ()) if release is None or v.release == release]
     listing, recorded = _recorded(path)
     if not versions and listing is None:
         return 'unknown', None
@@ -226,7 +228,7 @@ def missing_files(folder: str, present) -> list:
 
 
 def verify(root: str, release: str) -> dict:
-    """Compare every data file of an installation with the published files."""
+    """Compare every data file with the checksums for the selected release."""
     root = _os.path.abspath(root)
     published = published_files(release)
     result = {'release': release, 'path': root, 'ok': False, 'intact': 0, 'older': [], 'saved': [], 'changed': [],
@@ -241,7 +243,7 @@ def verify(root: str, release: str) -> dict:
                 path = _os.path.join(folder, name)
                 relative = _os.path.relpath(path, root).replace(_os.sep, '/')
                 seen.add(relative)
-                status, message = check(path, label=relative)
+                status, message = check(path, label=relative, release=release)
                 if status == 'published':
                     result['intact'] += 1
                 elif status == 'changed':

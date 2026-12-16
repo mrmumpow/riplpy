@@ -281,6 +281,38 @@ def test_published_installation_is_intact(ripl_path):
     assert result['intact'] > 100
 
 
+def test_verify_checks_shared_paths_against_the_selected_release(tmp_path, monkeypatch):
+    relative = 'masses/abundance.dat'
+    path = tmp_path / relative
+    path.parent.mkdir()
+    editions = [
+        (b'RIPL-3 abundance\n', 'ripl3', True),
+        (b'Earlier RIPL-4 abundance\n', 'ripl4', False),
+        (b'Current RIPL-4 abundance\n', 'ripl4', True),
+    ]
+    monkeypatch.setattr(integrity, '_published', lambda: {
+        relative: [integrity._Published(hashlib.sha256(data).hexdigest(), len(data), 1, current, release)
+                   for data, release, current in editions]
+    })
+    ripl4 = RiplLibrary.open(tmp_path, version='ripl4')
+    ripl3 = RiplLibrary.open(tmp_path, version='ripl3')
+
+    path.write_bytes(editions[0][0])
+    assert ripl3.verify()['intact'] == 1
+    result = ripl4.verify()
+    assert not result['ok'] and result['intact'] == 0
+    assert [entry['file'] for entry in result['changed']] == [relative]
+    assert 'published RIPL-4 file' in result['changed'][0]['message']
+
+    path.write_bytes(editions[1][0])
+    result = ripl4.verify()
+    assert result['ok'] and result['older'] == [relative]
+
+    path.write_bytes(editions[2][0])
+    assert ripl4.verify()['intact'] == 1
+    assert not ripl3.verify()['ok']
+
+
 def test_no_reader_opens_a_file_without_the_check():
     """All readers go through db.open_input, or a damaged file could pass."""
     package = Path(riplpy.__file__).parent

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0rc1 (2026-12-17)
 
 ### New since 0.6.6
 
@@ -26,7 +26,6 @@
   `beta32` from their block titles, and a save writes them back. The deformations
   repeat those of the BSkG3 mass table, rounded to two decimals; `Icr` is given
   nowhere else in RIPL-4. The RIPL-4 readme states no unit for it.
-
 - `riplpy.load()` takes about a second and 0.1 GB of memory instead of a minute and
   8 GB. The discrete levels and the spin-dependent level densities of an element
   are read when they are first used. Lookups, filters and exports are called as before.
@@ -160,7 +159,7 @@ Regenerate exports that used any of these tables.
   `riplpy.exceptions.DamagedFileWarning`, a kind of `MissingDataWarning`.
   `warnings.simplefilter('error', DamagedFileWarning)` stops at the first one.
 - **`riplpy verify`** and `RiplLibrary.verify()` compare a whole RIPL installation with
-  the published files in about two seconds.
+  the published files of its release in about two seconds.
 - **A save no longer rewrites the file.** `save()` keeps the layout of the file
   that the table was read from. An unchanged table is saved byte for byte as it
   was read, and an edit changes only the rows of the edited entries. Before, every
@@ -186,3 +185,5 @@ Regenerate exports that used any of these tables.
 - Saved strength files state the unit of their values, also available as
   `fE1_unit`.
 - The wheel and the source archive contain the section guides.
+- The source archive contains every helper module of the tests, so the tests can
+  be run from it. Six test files could not be loaded before.

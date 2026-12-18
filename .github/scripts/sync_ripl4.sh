@@ -49,7 +49,8 @@ find "$stage" \( -name '__pycache__' -o -name '*.egg-info' \) -type d -prune -ex
 find "$stage" \( -name '*.py[cod]' -o -name '.DS_Store' \) -type f -delete 2>/dev/null || true
 
 mkdir -p "$DEST"
-rsync -a --delete "$stage"/ "$DEST"/
+# Check contents because two checkouts can have equal file sizes and timestamps.
+rsync -ac --delete "$stage"/ "$DEST"/
 
 echo "Synced into $DEST:"
 ( cd "$DEST" && ls -A )

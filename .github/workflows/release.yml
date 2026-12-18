@@ -1,19 +1,16 @@
 name: release
 
-# Publishes to PyPI when a GitHub Release is published. The full test gate
-# runs first: nothing reaches PyPI on a red suite. A PyPI version can never
-# be re-uploaded, so every check here is deliberately fail-closed.
+# Publishes to PyPI when a final GitHub Release is published. The full test
+# gate runs first: nothing reaches PyPI on a red suite. A PyPI version can
+# never be re-uploaded, so every check here is deliberately fail-closed.
+#
+# Release candidates stay on TestPyPI. Start this workflow by hand on the
+# candidate commit to upload it there. Publishing a GitHub release marked as a
+# pre-release runs the tests and the build, and uploads nothing.
 on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      target:
-        description: "Where to publish"
-        required: true
-        default: testpypi
-        type: choice
-        options: [testpypi, pypi]
 
 permissions:
   contents: read
@@ -47,7 +44,7 @@ jobs:
       - name: Confirm the tag matches riplpy.__version__
         # pyproject reads the version from riplpy/__init__.py, so a mistyped
         # tag would otherwise publish under the wrong number - unfixable
-        # afterwards, since PyPI versions are immutable.
+        # afterward, since PyPI versions are immutable.
         if: github.event_name == 'release'
         run: |
           version=$(python -c "import re,pathlib; \
@@ -60,11 +57,38 @@ jobs:
             exit 1
           fi
 
-      - name: Install the built wheel in a clean venv and import it
+      - name: Refuse a candidate version in a final release
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          if ! [[ "$tag" =~ ^[0-9]+(\.[0-9]+)*(\.post[0-9]+)?$ ]]; then
+            echo "::error::'$tag' is not a final version; mark the GitHub release as a pre-release"
+            exit 1
+          fi
+
+      - name: Smoke test the installed wheel and agent assets
         run: |
           python -m venv /tmp/smoke
           /tmp/smoke/bin/pip install dist/*.whl
           /tmp/smoke/bin/python -c "import riplpy; print('imported', riplpy.__version__)"
+          /tmp/smoke/bin/riplpy schema > /tmp/riplpy-schema.json
+          /tmp/smoke/bin/riplpy tool-schemas --format contract > /tmp/riplpy-tools.json
+          /tmp/smoke/bin/riplpy skill > /tmp/riplpy-research-skill.md
+
+      - name: Collect tests from the source archive
+        run: |
+          /tmp/smoke/bin/pip install pytest
+          source_dir=$(mktemp -d)
+          tar -xzf dist/*.tar.gz -C "$source_dir"
+          cd "$source_dir"/*
+          /tmp/smoke/bin/python -m pytest --collect-only -q
+
+      # No step above starts the server. The MCP extra is installed beside the
+      # wheel, and riplpy-mcp runs on an empty directory, so no RIPL data is needed.
+      - name: Start the MCP server of the installed wheel
+        run: |
+          /tmp/smoke/bin/pip install "$(ls dist/*.whl)[mcp]"
+          /tmp/smoke/bin/python .github/scripts/mcp_handshake.py /tmp/smoke/bin/riplpy-mcp /tmp/smoke/bin/riplpy
 
       - uses: actions/upload-artifact@v4
         with:
@@ -73,7 +97,7 @@ jobs:
 
   testpypi:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: testpypi
     permissions:
@@ -89,7 +113,9 @@ jobs:
 
   pypi:
     needs: build
-    if: github.event_name == 'release' || inputs.target == 'pypi'
+    if: >-
+      github.event_name == 'release' && github.event.action == 'published'
+      && !github.event.release.prerelease
     runs-on: ubuntu-latest
     environment: pypi        # add a required reviewer here for a manual gate
     permissions:
@@ -117,7 +143,7 @@ jobs:
   # additionally expose every private repository the account can reach.
   sync-ripl4:
     needs: pypi
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
       - name: Check out riplpy at the released tag

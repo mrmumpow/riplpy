@@ -83,6 +83,13 @@ jobs:
           cd "$source_dir"/*
           /tmp/smoke/bin/python -m pytest --collect-only -q
 
+      # No step above starts the server. The MCP extra is installed beside the
+      # wheel, and riplpy-mcp runs on an empty directory, so no RIPL data is needed.
+      - name: Start the MCP server of the installed wheel
+        run: |
+          /tmp/smoke/bin/pip install "$(ls dist/*.whl)[mcp]"
+          /tmp/smoke/bin/python .github/scripts/mcp_handshake.py /tmp/smoke/bin/riplpy-mcp /tmp/smoke/bin/riplpy
+
       - uses: actions/upload-artifact@v4
         with:
           name: dist

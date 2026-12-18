@@ -317,6 +317,18 @@ def test_discrete_level_queries_return_canonical_json(libraries, monkeypatch):
     assert page['records'][0]['gammas']['2'][0]['energy'] == 1
     assert page['units']['gammas.energy'] == 'MeV'
     assert page['units']['levels.halflife'] == 's'
+    projected = library.query('levels.discrete_levels', nuclide='56Fe', fields=['n'])
+    assert projected['records'] == [{'n': page['records'][0]['nucleus']}]
+
+
+def test_coupled_channel_isotopes_can_be_discovered_and_selected(ripl_path):
+    potentials = RiplLibrary.open(ripl_path).dataset('optical.potentials')
+    fields = potentials.describe()['fields']['isotopes']['fields']
+    assert {'Z', 'A', 'levels', 'deformations'} <= fields.keys()
+    assert fields['deformations']['unit'] is None
+    full = potentials.query(identifier=1)['records'][0]
+    projected = potentials.query(identifier=1, fields=['isotopes'])
+    assert projected['records'] == [{'key': 1, 'isotopes': full['isotopes']}]
 
 
 def test_spectral_projections_retain_axes_and_report_empty_slices(libraries):

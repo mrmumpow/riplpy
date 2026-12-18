@@ -257,7 +257,7 @@ class CoupledChannelOMP:
         'flags': 'Model and physics flags',
         'components': 'List of 6 potential components',
         'coulomb': 'List of Coulomb parameter sets',
-        'isotopes': 'List of target isotope data',
+        'isotopes': 'Target isotope data for coupled-channel potentials only',
     }
 
     @property

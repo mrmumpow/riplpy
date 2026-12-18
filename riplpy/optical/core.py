@@ -381,7 +381,7 @@ class IsotopeData:
         'lmax': 'Maximum multipole order',
         'idef': 'Largest order of deformation',
         'bandk': 'K quantum number for rotational band',
-        'deformations': 'Deformation parameters [beta2, beta4, ...]',
+        'deformations': 'Deformation parameters (beta2, beta4, ...)',
         'levels': 'List of collective levels',
     }
 

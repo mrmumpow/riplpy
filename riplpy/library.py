@@ -198,13 +198,14 @@ _ALIASES = {
 }
 
 
-# Optical readers construct their databases in a function. Keep their schema
-# declarations here so discovery never has to load an example record.
+# Describe these records without loading an example. Coupled-channel potentials
+# have every field of a spherical potential plus the target isotopes.
 _ENTRY_TYPES = {
     gamma.gsf.Database: gamma.gsf.PacketEntry,
     optical.index.read_index: optical.index.IndexEntry,
     optical.deformations.read_deformations: optical.deformations.DeformationEntry,
     optical.references.read_references: optical.references.Reference,
+    optical.omp.OMPDatabase: optical.coupled_channel.CoupledChannelOMP,
 }
 
 _NESTED_TYPES = {
@@ -260,6 +261,9 @@ def _schema(spec, dataset):
         result.pop(f'{other_strength}_T', None)
     elif spec.parser is gamma.gsf.Database:
         result['fE1']['unit'] = gamma.gsf.LEGACY_UNIT  # This dataset is RIPL-3 only.
+    elif spec.parser is levels.discrete.Database:
+        # Database._export_mapping also supplies the nuclide key as n.
+        result['n'] = dict(result['nucleus'])
     return result
 
 

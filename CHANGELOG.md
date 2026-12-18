@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0rc1 (2026-12-17)
+## 1.0rc2 (2026-12-17)
 
 ### New since 0.6.6
 
@@ -159,7 +159,8 @@ Regenerate exports that used any of these tables.
   `riplpy.exceptions.DamagedFileWarning`, a kind of `MissingDataWarning`.
   `warnings.simplefilter('error', DamagedFileWarning)` stops at the first one.
 - **`riplpy verify`** and `RiplLibrary.verify()` compare a whole RIPL installation with
-  the published files of its release in about two seconds.
+  the published files of its release in about two seconds. A query compares its source
+  file with the same release.
 - **A save no longer rewrites the file.** `save()` keeps the layout of the file
   that the table was read from. An unchanged table is saved byte for byte as it
   was read, and an edit changes only the rows of the edited entries. Before, every

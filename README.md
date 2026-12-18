@@ -209,6 +209,56 @@ your agent client as the destination.
 For retrieval or indexing, `riplpy schema` emits the offline catalog without
 requiring a RIPL installation. Use query tools for values and citations.
 
+### A worked example
+
+Asked how well FRDM2012 reproduces the mass of Pb-208, an agent makes the
+calls below. They take the same names and arguments over MCP. Here they go
+through `tools.call()`, and each comment gives the answer from RIPL-4.
+
+```python
+# 1. Find the data sets of a section, then the fields and units of one.
+tools.call('ripl_list_datasets', {'section': 'masses'})['result'][0]['dataset']
+# 'masses.ame20'
+tools.call('ripl_describe_dataset', {'dataset': 'masses.ame20'})['result']['fields']['Mexp']
+# {'type': 'float', 'description': 'Measured or recommended atomic mass excess [MeV]', 'unit': 'MeV'}
+
+# 2. Ask for one nuclide and only the fields that are needed.
+page = tools.call('ripl_query_records', {
+    'dataset': 'masses.ame20', 'nuclide': 'Pb-208', 'fields': ['Mexp', 'Err'],
+})['result']
+page['records']
+# [{'n': {'Z': 82, 'A': 208, 'symbol': 'Pb'}, 'Mexp': -21.749, 'Err': 0.001}]
+page['units']
+# {'Mexp': 'MeV', 'Err': 'MeV'}
+
+# 3. Quote the citation with the value. It names the file and its checksum.
+page['citation']['source']
+# {'dataset': 'masses.ame20', 'model': 'ame20', 'file': 'masses/mass-ame20.dat'}
+page['citation']['checksum']['digest'][:12]
+# '820828a00b67'
+
+# 4. Keep the manifest. A replay shows later if the file or the values have changed.
+tools.call('ripl_replay', {'manifest': page['manifest']})['result']['verification']
+# {'source': 'verified', 'result': 'verified'}
+
+# 5. A failed call is an answer with a stable code, not an exception.
+tools.call('ripl_query_records', {'dataset': 'masses.ame20', 'nuclide': 'Pb-400'})
+# {'error': {'code': 'record_not_found', 'message': 'No matching record in masses.ame20.'}}
+
+# 6. Get the model beside the measurement. Each side has its own citation.
+both = tools.call('ripl_compare_records', {
+    'dataset': 'masses.ame20', 'other_dataset': 'masses.frdm2012', 'nuclide': 'Pb-208',
+    'fields': ['Mexp'], 'other_fields': ['Mth'],
+})['result']
+both['left']['records'][0]['Mexp'], both['right']['records'][0]['Mth']
+# (-21.749, -20.92)
+both['right']['citation']['source']['file']
+# 'masses/mass-frdm12.dat'
+```
+
+The agent can then answer that FRDM2012 gives -20.92 MeV where the measured
+mass excess is -21.749 ± 0.001 MeV, and name both files with their checksums.
+
 ### Compatibility contract
 
 Within the 1.x series, existing public library methods, CLI commands, and

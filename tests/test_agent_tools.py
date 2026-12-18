@@ -382,6 +382,35 @@ def test_mcp_stdio_supports_independent_json_rpc_client(libraries):
     asyncio.run(asyncio.wait_for(check(), timeout=15))
 
 
+def test_error_answers_match_the_advertised_output_schema(libraries):
+    """An MCP client may check every answer, errors included, against outputSchema."""
+    jsonschema = pytest.importorskip('jsonschema')
+    old, _ = libraries
+    tools = RiplTools(old)
+    schemas = {tool['name']: tool['outputSchema'] for tool in tools.definitions('mcp')}
+    answers = [(name, tools.call(name, arguments)) for name, arguments in (
+        ('ripl_query_records', {'dataset': 'resonances.swave', 'Z': 13, 'A': 27}),
+        ('ripl_query_records', {'dataset': 'resonances.swave', 'Z': 13, 'A': 28}),
+        ('ripl_query_records', {'dataset': 'resonances.swave', 'path': '/'}),
+        ('ripl_describe_dataset', {'dataset': 'resonances.swave'}),
+        ('ripl_describe_dataset', {'dataset': 'nope'}),
+        ('ripl_list_datasets', {'section': 'nowhere'}),
+        ('ripl_get_records', {'dataset': 'resonances.swave', 'nuclides': []}),
+        ('ripl_compare_records', {'dataset': 'resonances.swave', 'other_dataset': 'resonances.swave'}),
+        ('ripl_replay', {'manifest': {}}),
+        ('ripl_compare_chain', {'left_dataset': 'nope', 'right_dataset': 'nope', 'element': 'Al'}),
+        ('ripl_list_libraries', {'unexpected': 1}),
+    )]
+    assert [next(iter(answer)) for _, answer in answers].count('error') == 9
+    for name, answer in answers:
+        jsonschema.Draft202012Validator(schemas[name]).validate(answer)
+    schema = jsonschema.Draft202012Validator(schemas['ripl_list_libraries'])
+    result, error = {'result': {'libraries': {}}}, {'error': {'code': 'unknown_library', 'message': ''}}
+    assert schema.is_valid(result) and schema.is_valid(error)
+    assert not schema.is_valid({}) and not schema.is_valid({**result, **error})
+    assert not schema.is_valid({**result, 'other': 1})
+
+
 def test_provider_tool_schemas_share_the_same_inputs():
     portable = RiplTools.definitions()
     responses = RiplTools.definitions('openai-responses')

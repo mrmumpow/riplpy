@@ -124,7 +124,17 @@ class _Tool:
         return f'ripl_{self.alias}'
 
     def output_schema(self):
-        return _object_schema({'result': self.result_schema}, ['result'])
+        """Describe every answer of a call: a result, or an error object.
+
+        Some MCP clients compare each answer with this schema, a failed call
+        included, and give the user a schema violation in place of the answer.
+        """
+        return {
+            'type': 'object',
+            'properties': {'result': self.result_schema, 'error': _ERROR},
+            'oneOf': [{'required': ['result']}, {'required': ['error']}],
+            'additionalProperties': False,
+        }
 
 
 _TOOLS = (

@@ -317,6 +317,40 @@ def test_verify_checks_shared_paths_against_the_selected_release(tmp_path, monke
     assert not ripl3.verify()['ok']
 
 
+def test_a_query_checks_its_source_once_until_a_checksum_file_changes(tmp_path, monkeypatch):
+    """Describing a changed file means reading it again, so the answer is kept between queries."""
+    relative = 'masses/abundance.dat'
+    path = tmp_path / relative
+    path.parent.mkdir()
+    published = b'   1   1 H   99.985001  0.001000\n'
+    monkeypatch.setattr(integrity, '_published', lambda: {
+        relative: [integrity._Published(hashlib.sha256(published).hexdigest(), len(published), 1, True, 'ripl4')],
+    })
+    path.write_bytes(b'   1   1 H   99.985002  0.001000\n')
+    checks = []
+    check = integrity.check
+    monkeypatch.setattr(integrity, 'check', lambda *args, **kwargs: checks.append(args) or check(*args, **kwargs))
+    library = RiplLibrary.open(tmp_path, version='ripl4')
+
+    for _ in range(3):
+        with pytest.warns(DamagedFileWarning, match='published RIPL-4 file'):
+            assert len(library.query('masses.natab')['warnings']) == 1
+    assert len(checks) == 1
+
+    # Recording the edit in a checksum file ends the warning in the same process.
+    checksum_file = Path(f'{path}.sha256')
+    checksum_file.write_text(f'{hashlib.sha256(path.read_bytes()).hexdigest()}  abundance.dat\n')
+    for _ in range(3):
+        assert 'warnings' not in library.query('masses.natab')
+    assert len(checks) == 2
+
+    # Without the checksum file the warning is back, from the check made at the start.
+    checksum_file.unlink()
+    with pytest.warns(DamagedFileWarning, match='published RIPL-4 file'):
+        library.query('masses.natab')
+    assert len(checks) == 2
+
+
 def test_no_reader_opens_a_file_without_the_check():
     """All readers go through db.open_input, or a damaged file could pass."""
     package = Path(riplpy.__file__).parent

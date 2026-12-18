@@ -350,14 +350,14 @@ def _file_digest(path, signature):
 
 
 @lru_cache(maxsize=32)
-def _integrity_note(path, signature, label, release):
+def _integrity_note(path, signature, label, release, checksum_files):
+    """Say if a source file is not as it was published for its release or last saved.
+
+    Describing a changed file means reading it again, so the answer is kept.
+    ``checksum_files`` is the state of the checksum files that can cover the
+    file: a long-running process checks again when one is written or removed.
+    """
     return integrity.check(str(path), digest=_file_digest(path, signature), label=label, release=release)[1]
-
-
-def _integrity_notes(path, signature, label, release):
-    """Say if a source file is not as it was published for its release or last saved."""
-    note = _integrity_note(path, signature, label, release)
-    return [note] if note else []
 
 
 def _verify_digest(digest, expected_sha256):
@@ -623,8 +623,13 @@ class RiplLibrary:
         if path is None:
             raise QueryError('missing_file', f'No source file for {dataset} in this installation.')
 
+        relative = path.relative_to(self.path).as_posix()
         try:
-            db, digest = _load_file(spec.parser, path, _signature(path), member, expected_sha256)
+            signature = _signature(path)
+            db, digest = _load_file(spec.parser, path, signature, member, expected_sha256)
+            # The check covers the whole file, also when the page cites one member of a ZIP archive.
+            note = _integrity_note(path, signature, relative, self.release,
+                                   integrity.checksum_files_state(str(path)))
         except FileNotFoundError as exc:
             raise QueryError('missing_file', f'Source file for {dataset} is missing.') from exc
         except (OSError, ValueError, TypeError, IndexError, BadZipFile) as exc:
@@ -662,7 +667,7 @@ class RiplLibrary:
         source = {
             'dataset': dataset, 'release': self.release, 'riplpy_version': __version__,
             'model': model or dataset.split('.', 1)[1],
-            'file': path.relative_to(self.path).as_posix(), 'sha256': digest,
+            'file': relative, 'sha256': digest,
             **({'member': member} if member is not None else {}),
         }
         locators = [_record_locator(db, key, occurrence) for key, _, occurrence in rows]
@@ -694,7 +699,8 @@ class RiplLibrary:
             },
         }
         notes, compared = self._check_references(dataset, db, [key for key, *_ in rows])
-        notes = _integrity_notes(path, _signature(path), source['file'], self.release) + notes
+        if note:
+            notes.insert(0, note)
         if compared:
             page['manifest']['references'] = compared
         if notes:

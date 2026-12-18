@@ -87,6 +87,14 @@ def test_mcp_stdio_matches_python_query(mass_libraries, legacy_names):
                 assert json.loads(contents.contents[0].text)['schema_version'] == '1.0'
                 contents = await client.read_resource('riplpy://tools/contract')
                 assert json.loads(contents.contents[0].text) == RiplTools.contract()
+                contents = await client.read_resource('riplpy://catalog/libraries')
+                assert json.loads(contents.contents[0].text) == {
+                    'libraries': {'default': 'ripl3', 'legacy': 'ripl3', 'modern': 'ripl4'},
+                }
+                contents = await client.read_resource('riplpy://catalog/installation')
+                assert json.loads(contents.contents[0].text) == {
+                    'release': 'ripl3', 'datasets': old.list_datasets(),
+                }
                 contents = await client.read_resource('riplpy://skills/ripl-research')
                 assert contents.contents[0].mimeType == 'text/markdown'
                 assert 'name: ripl-research' in contents.contents[0].text
@@ -120,6 +128,13 @@ def test_mcp_stdio_matches_python_query(mass_libraries, legacy_names):
                     assert missing.isError
                     assert missing.structuredContent == dispatcher.call(name, {**args, 'A': 28})
                     assert missing.structuredContent['error']['code'] == 'record_not_found'
+
+                # A long-running server must notice a new checksum even for a cached table.
+                (old.path / 'resonances/resonances0.dat.sha256').write_text('0' * 64 + '  resonances0.dat\n')
+                replay = await client.call_tool(prefix + 'replay', {'manifest': expected['manifest']})
+                page = replay.structuredContent['result']
+                assert 'resonances0.dat.sha256' in page['warnings'][0]
+                assert page['manifest']['warnings'] == page['warnings']
 
     asyncio.run(asyncio.wait_for(request(), timeout=15))
 

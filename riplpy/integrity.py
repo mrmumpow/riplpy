@@ -100,14 +100,37 @@ def _read_list(path: str, state: tuple) -> dict:
     return result
 
 
-def _recorded(path: str):
-    """Return the checksum file that covers ``path`` and the checksums in it, or None twice."""
+def _checksum_files(path: str):
+    """Yield each checksum file that can cover ``path``, with the name of ``path`` in it and its state.
+
+    The state is None for a checksum file that does not exist.
+    """
     folder, name = _os.path.split(_os.path.realpath(path))
     for listing in (f'{name}{SUFFIX}', FOLDER_LIST):
         listing = _os.path.join(folder, listing)
         try:
             status = _os.stat(listing)
-            digests = _read_list(listing, (status.st_ino, status.st_size, status.st_mtime_ns))
+        except OSError:
+            yield listing, name, None
+        else:
+            yield listing, name, (status.st_ino, status.st_size, status.st_mtime_ns)
+
+
+def checksum_files_state(path: str) -> tuple:
+    """Return a value that changes when a checksum file that can cover ``path`` is written or removed.
+
+    A process that keeps the result of ``check()`` uses it to know when to check again.
+    """
+    return tuple(state for _, _, state in _checksum_files(path))
+
+
+def _recorded(path: str):
+    """Return the checksum file that covers ``path`` and the checksums in it, or None twice."""
+    for listing, name, state in _checksum_files(path):
+        if state is None:
+            continue
+        try:
+            digests = _read_list(listing, state)
         except OSError:
             continue
         if name in digests:

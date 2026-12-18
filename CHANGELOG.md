@@ -1,6 +1,14 @@
 # Changelog
 
-## 1.0rc2 (2026-12-17)
+## 1.0 (2026-12-18)
+
+Researchers and AI agents can query the same local RIPL-3 and RIPL-4
+files through Python, the command line and the Model Context Protocol
+(MCP). Save the query manifest to repeat a selection and check both the
+source and the returned values.
+
+Upgrading from 0.6.6? Review **Results that change** before reusing saved
+tables. The data readers and query interfaces are unchanged from 1.0rc2.
 
 ### New since 0.6.6
 
@@ -34,14 +42,14 @@
 
 ### Corrections
 
-- RIPLpy 0.6.6 and the previous 1.0 candidate lost the minus sign on
+- RIPLpy 0.6.6 and an early 1.0 build lost the minus sign on
   `beta4` in 3,119 Myers–Swiatecki shell-correction rows from the RIPL-4
   GitHub table. Reload the source data and regenerate affected exports with
   the corrected reader.
 - Combinatorial `get_total_density()` now uses RHOOBS, the total level
   density for the selected parity or sum of parities. The raw RHOTOT column
   remains available as `rho_tot` and is identified as state density.
-- The previous 1.0 candidate rejected proton numbers above 118, which hid 1975
+- An early 1.0 build rejected proton numbers above 118, which hid 1975
   rows of the FRDM2012, HFB-27 and WS4 mass tables and 516 nuclides of the GDR
   systematics. Every element in `riplpy.elements`, up to 140, is accepted again,
   with systematic names such as ununennium (`Uue`) for 119. Element 134 is now
@@ -69,7 +77,7 @@ Regenerate exports that used any of these tables.
   4.305e-13 MeV^-3 (M1) instead of 2.59e-12 MeV^-3 (E1). It now reads E1 only.
   `gamma.d1m.load_element(..., multipolarity='m1')` also returned M1 strength as
   `fE1`; the fields are now `fM1` and `fM1_T`.
-- **Unreported values.** The previous 1.0 candidate read dashes in the RIPL-3
+- **Unreported values.** An early 1.0 build read dashes in the RIPL-3
   p-wave resonance table as 0.0. The spacings of Tc-99, Nd-146 and Nd-148 are now
   `None`. The RIPL-4 table of SLO fits with uncertainties prints one V-51
   uncertainty as `NaN`. It is now `None`, and queries and JSON Lines exports of

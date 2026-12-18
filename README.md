@@ -1,6 +1,7 @@
 # RIPLpy
 
-Python interface for the Reference Input Parameter Library (RIPL).
+Query the Reference Input Parameter Library (RIPL) from Python, the command
+line or an AI agent using the Model Context Protocol (MCP).
 
 ## Overview
 
@@ -24,13 +25,13 @@ RIPLpy provides access to the RIPL nuclear physics database, containing evaluate
 
 ## Quick start
 
-You need RIPLpy and a copy of the RIPL data. Both are free to download, and
-Python 3.10 or later is required.
+RIPLpy requires Python 3.10 or later and a separate copy of the RIPL data.
+The example below uses the `dataframe` extra for pandas.
 
 ```sh
-git clone https://github.com/mrmumpow/riplpy
-pip install ./riplpy
+python -m pip install "riplpy[dataframe]==1.0"
 git clone https://github.com/IAEA-NDS/RIPL-4
+riplpy --path ./RIPL-4 query masses.ame20 --nuclide 208Pb --field Mexp
 ```
 
 The RIPL-3 files are at <https://www-nds.iaea.org/RIPL-3/>. They are needed only
@@ -280,27 +281,22 @@ python -m tools.check_agent_workflows /path/to/RIPL-3 /path/to/RIPL-4
 
 ## Installation
 
-To install RIPLpy please perform the following actions:
-1. Ensure your local environment is connected to the internet.
-2. Download the code: `git clone https://github.com/mrmumpow/riplpy`
-3. If necessary, unzip the compressed file and switch to the top level directory (which should include this read me file).
-4. Perform the appropriate pip installation based off how you want RIPL to behave in your given environment.
-
-
+For the Python API and command line, install the base package from PyPI.
+Include the `mcp` extra to run the local MCP server.
 
 ```bash
-# Development install (recommended)
-pip install -e .
+python -m pip install riplpy
+python -m pip install "riplpy[mcp]"  # includes riplpy-mcp
 ```
 
-The above command will install the package locally to your machine. Note that the install with the "-e" option allows the package to be updated in real time, so modifications to the source code will be live as soon as you make them. This is ideal for development / research environments and is the most common way to install and use RIPLpy.
+For development, clone the repository and install an editable copy.
+Changes to the Python source then take effect without reinstalling.
 
 ```bash
-# Standard install
-pip install .
+git clone https://github.com/mrmumpow/riplpy
+cd riplpy
+python -m pip install -e .
 ```
-
-If you want the source to stay exactly as it was on the repository, use the above command instead. Note the lack of the "-e" option. This installation method is intended for production environments.
 
 ### Optional features
 

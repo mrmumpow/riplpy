@@ -350,13 +350,13 @@ def _file_digest(path, signature):
 
 
 @lru_cache(maxsize=32)
-def _integrity_note(path, signature, label):
-    return integrity.check(str(path), digest=_file_digest(path, signature), label=label)[1]
+def _integrity_note(path, signature, label, release):
+    return integrity.check(str(path), digest=_file_digest(path, signature), label=label, release=release)[1]
 
 
-def _integrity_notes(path, signature, label):
-    """Say if a source file is not as it was published or saved."""
-    note = _integrity_note(path, signature, label)
+def _integrity_notes(path, signature, label, release):
+    """Say if a source file is not as it was published for its release or last saved."""
+    note = _integrity_note(path, signature, label, release)
     return [note] if note else []
 
 
@@ -694,7 +694,7 @@ class RiplLibrary:
             },
         }
         notes, compared = self._check_references(dataset, db, [key for key, *_ in rows])
-        notes = _integrity_notes(path, _signature(path), source['file']) + notes
+        notes = _integrity_notes(path, _signature(path), source['file'], self.release) + notes
         if compared:
             page['manifest']['references'] = compared
         if notes:

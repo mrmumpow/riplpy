@@ -286,7 +286,7 @@ def test_verify_checks_shared_paths_against_the_selected_release(tmp_path, monke
     path = tmp_path / relative
     path.parent.mkdir()
     editions = [
-        (b'RIPL-3 abundance\n', 'ripl3', True),
+        (b'   1   1 H   99.985001  0.001000\n', 'ripl3', True),
         (b'Earlier RIPL-4 abundance\n', 'ripl4', False),
         (b'Current RIPL-4 abundance\n', 'ripl4', True),
     ]
@@ -299,10 +299,14 @@ def test_verify_checks_shared_paths_against_the_selected_release(tmp_path, monke
 
     path.write_bytes(editions[0][0])
     assert ripl3.verify()['intact'] == 1
+    assert 'warnings' not in ripl3.query('masses.natab')
     result = ripl4.verify()
     assert not result['ok'] and result['intact'] == 0
     assert [entry['file'] for entry in result['changed']] == [relative]
     assert 'published RIPL-4 file' in result['changed'][0]['message']
+    with pytest.warns(DamagedFileWarning, match='published RIPL-4 file'):
+        page = ripl4.query('masses.natab')
+    assert page['warnings'] == page['manifest']['warnings'] == [result['changed'][0]['message']]
 
     path.write_bytes(editions[1][0])
     result = ripl4.verify()

@@ -27,9 +27,9 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -90,7 +90,7 @@ jobs:
           /tmp/smoke/bin/pip install "$(ls dist/*.whl)[mcp]"
           /tmp/smoke/bin/python .github/scripts/mcp_handshake.py /tmp/smoke/bin/riplpy-mcp /tmp/smoke/bin/riplpy
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -103,7 +103,7 @@ jobs:
     permissions:
       id-token: write        # required for Trusted Publishing (OIDC)
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -121,7 +121,7 @@ jobs:
     permissions:
       id-token: write        # required for Trusted Publishing (OIDC)
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -147,12 +147,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out riplpy at the released tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: riplpy-src
 
       - name: Check out IAEA-NDS/RIPL-4
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: IAEA-NDS/RIPL-4
           ref: main

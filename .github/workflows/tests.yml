@@ -52,10 +52,10 @@ jobs:
 
     steps:
       - name: Check out riplpy
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check out the RIPL-4 database
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: IAEA-NDS/RIPL-4
           # Keep the source-file regression checks on a known RIPL revision.
@@ -67,7 +67,7 @@ jobs:
           # and would consume most of the 10 GB per-repo cache budget.
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -99,7 +99,7 @@ jobs:
 
       - name: Upload test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-report-${{ matrix.python-version }}
           path: report-${{ matrix.python-version }}.xml

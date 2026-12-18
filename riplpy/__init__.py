@@ -1,7 +1,7 @@
 
 
 # Code version
-__version__ = "1.0rc1"
+__version__ = "1.0rc2"
 
 # Logging
 import logging as _logging

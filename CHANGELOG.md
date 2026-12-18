@@ -10,6 +10,22 @@ source and the returned values.
 Upgrading from 0.6.6? Review **Results that change** before reusing saved
 tables. The data readers and query interfaces are unchanged from 1.0rc2.
 
+### Development milestones leading to 1.0
+
+Three Git tags mark the development work between the 0.6.6 and 1.0
+releases. None was published on PyPI.
+
+- **0.7 (2026-12-08)** corrected mass excess lookups for evaluated and
+  theoretical tables, kept D1M E1 and M1 photon strengths separate, and
+  preserved nuclide identifiers in CSV and JSON exports.
+- **0.8 (2026-12-11)** added automatic detection of the RIPL-3 file layout
+  and an explicit `version="ripl3"` option. The resonance reader preserved
+  repeated measurements, including both p-wave records for Ca-40.
+- **0.9 (2026-12-11)** introduced `RiplLibrary` so Python users could query
+  RIPL-3 and RIPL-4 side by side. The command line and four experimental
+  AI tools exposed the same queries and source checksums. The tools were
+  available through direct function calls and MCP.
+
 ### New since 0.6.6
 
 - `RiplLibrary` queries a chosen installation without loading whole sections.
